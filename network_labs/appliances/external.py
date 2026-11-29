@@ -88,6 +88,8 @@ def ports(spec):
 
 def host_conflicts(spec, addresses=None, routes=None):
     """Exits whose NAT subnet is already used on this computer (an address or a route): the lab would take it over."""
+    if not any(entry['mode'] == 'nat' for entry in spec.get('external', [])):
+        return []  # nothing to compare: the computer is not asked
     from .runtime import run
     if addresses is None:
         addresses = json.loads(run(['ip', '-4', '-j', 'addr', 'show']).stdout)
