@@ -79,13 +79,18 @@ def remove_node(spec, name):
     if not any(n['name']==name for n in draft['nodes']):raise ValueError('Équipement absent du brouillon.')
     draft['nodes']=[n for n in draft['nodes'] if n['name']!=name]
     draft['links']=[link for link in draft['links'] if all(e[0]!=name for e in link)]
+    if 'external' in draft:
+        draft['external']=[e for e in draft['external'] if e['node']!=name]
+        if not draft['external']:
+            draft.pop('external')
     return validate(draft)
 
 
 def free_ports(spec,name):
     node=next((n for n in spec['nodes'] if n['name']==name),None)
     if node is None:raise ValueError('Équipement absent du brouillon.')
-    occupied={tuple(e) for link in spec['links'] for e in link}
+    from .external import ports as external_ports
+    occupied={tuple(e) for link in spec['links'] for e in link}|external_ports(spec)
     return [p for p in node['interfaces'] if (name,p) not in occupied]
 
 
@@ -126,6 +131,9 @@ def configure_node(spec,name,*,new_name,port,address,gateway,enabled):
         for link in draft['links']:
             for endpoint in link:
                 if endpoint[0]==name:endpoint[0]=new_name
+        for entry in draft.get('external',[]):
+            if entry['node']==name:
+                entry['node']=new_name
     node['interfaces'][port]=address
     if gateway:node['gateway']=gateway
     else:node.pop('gateway',None)
@@ -135,3 +143,38 @@ def configure_node(spec,name,*,new_name,port,address,gateway,enabled):
             shutdown.append(port)
         node['shutdown']=shutdown
     return validate(draft)
+
+
+def set_external(spec,node,port,mode,value):
+    """Join a free port to this computer: « nat » with the computer's gateway address (10.250.0.1/24), or « bridge »
+    with a bridge name (nlbr0). An exit already on that port is replaced."""
+    draft=copy.deepcopy(spec)
+    entries=[e for e in draft.get('external',[]) if (e['node'],e['port'])!=(node,port)]
+    base='Internet' if mode=='nat' else 'Pont'
+    taken={n['name'] for n in draft['nodes']}|{e['name'] for e in entries}
+    name=next(base+('' if i==1 else str(i)) for i in range(1,100) if base+('' if i==1 else str(i)) not in taken)
+    entry={'name':name,'node':node,'port':port,'mode':mode,('address' if mode=='nat' else 'bridge'):value}
+    draft['external']=entries+[entry]
+    return validate(draft)
+
+
+def remove_external(spec,node,port):
+    draft=copy.deepcopy(spec)
+    entries=[e for e in draft.get('external',[]) if (e['node'],e['port'])!=(node,port)]
+    if len(entries)==len(draft.get('external',[])):
+        raise ValueError('Aucune sortie vers l’extérieur sur ce port.')
+    draft['external']=entries
+    if not entries:
+        draft.pop('external')
+    return validate(draft)
+
+
+def next_nat_address(spec):
+    """A gateway address for a new NAT exit: 10.250.0.1/24, else the next /24 no exit of the lab uses."""
+    import ipaddress
+    used=[ipaddress.IPv4Interface(e['address']).network for e in spec.get('external',[]) if e['mode']=='nat']
+    for third in range(250,256):
+        network=ipaddress.IPv4Network(f'10.{third}.0.0/24')
+        if not any(network.overlaps(u) for u in used):
+            return f'10.{third}.0.1/24'
+    return '10.250.0.1/24'

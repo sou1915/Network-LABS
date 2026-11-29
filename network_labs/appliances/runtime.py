@@ -461,6 +461,10 @@ class Manager:
                 asset = Path(node[key])
                 if (key == 'rootfs' and not asset.is_dir()) or (key != 'rootfs' and not asset.is_file()):
                     raise RuntimeFailure(f'{node["name"]}: missing {key}: {asset}')
+        from .external import host_conflicts
+        conflicts = host_conflicts(spec)
+        if conflicts:
+            raise RuntimeFailure('Sortie vers l\'extérieur : ' + ' '.join(conflicts))
         for node in spec['nodes']:
             if node.get('dot1x_supplicant'):
                 from .dot1x_supplicant import preflight as preflight_supplicant
@@ -557,7 +561,7 @@ class Manager:
         shutil.rmtree(CONFIG_ROOT / '.jails' / self.name, ignore_errors=True)  # what a lab that crashed may have left
         self.state = {'spec': spec, 'startup_spec': copy.deepcopy(spec), 'revision': 0,
                       'phase': 'starting', 'namespaces': [], 'mounts': [],
-                      'containers': [], 'vms': [], 'host_links': [], 'firewall_fingerprints': {}}
+                      'containers': [], 'vms': [], 'host_links': [], 'firewall_fingerprints': {}, 'external': []}
         jailed = jailer_path() is not None and any(n['runtime'] == 'firecracker' for n in spec['nodes'])
         if jailed:
             # Labs start concurrently under per-lab locks; the block must be on disk before this lock is released.
@@ -606,7 +610,9 @@ class Manager:
                     if node['runtime'] == 'firecracker':
                         self.ns(j, 'ip', 'link', 'set', port, 'up')
                         self.join_cable(j, port)
-            connected = {tuple(e) for link in spec['links'] for e in link}
+            from .external import connect as connect_external, ports as external_ports
+            connect_external(self, spec)  # ports joined to this computer: NAT to the Internet, or a bridge
+            connected = {tuple(e) for link in spec['links'] for e in link} | external_ports(spec)
             for i, node in enumerate(spec['nodes']):
                 if node['runtime'] == 'oci':
                     for port in node['interfaces']:
@@ -844,7 +850,9 @@ class Manager:
                 report['guest_ready'] = 'unverified; inspect console.log and test packets'
                 report['console'] = str(self.directory / node['name'] / 'console.log')
             nodes.append(report)
+        from .external import describe
         return {'name': self.name, 'phase': state['phase'], 'revision': state.get('revision', 0), 'nodes': nodes,
+                'external': describe(state),
                 'memory_note': 'OCI cgroup memory and, per micro-VM, measured VMM memory/CPU; not total app or host usage.'}
 
     def inspect(self, name):
@@ -1239,6 +1247,8 @@ class Manager:
                 result = run(['ip', 'link', 'delete', peer], check=False)
                 if result.returncode:
                     errors.append(result.stderr.strip())
+        from .external import disconnect as disconnect_external
+        errors += disconnect_external(self, state)  # its rules, a bridge it made and left empty, IP forwarding
         for mount in reversed(state['mounts']):
             if os.path.ismount(mount):
                 result = run(['umount', mount], check=False)

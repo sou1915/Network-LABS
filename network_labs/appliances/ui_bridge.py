@@ -26,7 +26,10 @@ def private_json(path,value):
 
 def public_topology(spec):
     nodes=[{k:node[k] for k in ('name','role','runtime','interfaces','model') if k in node} for node in spec['nodes']]
-    return {'name':spec['name'],'nodes':nodes,'links':spec['links']}
+    graph={'name':spec['name'],'nodes':nodes,'links':spec['links']}
+    if spec.get('external'):  # ports joined to this computer, drawn as a cloud beside their device
+        graph['external']=[{k:e[k] for k in ('name','node','port','mode','address','bridge') if k in e} for e in spec['external']]
+    return graph
 
 
 def observed_states(status):
@@ -43,7 +46,8 @@ def observed_states(status):
 
 
 def validate_topology(graph):
-    if not isinstance(graph,dict) or set(graph)!={'name','nodes','links'}:raise ValueError('Invalid native topology.')
+    if not isinstance(graph,dict) or not {'name','nodes','links'}<=set(graph)<={'name','nodes','links','external'}:
+        raise ValueError('Invalid native topology.')
     identifier(graph['name'])
     if not isinstance(graph['nodes'],list) or len(graph['nodes'])>256:
         raise ValueError('Invalid topology nodes.')
@@ -67,6 +71,11 @@ def validate_topology(graph):
             if not isinstance(endpoint,list) or len(endpoint)!=2 or not all(isinstance(x,str) for x in endpoint):raise ValueError('Invalid link endpoint.')
             name,port=endpoint
             if name not in nodes or port not in nodes[name]['interfaces']:raise ValueError('Unknown topology endpoint.')
+    for entry in graph.get('external',[]):
+        if (not isinstance(entry,dict) or not {'name','node','port','mode'}<=set(entry)<={'name','node','port','mode','address','bridge'}
+                or not all(isinstance(v,str) for v in entry.values()) or entry['mode'] not in ('nat','bridge')
+                or entry['node'] not in nodes or entry['port'] not in nodes[entry['node']]['interfaces']):
+            raise ValueError('Invalid topology exit.')
     return graph
 
 
