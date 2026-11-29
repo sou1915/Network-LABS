@@ -186,3 +186,15 @@ def bgp_example(kernel, disk):
     spec['links'] = [[['R1', 'eth0'], ['VM2', 'eth0']], [['R1', 'eth1'], ['R2', 'eth0']], [['R2', 'eth1'], ['R3', 'eth0']],
                      [['R3', 'eth1'], ['VM3', 'eth0']]]
     return validate(spec)
+
+
+def external_example(kernel, disk):
+    """The lab's ways out: VM1 reaches the Internet through this computer (NAT, gateway 10.250.0.1); VM2 is on the
+    bridge nlbr0 of this computer, where a virt-manager or GNOME Boxes VM joins the lab."""
+    base = {'runtime': 'firecracker', 'kernel': str(Path(kernel).resolve()), 'disk': str(Path(disk).resolve()), 'memory_mib': 128,
+            'vcpus': 1, 'role': 'host'}
+    return validate({'version': 1, 'name': 'microvm-external', 'links': [], 'nodes': [
+        {**base, 'name': 'VM1', 'interfaces': {'eth0': '10.250.0.2/24'}, 'gateway': '10.250.0.1'},
+        {**base, 'name': 'VM2', 'interfaces': {'eth0': '10.251.0.2/24'}}],
+        'external': [{'name': 'Internet', 'node': 'VM1', 'port': 'eth0', 'mode': 'nat', 'address': '10.250.0.1/24'},
+                     {'name': 'VMs', 'node': 'VM2', 'port': 'eth0', 'mode': 'bridge', 'bridge': 'nlbr0'}]})

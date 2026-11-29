@@ -36,6 +36,11 @@ class DeviceOverview:
                                 style='Native.Primary.TButton' if key == 'cli' else 'Native.TButton')
             button.grid(row=index // 2, column=index % 2, sticky='ew', padx=3, pady=3)
             self.overview_actions[key] = button
+        # A port joined to this computer: the Internet through NAT, or a bridge where virt-manager VMs join the lab.
+        self.overview_actions['ext'] = ttk.Button(actions, text='🌐  Vers l’extérieur (Internet, VM)', style='Native.TButton',
+                                                  command=lambda: self.overview_selected() and
+                                                  self.external_dialog(self.overview_selected()))
+        self.overview_actions['ext'].grid(row=2, column=0, columnspan=2, sticky='ew', padx=3, pady=3)
         self.overview_ports_title = self.label(details, 'Interfaces', TEXT, 9, True)
         self.overview_ports_title.pack(anchor='w', padx=14, pady=(6, 2))
         self.overview_ports = ttk.Treeview(details, columns=('address', 'peer', 'state'), show='tree headings', height=4,
@@ -117,11 +122,15 @@ class DeviceOverview:
             peers[tuple(a)] = b
             peers[tuple(b)] = a
         nodes = {n['name']: n for n in self.graph['nodes']}
+        exits = {(e['node'], e['port']): e for e in self.graph.get('external', [])}
+        for (owner, port), entry in exits.items():  # a port joined to this computer: cabled, to the cloud
+            peers[(owner, port)] = ('🌐 ' + entry['name'], 'NAT' if entry['mode'] == 'nat' else entry.get('bridge', ''))
         shut = set(configured.get('shutdown') or [])
         dhcp = set(configured.get('dhcp_clients') or [])
         for port, address in configured.get('interfaces', {}).items():
             peer = peers.get((node['name'], port))
-            shown_peer = f'{peer[0]} · {port_label(nodes[peer[0]], peer[1])}' if peer and peer[0] in nodes else '—'
+            shown_peer = f'{peer[0]} · {port_label(nodes[peer[0]], peer[1])}' if peer and peer[0] in nodes else \
+                f'{peer[0]} · {peer[1]}' if peer else '—'
             state = 'arrêté' if port in shut else 'câblé' if peer else 'libre'
             value = 'DHCP' if port in dhcp else address.split('/')[0] + ('/' + address.split('/')[1] if '/' in address else '') \
                 if address else '—'

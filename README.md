@@ -160,6 +160,32 @@ Les abréviations du constructeur sont acceptées (`int`, `ip add`, `no shut`, `
 les noms de ports usuels (`g0/0/0`, `gi0/0/0`, `GigabitEthernet0/0/0`). Le formulaire complet reste disponible
 par un clic droit sur la bibliothèque ou « Édition › Ajouter (options avancées)… ».
 
+### Sortir du lab : Internet et VM de cet ordinateur
+
+Un port libre d'un équipement peut être relié à l'ordinateur qui fait tourner le lab : sélectionner l'équipement,
+« 🌐 Vers l'extérieur (Internet, VM) », choisir le port puis le mode. Un nuage apparaît à côté, câblé à ce port.
+
+- **Internet (NAT)** : l'ordinateur prend l'adresse passerelle (`10.250.0.1/24` par défaut) et masque ce qui vient de
+  ce réseau, comme une box. Donner au port une autre adresse du réseau (`10.250.0.2/24`) et la passerelle
+  `10.250.0.1`, puis `ping 8.8.8.8` depuis le lab. Un réseau derrière un routeur du lab sort si ce routeur fait du NAT
+  (`ip nat inside` / `ip nat outside`). Pour les noms, un serveur DNS public (`ip name-server 1.1.1.1`).
+- **Pont** : le port rejoint un pont Linux de l'ordinateur (`nlbr0`, créé au démarrage du lab). Une VM de
+  virt-manager ou GNOME Boxes réglée sur ce pont (« Bridge device » `nlbr0`) est alors sur le même réseau que le port ;
+  le pont `virbr0` de libvirt relie le lab au réseau par défaut de libvirt.
+
+VirtualBox et VMware ne peuvent pas faire tourner leurs VM en même temps que le lab : tous ont besoin de la
+virtualisation du processeur, que KVM tient pendant que le lab tourne. Le disque d'une VM VirtualBox ou VMware se
+convertit pour virt-manager, qui partage KVM avec le lab :
+
+```bash
+qemu-img convert -O qcow2 disque.vmdk disque.qcow2
+```
+
+(`disque.vdi` pour VirtualBox ; `sudo apt install -y qemu-utils virt-manager`.) Au démarrage, le lab refuse un réseau
+NAT déjà utilisé sur l'ordinateur ; à l'arrêt, il retire ses règles et son interface, remet le transfert IP comme il
+était, et retire le pont qu'il a créé quand plus rien ne s'en sert. En ligne de commande :
+`network-labs-lab microvm-example --external`.
+
 ### Taper les commandes : terminal et catalogue de commandes
 
 Chaque nœud micro-VM se configure à la main dans son terminal (onglet CLI, « Ouvrir le terminal de … »), avec

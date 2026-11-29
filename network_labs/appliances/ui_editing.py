@@ -196,6 +196,81 @@ class TopologyEditing:
         ttk.Button(form,text='Connecter au brouillon',command=apply,style='Native.Primary.TButton').grid(row=2,column=1,pady=8)
         ttk.Button(form,text='Annuler',command=win.destroy,style='Native.TButton').grid(row=2,column=0)
 
+    def external_dialog(self,name):
+        """Join one of the device's ports to this computer: the Internet through NAT, or a bridge (virt-manager VMs)."""
+        try:
+            spec=self.editing_spec()
+            exits={e['port']:e for e in spec.get('external',[]) if e['node']==name}
+            choices=topology_edit.free_ports(spec,name)+sorted(exits)
+            from .native_models import port_label
+            node=next(n for n in spec['nodes'] if n['name']==name)
+            labels={port_label(node,p):p for p in choices}  # gi0/0/2 on a Cisco router, as everywhere in the workbench
+        except (ValueError,TypeError,KeyError) as error:
+            self.error(error)
+            return
+        if not choices:
+            self.error(ValueError(name+' : aucun port libre ; débrancher un câble d’abord.'))
+            return
+        win=tk.Toplevel(self.window)
+        win.title('Vers l’extérieur · '+name)
+        win.transient(self.window.winfo_toplevel())
+        form=ttk.Frame(win,padding=14)
+        form.pack(fill='both',expand=True)
+        shown=tk.StringVar(value=next(l for l,p in labels.items() if p==(sorted(exits)[0] if exits else choices[0])))
+        chosen=lambda:labels[shown.get()]
+        mode=tk.StringVar(value='nat')
+        value=tk.StringVar()
+        help_text=tk.StringVar()
+        ttk.Label(form,text='Port').grid(row=0,column=0,sticky='w',pady=4)
+        ttk.Combobox(form,textvariable=shown,values=list(labels),state='readonly',style='Native.TCombobox',
+                     font=(self.font,9)).grid(row=0,column=1,sticky='ew',padx=8)
+        ttk.Radiobutton(form,text='Internet, par cet ordinateur (NAT)',variable=mode,
+                        value='nat').grid(row=1,column=0,columnspan=2,sticky='w')
+        ttk.Radiobutton(form,text='Pont sur cet ordinateur (VM virt-manager, GNOME Boxes…)',variable=mode,
+                        value='bridge').grid(row=2,column=0,columnspan=2,sticky='w')
+        caption=ttk.Label(form)
+        caption.grid(row=3,column=0,sticky='w',pady=4)
+        ttk.Entry(form,textvariable=value,width=22).grid(row=3,column=1,sticky='ew',padx=8)
+        ttk.Label(form,textvariable=help_text,wraplength=380,justify='left').grid(row=4,column=0,columnspan=2,sticky='w',pady=(6,8))
+        def refresh(*_):
+            current=exits.get(chosen())
+            if current and mode.get()==current['mode']:
+                value.set(current.get('address') or current.get('bridge'))
+            else:
+                value.set(topology_edit.next_nat_address(spec) if mode.get()=='nat' else 'nlbr0')
+            if mode.get()=='nat':
+                caption.configure(text='Adresse de l’ordinateur')
+                gateway=value.get().split('/')[0]
+                help_text.set(f'Donner au port une autre adresse de ce réseau, et la passerelle {gateway}. Un réseau derrière '
+                              'un routeur du lab sort si ce routeur fait du NAT, comme derrière une box.')
+            else:
+                caption.configure(text='Nom du pont')
+                help_text.set('Une VM virt-manager ou GNOME Boxes branchée sur ce pont rejoint le lab. VirtualBox et VMware ne '
+                              'tournent pas en même temps que le lab (KVM) : convertir leur disque pour virt-manager.')
+        shown.trace_add('write',refresh)
+        mode.trace_add('write',refresh)
+        refresh()
+        def apply():
+            try:
+                self.commit_edit(topology_edit.set_external(self.editing_spec(),name,chosen(),mode.get(),value.get().strip()))
+                win.destroy()
+            except (ValueError,TypeError,KeyError) as error:self.error(error)
+        def remove():
+            try:
+                self.commit_edit(topology_edit.remove_external(self.editing_spec(),name,chosen()))
+                win.destroy()
+            except (ValueError,TypeError,KeyError) as error:self.error(error)
+        buttons=ttk.Frame(form)
+        buttons.grid(row=5,column=0,columnspan=2,sticky='e')
+        ttk.Button(buttons,text='Annuler',command=win.destroy,style='Native.TButton').pack(side='left',padx=4)
+        if exits:
+            ttk.Button(buttons,text='Retirer la sortie',command=remove,style='Native.TButton').pack(side='left',padx=4)
+        ttk.Button(buttons,text='Appliquer',command=apply,style='Native.Primary.TButton').pack(side='left',padx=4)
+        win.bind('<Return>',lambda event:apply())
+        win.bind('<Escape>',lambda event:win.destroy())
+        win.apply,win.remove=apply,remove  # what the buttons do, for the keyboard and the tests
+        return win
+
     def delete_selected(self):
         selected=self.nodes.selection()
         if not selected:

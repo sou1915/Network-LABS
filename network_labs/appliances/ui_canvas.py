@@ -233,6 +233,7 @@ class TopologyCanvas:
             self.nodes.insert('','end',iid=name,text=name,values=(node['runtime'],shown,
                                                                   '—' if memory is None else f'{memory/1048576:.1f} MiB'))
             self.library.insert('','end',iid=name,text=name)
+        clouds=self.draw_exits(graph,positions,width)
         # Every device listed (up to eight rows, then the wheel): a fixed three hid the rest of a larger lab.
         self.nodes.configure(height=max(3,min(8,len(self.nodes.get_children()))))
         obstacles=[self.canvas.bbox(item) for item in self.canvas.find_all() if self.canvas.type(item)=='text']
@@ -272,8 +273,8 @@ class TopologyCanvas:
                     font=self.canvas.tk.splitlist(self.canvas.itemcget(item,'font'))
                     self.canvas.itemconfigure(item,font=(font[0],max(6,round(int(font[1])*self.zoom)),*font[2:]))
             self.canvas.scale('all',0,0,self.zoom,self.zoom)
-        right=max((x for x,y in positions.values()),default=0)
-        bottom=max((y for x,y in positions.values()),default=0)
+        right=max((x for x,y in [*positions.values(),*clouds]),default=0)
+        bottom=max((y for x,y in [*positions.values(),*clouds]),default=0)
         self.canvas.configure(scrollregion=(-100,-100,max(width,(right+90)*self.zoom)+100,max(height,(bottom+90)*self.zoom)+100))
         self.zoom_label.set(f'{round(self.zoom*100)} %')
         hosts=[n['name'] for n in graph['nodes'] if n['runtime']=='oci' and n['role']=='host']
@@ -283,6 +284,33 @@ class TopologyCanvas:
         if graph['nodes']:
             self.choose_node(previous if previous in positions else graph['nodes'][0]['name'])
         else:self.refresh_overview(None)
+
+    def draw_exits(self,graph,positions,width):
+        """Each port joined to this computer: a cloud beside its device, cabled to it (double-click: its settings)."""
+        clouds=[]
+        for entry in graph.get('external',[]):
+            if entry['node'] not in positions:
+                continue
+            x,y=positions[entry['node']]
+            taken=list(positions.values())+clouds
+            outward=1 if x<width/2 else -1
+            cx,cy=next(((x+dx,y+dy) for dx,dy in ((-150*outward,0),(0,-150),(150*outward,0),(0,150),(-150*outward,-150))
+                        if all(abs(x+dx-px)+abs(y+dy-py)>140 for px,py in taken)),(x-150*outward,y-150))
+            clouds.append((cx,cy))
+            tags=('exit','exit:'+entry['node']+':'+entry['port'])
+            dx,dy=cx-x,cy-y
+            start=(x+(34 if dx>0 else -34 if dx<0 else 0),y+(32 if dy>0 else -32 if dy<0 else 0))
+            end=(cx-(36 if dx>0 else -36 if dx<0 else 0),cy-(26 if dy>0 else -24 if dy<0 else 0))
+            self.canvas.create_line(*start,*end,fill=CANVAS['link'],width=2,dash=(6,3),tags=tags)
+            for box in ((cx-32,cy-6,cx-2,cy+18),(cx-16,cy-22,cx+16,cy+10),(cx,cy-12,cx+32,cy+16),(cx-24,cy+2,cx+24,cy+18)):
+                self.canvas.create_oval(*box,fill='#111111',outline='',tags=tags)
+            self.canvas.create_text(cx,cy+2,text='⇅',fill='#ffffff',font=(self.font,10,'bold'),tags=tags)
+            self.canvas.create_text(cx,cy+32,text=entry['name'],fill=CANVAS['name'],font=(self.font,9,'bold'),tags=tags)
+            detail='NAT · '+entry['address'].split('/')[0] if entry['mode']=='nat' else 'Pont · '+entry.get('bridge','')
+            self.canvas.create_text(cx,cy+46,text=detail,fill=CANVAS['detail'],font=(self.font,8),tags=tags)
+            for sequence in ('<Double-Button-1>','<Button-3>'):
+                self.canvas.tag_bind(tags[1],sequence,lambda event,n=entry['node']:self.external_dialog(n))
+        return clouds
 
     def title_patch(self,title,detail,tags):
         """Under the studio design, a device's title sits on a patch of the canvas's colour: a cable coming from above

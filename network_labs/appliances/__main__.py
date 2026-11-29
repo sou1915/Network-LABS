@@ -55,6 +55,9 @@ def main(arguments=None):
     vm_sample.add_argument('--switch-vlans', action='store_true',
                            help='Six guests: two VLAN switch guests joined by a trunk, four hosts in VLANs 10 and 20.')
     vm_sample.add_argument('--switch',action='store_true',help='Four guests: an untagged learning-bridge switch guest joining three endpoint guests.')
+    vm_sample.add_argument('--external', action='store_true',
+                           help='Two guests and the lab\'s ways out: VM1 reaches the Internet through this computer (NAT), '
+                                'VM2 sits on the bridge nlbr0 of this computer with virt-manager VMs.')
     guest = commands.add_parser('microvm-rootfs', help='Build a minimal guest ext4 image without root or mounts.')
     guest.add_argument('--busybox', type=Path, required=True)
     guest.add_argument('--output', type=Path, required=True)
@@ -442,7 +445,7 @@ def main(arguments=None):
                        'firewall': microvm.firewall_example, 'firewall_nat': microvm.firewall_nat_example,
                        'dhcp': microvm.dhcp_example, 'switch': microvm.switch_example, 'switch_vlans': microvm.switch_vlan_example,
                        'router_on_a_stick': microvm.router_on_a_stick_example, 'ospf': microvm.ospf_example,
-                       'bgp': microvm.bgp_example}
+                       'bgp': microvm.bgp_example, 'external': microvm.external_example}
             chosen = [flag for flag in choices if getattr(args, flag)]
             if len(chosen) > 1:
                 raise ValueError('Choose one of ' + ', '.join('--' + flag.replace('_', '-') for flag in choices) + '.')
