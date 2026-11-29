@@ -4,7 +4,7 @@ from .reference_theme import MUTED
 from .native_models import port_label
 from .workspace_art import port_offset, access_vlans, auto_layout, layout_bounds, networks, firewall_hosts, link_caption, draw_port_labels
 from .workspace_art import vlan_groups
-from .design import CANVAS
+from .design import CANVAS, TILE
 from . import studio_art
 from .ui_bridge import public_topology, validate_topology
 
@@ -303,7 +303,7 @@ class TopologyCanvas:
             end=(cx-(36 if dx>0 else -36 if dx<0 else 0),cy-(26 if dy>0 else -24 if dy<0 else 0))
             self.canvas.create_line(*start,*end,fill=CANVAS['link'],width=2,dash=(6,3),tags=tags)
             for box in ((cx-32,cy-6,cx-2,cy+18),(cx-16,cy-22,cx+16,cy+10),(cx,cy-12,cx+32,cy+16),(cx-24,cy+2,cx+24,cy+18)):
-                self.canvas.create_oval(*box,fill='#111111',outline='',tags=tags)
+                self.canvas.create_oval(*box,fill=TILE['face'],outline='',tags=tags)
             self.canvas.create_text(cx,cy+2,text='⇅',fill='#ffffff',font=(self.font,10,'bold'),tags=tags)
             self.canvas.create_text(cx,cy+32,text=entry['name'],fill=CANVAS['name'],font=(self.font,9,'bold'),tags=tags)
             detail='NAT · '+entry['address'].split('/')[0] if entry['mode']=='nat' else 'Pont · '+entry.get('bridge','')

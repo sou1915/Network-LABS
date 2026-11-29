@@ -99,6 +99,7 @@ class MissionsPanel:
         story.bind('<Configure>',lambda event:story.configure(wraplength=max(200,event.width-6)))
         paths=tk.Frame(detail,bg='white')
         paths.pack(fill='x',padx=18,pady=4)
+        self.mission_paths=paths  # shown only until this computer is ready (setup fills both paths)
         paths.columnconfigure(1,weight=1)
         for row,(text,variable) in enumerate((('Noyau micro-VM',self.mission_kernel),('Disque micro-VM',self.mission_disk))):
             self.label(paths,text,MUTED,8).grid(row=row,column=0,sticky='w',padx=(0,8),pady=2)
@@ -108,14 +109,18 @@ class MissionsPanel:
         self.setup_button.grid(row=2,column=0,columnspan=2,sticky='ew',pady=(4,0))
         actions=tk.Frame(detail,bg='white')
         actions.pack(fill='x',padx=18,pady=8)
-        actions.columnconfigure((0,1),weight=1,uniform='mission')
+        self.mission_actions=actions
+        actions.columnconfigure((0,1,2),weight=1,uniform='mission')
+        # Three steps: load, check (the configuration, and real pings once the lab runs), a hint.
         for index,(text,command,style) in enumerate((('Charger la mission',self.load_mission,'Native.Primary.TButton'),
-                                                    ('Vérifier la configuration',self.check_mission,'Native.TButton'),
-                                                    ('Tester sur le lab (pings réels)',self.test_mission,'Native.TButton'),
+                                                    ('Vérifier',self.verify_mission,'Native.TButton'),
                                                     ('Indice',self.mission_hint,'Native.TButton'))):
             button=ttk.Button(actions,text=text,command=command,style=style)
-            button.grid(row=index//2,column=index%2,sticky='ew',padx=3,pady=3)
+            button.grid(row=0,column=index,sticky='ew',padx=3,pady=3)
         self.mission_help_button=button
+        for variable in (self.mission_kernel,self.mission_disk):
+            variable.trace_add('write',lambda *args:self.show_mission_paths())
+        self.show_mission_paths()
         self.mission_help=tk.StringVar()
         self.mission_help_box=tk.Label(detail,textvariable=self.mission_help,bg='#f2f0ff',fg='#3d2c7a',font=(self.font,9),anchor='w',
                                        justify='left',padx=10,pady=6)
@@ -472,6 +477,28 @@ class MissionsPanel:
         self.record_event('mission','Mission chargée : '+self.mission_current)
         return True
 
+    def show_mission_paths(self):
+        """The kernel and disk fields and « Préparer cet ordinateur », until both paths name files (⚙ › Préparer cet
+        ordinateur runs setup again)."""
+        paths=getattr(self,'mission_paths',None)
+        if paths is None:
+            return
+        ready=all(v.get().strip() and Path(v.get().strip()).is_file() for v in (self.mission_kernel,self.mission_disk))
+        if ready:
+            paths.pack_forget()
+        elif not paths.winfo_ismapped():
+            paths.pack(fill='x',padx=18,pady=4,before=self.mission_actions)
+
+    def verify_mission(self):
+        """« Vérifier »: the configuration; once the mission's lab runs, the real pings as well."""
+        if not self.check_mission():
+            return False
+        spec=self.manifest()
+        if self.view_lab==spec['name'] and self.states and \
+                all(self.states.get(n['name'],{}).get('status')=='running' for n in spec['nodes']):
+            return self.test_mission()
+        return True
+
     def check_mission(self):
         if not self.mission_lab_loaded():
             self.mission_status.set('Charger d’abord le lab de cette mission.')
@@ -597,5 +624,7 @@ class MissionsPanel:
             done=width*result['passed']/result['total']
             self.mission_bar.create_rectangle(0,1,done,7,fill='#21a35a' if result['solved'] else BLUE,outline='')
         if not loaded:
-            self.mission_status.set('Indiquer noyau et disque, puis « Charger la mission ».')
+            ready=getattr(self,'mission_paths',None) is not None and not self.mission_paths.winfo_ismapped()
+            self.mission_status.set('« Charger la mission » pour commencer.' if ready else
+                                    'Indiquer noyau et disque (ou « Préparer cet ordinateur »), puis « Charger la mission ».')
         return result if loaded else None

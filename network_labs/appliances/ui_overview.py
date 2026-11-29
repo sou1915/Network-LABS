@@ -26,21 +26,23 @@ class DeviceOverview:
         actions = tk.Frame(details, bg=PANEL)
         actions.pack(fill='x', padx=10, pady=(2, 6))
         actions.columnconfigure((0, 1), weight=1, uniform='actions')
+        # Two buttons for what a device is for, its terminal and its own management page; the rest in « ⋯ ».
         self.overview_actions = {}
-        for index, (key, text, command) in enumerate((
-                ('cli', '⌨  Terminal', lambda: self.overview_selected() and self.open_cli(self.overview_selected())),
+        selected = self.overview_selected
+        for key, text, command in (
+                ('cli', '⌨  Terminal', lambda: selected() and self.open_cli(selected())),
                 ('web', '↗  Gestion web', lambda: self.open_web_management('dashboard')),
-                ('sim', '✉  Simuler un ping', lambda: self.open_simulation(source=self.overview_selected())),
-                ('book', '📖  Commandes', self.open_catalogue))):
-            button = ttk.Button(actions, text=text, command=command,
-                                style='Native.Primary.TButton' if key == 'cli' else 'Native.TButton')
-            button.grid(row=index // 2, column=index % 2, sticky='ew', padx=3, pady=3)
-            self.overview_actions[key] = button
-        # A port joined to this computer: the Internet through NAT, or a bridge where virt-manager VMs join the lab.
-        self.overview_actions['ext'] = ttk.Button(actions, text='🌐  Vers l’extérieur (Internet, VM)', style='Native.TButton',
-                                                  command=lambda: self.overview_selected() and
-                                                  self.external_dialog(self.overview_selected()))
-        self.overview_actions['ext'].grid(row=2, column=0, columnspan=2, sticky='ew', padx=3, pady=3)
+                ('sim', '✉  Simuler un ping', lambda: self.open_simulation(source=selected())),
+                ('book', '📖  Commandes', self.open_catalogue),
+                ('ext', '🌐  Vers l’extérieur (Internet, VM)', lambda: selected() and self.external_dialog(selected())),
+                ('form', '⚙  Configuration (formulaire)', lambda: self.device_tabs.select(self.config_panel)),
+                ('pcap', '⏺  Capture de paquets', lambda: self.device_tabs.select(self.capture_panel))):
+            self.overview_actions[key] = ttk.Button(actions, text=text, command=command,
+                                                    style='Native.Primary.TButton' if key == 'cli' else 'Native.TButton')
+        for column, key in enumerate(('cli', 'web')):
+            self.overview_actions[key].grid(row=0, column=column, sticky='ew', padx=3, pady=3)
+        self.overview_more = ttk.Button(actions, text='⋯', width=3, style='Native.TButton', command=self.overview_menu)
+        self.overview_more.grid(row=0, column=2, sticky='ns', padx=3, pady=3)
         self.overview_ports_title = self.label(details, 'Interfaces', TEXT, 9, True)
         self.overview_ports_title.pack(anchor='w', padx=14, pady=(6, 2))
         self.overview_ports = ttk.Treeview(details, columns=('address', 'peer', 'state'), show='tree headings', height=4,
@@ -52,6 +54,8 @@ class DeviceOverview:
         self.overview_ports.tag_configure('free', foreground=MUTED)
         self.overview_ports.tag_configure('down', foreground='#bb3646')
         self.overview_ports.pack(fill='x', padx=10)
+        self.overview_anchor = tk.Frame(details, bg=PANEL, height=0)  # where the port table goes back when a device is chosen
+        self.overview_anchor.pack(fill='x')
         self.nodes_title = self.label(details, 'Équipements du lab', TEXT, 9, True)
         self.nodes_title.pack(anchor='w', padx=14, pady=(10, 2))
         self.nodes = ttk.Treeview(details, columns=('runtime', 'state', 'memory'), displaycolumns=('state', 'memory'),
@@ -100,8 +104,8 @@ class DeviceOverview:
             if node is None:
                 widget.pack_forget()
             elif not widget.winfo_ismapped():
-                widget.pack(anchor='w', padx=14, pady=(6, 2), before=self.nodes_title) if widget is self.overview_ports_title \
-                    else widget.pack(fill='x', padx=10, before=self.nodes_title)
+                widget.pack(anchor='w', padx=14, pady=(6, 2), before=self.overview_anchor) if widget is self.overview_ports_title \
+                    else widget.pack(fill='x', padx=10, before=self.overview_anchor)
         if node is None:
             self.overview_node = None
             self.selected_details.set('Ajouter un équipement depuis le dock sous le schéma (clic ou glisser), puis le sélectionner.')
@@ -152,6 +156,23 @@ class DeviceOverview:
             lines.append('Passerelle : ' + configured['gateway'])
         self.selected_details.set('\n'.join(lines))
         self.draw_overview_header()
+
+    def overview_menu(self):
+        """« ⋯ »: what a device offers beyond its terminal and its page (each entry as enabled as its button)."""
+        menu = tk.Menu(self.window, tearoff=False)
+        for key in ('sim', 'book', 'ext', None, 'form', 'pcap'):
+            if key is None:
+                menu.add_separator()
+                continue
+            button = self.overview_actions[key]
+            menu.add_command(label=button.cget('text'), command=button.invoke,
+                             state='disabled' if button.instate(['disabled']) else 'normal')
+        x, y = self.overview_more.winfo_rootx(), self.overview_more.winfo_rooty() + self.overview_more.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+        return menu
 
     def draw_overview_header(self):
         canvas = self.overview_header

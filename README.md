@@ -79,14 +79,14 @@ publié avec ses sources : les scénarios VLAN marchent sans rien construire.
 
 ### Utilisation, comme dans Packet Tracer
 
-L'atelier s'ouvre dans le design **noir & blanc** : fond blanc, équipements en tuiles noires (icône blanche), câbles
-noirs ; à gauche une barre d'icônes (Topologie, Équipements · JSON, Scénarios, Outils, Simulation, Journal, ⚙
-réglages) ; en haut le projet, le mode (Concevoir · Simuler · Lab en direct) et le grand bouton « ▶ Démarrer le lab » ;
-sous le plan, le dock des équipements par catégorie, avec une recherche ; sur le plan, les outils (sélection, câble,
-supprimer, zoom, tout afficher). Le voyant au coin de chaque tuile est plein quand l'équipement tourne, vide sinon.
-« Lab en direct » remplace le dock par le journal (événements, sorties des commandes).
-C'est le seul design : les anciens designs sombre (« Studio ») et clair en couleurs ont été retirés, et les pages web
-de Network LABS (vue Network LABS, design Simple, bureau des PC) sont elles aussi en noir & blanc ; seules les copies des
+L'atelier s'ouvre dans un design **blanc et bleu ciel**, calme : fond blanc, équipements en tuiles bleu ciel (icône
+blanche), câbles bleu ciel, texte bleu nuit. Peu de boutons : à gauche, la topologie, les missions et ⚙ (projet,
+journal, JSON, outils avancés, « Préparer cet ordinateur ») ; en haut, le mode (Concevoir · Simuler · Lab en direct) et
+le bouton « ▶ Démarrer le lab » ; sur le plan, trois outils (câble, supprimer, tout afficher ; Échap finit un câble, la
+molette zoome) ; sous le plan, le dock des équipements par catégorie, avec une recherche. À droite, l'équipement choisi :
+« Terminal », « Gestion web » et « ⋯ » (simuler un ping, commandes, vers l'extérieur, formulaire, capture). Le voyant au
+coin de chaque tuile est plein quand l'équipement tourne, vide sinon. « Lab en direct » remplace le dock par le journal.
+Les pages web de Network LABS (vue Network LABS, design Simple, bureau des PC) restent en noir & blanc ; les copies des
 interfaces des produits gardent leurs couleurs. `python3 -m network_labs --open projet.json` ouvre un projet au démarrage.
 
 Une fois la machine préparée (`setup`, ci-dessous) :

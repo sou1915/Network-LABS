@@ -1,17 +1,24 @@
-"""The workbench's look: black and white. The studio's layout (an icon rail, a top bar with the lab's mode and its start
-button, devices as tiles and a device dock under the canvas) in a white window, with black devices, black cables and
-greys.
+"""The workbench's look: white and sky blue, quiet enough to think in. The studio's layout (an icon rail, a top bar with
+the lab's mode and its start button, devices as tiles and a device dock under the canvas) in a white window, with sky
+blue devices and cables and a deep navy text.
 
 The workbench's modules were written for a light window, and the studio's chrome for a dark one, and they set many
-colours by hand. install() turns every colour Tk receives into black, white or a grey (tone()): widget options, text
-tags, canvas items and ttk styles. Colours written for the dark window are read the other way round (its dark panels turn
-white, its light text dark); light tints become the grey of the same lightness; strong colours turn black."""
+colours by hand. install() turns every colour Tk receives into one of the palette's (tone()): widget options, text
+tags, canvas items and ttk styles. Greys and pale tints land on a ramp from navy through slate and pale sky to white;
+colours written for the dark window are read the other way round (its dark panels turn white, its light text navy);
+strong colours (buttons, status lights, tiles) turn sky blue."""
 
+# The palette. NAVY: text; SLATE: secondary text (5:1 on white); SKY: the one strong colour, for device tiles, the main
+# buttons and what is chosen (white text on it: 4.5:1); SKY_LIGHT: cables and outlines that must show on white (3:1);
+# MIST: pale borders.
+NAVY, SLATE, SKY, SKY_LIGHT, MIST = '#16364f', '#56728a', '#1f7bbf', '#4a9ad4', '#cde5f6'
 # The window's colours. BG: behind everything; PANEL: cards and panels; SIDEBAR: the side column; LINE: borders;
 # FIELD: entries; HOVER / SELECTED: rows and buttons under the pointer or chosen.
-COLOURS = dict(BG='#ffffff', PANEL='#ffffff', SIDEBAR='#ffffff', TEXT='#111111', MUTED='#6b6b6b', BLUE='#111111',
-               GREEN='#111111', RED='#111111', TITLE='#000000', LINE='#e2e2e2', FIELD='#ffffff', HOVER='#f2f2f2',
-               SELECTED='#e8e8e8', CARD='#ffffff', CARD_LINE='#dddddd', HOVER_LINE='#111111')
+COLOURS = dict(BG='#ffffff', PANEL='#ffffff', SIDEBAR='#f4f9fe', TEXT=NAVY, MUTED=SLATE, BLUE=SKY, GREEN=SKY, RED=SKY,
+               TITLE=NAVY, LINE='#dcebf7', FIELD='#ffffff', HOVER='#eef6fd', SELECTED='#e1f0fb', CARD='#ffffff',
+               CARD_LINE='#d3e6f5', HOVER_LINE=SKY)
+# A device tile: its face, its lighter top edge, its soft shadow (outer, inner).
+TILE = dict(face=SKY, top='#3a8fcf', shadow=('#f1f8fe', '#dcecf8'))
 # The dark window the studio's chrome was written for: its colours tell tone() which ones to read the other way round.
 DARK = dict(BG='#0c131b', PANEL='#0f1922', SIDEBAR='#0a1017', TEXT='#dbe7f3', MUTED='#7f95ab', BLUE='#3b82f6', GREEN='#22c55e',
             RED='#ef4444', TITLE='#eef5fb', LINE='#1d2b38', FIELD='#0c141d', HOVER='#16273a', SELECTED='#1e3a5f',
@@ -22,10 +29,10 @@ CANVAS_DARK = dict(background='#0c131b', grid='#1b2a39', hint='#7f95ab', link='#
                    light_ring='#0c131b', caption='#93c5fd', name='#eef5fb', detail='#7f95ab', address='#7fb2e8',
                    zone=('#171329', '#3d2f66', '#c4b5fd'), selection='#60a5fa', chip=('#132131', '#23415f', '#93c5fd'),
                    vlans=(('#0f1d2c', '#23415f', '#93c5fd'), ('#0e1f19', '#1f4d33', '#86efac'), ('#1f1b10', '#5a4a1c', '#fcd34d')))
-CANVAS = dict(background='#ffffff', grid='#ececec', hint='#8a8a8a', link='#111111', link_hover='#555555', link_end='#111111',
-                   light_ring='#ffffff', caption='#222222', name='#111111', detail='#6b6b6b', address='#333333',
-                   zone=('#fafafa', '#bdbdbd', '#333333'), selection='#111111', chip=('#ffffff', '#cccccc', '#333333'),
-                   vlans=(('#f7f7f7', '#c4c4c4', '#222222'), ('#fbfbfb', '#adadad', '#222222'), ('#f3f3f3', '#d4d4d4', '#222222')))
+CANVAS = dict(background='#fbfdff', grid='#e4f0fa', hint='#7f9ab0', link=SKY_LIGHT, link_hover=SKY, link_end=SKY_LIGHT,
+              light_ring='#fbfdff', caption='#2f5f86', name=NAVY, detail=SLATE, address='#2f5f86',
+              zone=('#f4f9fe', '#a9cfec', '#2f5f86'), selection=SKY, chip=('#ffffff', '#bcdcf3', '#2f5f86'),
+              vlans=(('#f1f8fe', '#b5d8f1', '#2f5f86'), ('#f6fbff', '#9fcbeb', '#2f5f86'), ('#eef6fd', '#c4e1f5', '#2f5f86')))
 
 # Light colours set by hand in the workbench's modules and the dark ones the studio gave them: backgrounds, then inks.
 # Only the dark side counts now: tone() reads those colours as written for a dark window.
@@ -75,8 +82,14 @@ def _flat(values):
 FOR_DARK = (set(_flat(DARK.values())) | set(_flat(CANVAS_DARK.values())) | set(_flat(SURFACES.values())) | set(_flat(INKS.values()))
             | STUDIO_LITERALS)
 NAMED = {'white': '#ffffff', 'black': '#000000'}
-# The light design's dark side menu (the GUI tab's section list) and its pale text: white and black here.
-MONO_FIXED = {'#253440': '#f4f4f4', '#edf4fa': '#111111'}
+# The light design's dark side menu (the GUI tab's section list) and its pale text: pale sky and navy here.
+MONO_FIXED = {'#253440': COLOURS['SIDEBAR'], '#edf4fa': NAVY}
+# The palette's own colours pass unchanged.
+KEEP = set(_flat(COLOURS.values())) | set(_flat(CANVAS.values())) | set(_flat(TILE.values())) | {NAVY, SLATE, SKY, SKY_LIGHT, MIST}
+# A strong colour, by role: sky blue fills and text, a lighter sky for lines.
+STRONG = {'surface': SKY, 'ink': SKY, 'line': SKY_LIGHT}
+# Greys onto the palette: black is navy, mid grey slate, light grey pale sky, white white.
+RAMP = ((0, NAVY), (110, SLATE), (200, MIST), (255, '#ffffff'))
 
 
 def _rgb(colour):
@@ -91,33 +104,42 @@ def _rgb(colour):
         return None
 
 
-def _grey(value):
-    return '#' + f'{max(0, min(255, round(value))):02x}' * 3
+def _sky(value):
+    """The palette's colour for a grey of VALUE (0 black, 255 white)."""
+    value = max(0, min(255, value))
+    for (low, start), (high, end) in zip(RAMP, RAMP[1:]):
+        if value <= high:
+            share = (value - low) / (high - low)
+            return '#' + ''.join(f'{round((a + (b - a) * share) * 255):02x}' for a, b in zip(_rgb(start), _rgb(end)))
+    return '#ffffff'
 
 
 def tone(colour, role):
-    """COLOUR as the black and white design shows it. ROLE: 'surface' (backgrounds, filled shapes), 'ink' (text) or 'line'
-    (borders, cables). Greys stay as they are. Strong colours (blue buttons, green or red lights, tiles) turn black.
-    Colours made for the studio's dark window are read the other way round: its dark panels turn white, its light text
-    dark. The light design's pale tints become the grey of the same lightness."""
+    """COLOUR as the sky design shows it. ROLE: 'surface' (backgrounds, filled shapes), 'ink' (text) or 'line' (borders,
+    cables). The palette's own colours pass. Greys land on the ramp (black navy, white white). Strong colours (blue buttons,
+    green or red lights, tiles) turn sky blue. Colours made for the studio's dark window are read the other way round: its
+    dark panels turn white, its light text navy. The light design's pale tints take the ramp's colour of their lightness."""
     rgb = _rgb(colour) if isinstance(colour, str) else None
     if rgb is None:
+        return colour
+    if colour.lower() in KEEP:
         return colour
     if colour.lower() in MONO_FIXED:
         return MONO_FIXED[colour.lower()]
     high, low = max(rgb), min(rgb)
+    light = .299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]
     if high - low < .012:
-        return colour
-    light, saturation = .299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2], (high - low) / high
+        return _sky(light * 255)
+    saturation = (high - low) / high
     if NAMED.get(colour.lower(), colour.lower()) in FOR_DARK:
         if saturation > .45 and .25 <= light < .8:
-            return '#111111'
+            return STRONG[role]
         if role == 'ink' or light >= .5:
-            return _grey((1 - light) * 200)
-        return _grey(255 - max(0, light - .07) * 110) if role == 'surface' else _grey(255 - light * 170)
+            return _sky((1 - light) * 200)
+        return _sky(255 - max(0, light - .07) * 110) if role == 'surface' else _sky(255 - light * 170)
     if saturation > .45 and light < .75:
-        return '#111111'
-    return _grey(light * 255 * (.8 if role == 'ink' else 1))
+        return STRONG[role]
+    return _sky(light * 255 * (.8 if role == 'ink' else 1))
 
 
 def surface(colour):
@@ -214,6 +236,6 @@ def install(root):
                        ('*activeForeground', colours['TEXT']), ('*highlightBackground', colours['PANEL']),
                        ('*highlightColor', colours['BLUE']), ('*selectBackground', colours['SELECTED']),
                        ('*selectForeground', colours['TEXT']), ('*insertBackground', colours['TEXT']), ('*troughColor', colours['BG']),
-                       ('*disabledForeground', '#9a9a9a'), ('*Text.Background', colours['FIELD']),
+                       ('*disabledForeground', '#93abbf'), ('*Text.Background', colours['FIELD']),
                        ('*Entry.Background', colours['FIELD']), ('*Listbox.Background', colours['FIELD'])):
         root.option_add(key, value)

@@ -1,5 +1,5 @@
-"""The workbench's black and white design: every colour turned black, white or grey, the device tiles, and the workbench
-itself (built in a separate process, as the application builds it)."""
+"""The workbench's sky design: every colour on the white and sky blue palette, the device tiles, and the workbench itself
+(built in a separate process, as the application builds it): few buttons, the rest in menus."""
 import json
 import os
 from pathlib import Path
@@ -12,41 +12,64 @@ from network_labs.appliances import design, studio_art
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class ToneTest(unittest.TestCase):
-    """Every colour becomes black, white or a grey; the studio's colours, made for a dark window, turn around."""
-    def test_greys_stay_and_strong_colours_turn_black(self):
-        for grey in ('#ffffff', '#111111', '#e8e8e8', 'white'):
-            self.assertEqual(design.tone(grey, 'surface'), grey)
-        for strong in ('#2563eb', '#22c55e', '#ef4444', '#087fe9', '#f97316'):
-            self.assertEqual(design.tone(strong, 'surface'), '#111111')
+def bluish(colour):
+    """White, or a colour whose blue leads: the palette has no grey, no green, no red."""
+    red, green, blue = (int(colour[i:i + 2], 16) for i in (1, 3, 5))
+    return colour.lower() == '#ffffff' or blue > red and blue >= green
 
-    def test_the_dark_window_turns_white_and_its_light_text_dark(self):
+
+def luminance(colour):
+    channels = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= .03928 else ((c + .055) / 1.055) ** 2.4 for c in channels]
+    return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
+
+
+def contrast(a, b):
+    light, dark = sorted((luminance(a), luminance(b)), reverse=True)
+    return (light + .05) / (dark + .05)
+
+
+class ToneTest(unittest.TestCase):
+    """Every colour lands on the palette; the studio's colours, made for a dark window, turn around."""
+    def test_greys_land_on_the_ramp_and_strong_colours_turn_sky_blue(self):
+        self.assertEqual(design.tone('#ffffff', 'surface'), '#ffffff')
+        self.assertEqual(design.tone('white', 'surface'), '#ffffff')
+        self.assertTrue(bluish(design.tone('#111111', 'ink')))
+        self.assertGreater(int(design.tone('#e8e8e8', 'surface')[5:7], 16), 0xf0)  # a light grey: a pale sky
+        for strong in ('#2563eb', '#22c55e', '#ef4444', '#087fe9', '#f97316'):
+            self.assertEqual(design.tone(strong, 'surface'), design.SKY)
+            self.assertEqual(design.tone(strong, 'line'), design.SKY_LIGHT)
+        self.assertEqual(design.tone(design.SKY, 'surface'), design.SKY)  # the palette passes unchanged
+
+    def test_the_dark_window_turns_white_and_its_light_text_navy(self):
         self.assertEqual(design.tone(design.DARK['BG'], 'surface'), '#ffffff')
         self.assertGreater(int(design.tone(design.DARK['PANEL'], 'surface')[1:3], 16), 0xf0)
         self.assertLess(int(design.tone(design.DARK['TEXT'], 'ink')[1:3], 16), 0x30)
 
-    def test_light_tints_keep_their_lightness_without_colour(self):
+    def test_light_tints_become_pale_sky(self):
         tinted = design.tone('#e4f0ff', 'surface')
-        self.assertEqual(len({tinted[1:3], tinted[3:5], tinted[5:7]}), 1)
+        self.assertTrue(bluish(tinted))
         self.assertGreater(int(tinted[1:3], 16), 0xe0)
-        self.assertEqual(design.tone('#8a98aa', 'ink')[1:3], design.tone('#8a98aa', 'ink')[3:5])  # a pale text stays pale grey
+        self.assertTrue(bluish(design.tone('#8a98aa', 'ink')))
 
     def test_widget_options_and_canvas_items_follow(self):
         options = design.convert(('-background', '#FFFFFF', '-foreground', '#172c43', '-padx', 4))
-        self.assertEqual(options[:2], ('-background', '#FFFFFF'))
-        self.assertLess(int(options[3][1:3], 16), 0x40)  # a dark blue text: dark grey
+        self.assertEqual(options[1].lower(), '#ffffff')  # white, a palette colour: unchanged
+        self.assertLess(int(options[3][1:3], 16), 0x40)  # a dark blue text: navy
         self.assertEqual(options[4:], ('-padx', 4))
         converted = design.convert(('-fill', '#3b82f6', '-outline', '#23364a', '-width', 2), item='rectangle')
         text = design.convert(('-fill', '#dbe7f3'), item='text')
-        self.assertEqual(converted[1], '#111111')
+        self.assertEqual(converted[1], design.SKY)
         self.assertEqual(converted[3], design.tone('#23364a', 'line'))
         self.assertLess(int(text[1][1:3], 16), 0x30)
 
-    def test_the_palettes_are_black_white_and_grey(self):
-        def grey(colour):
-            return colour[1:3] == colour[3:5] == colour[5:7]
-        self.assertTrue(all(grey(c) for c in design.COLOURS.values()))
-        self.assertTrue(all(grey(c) for c in design._flat(design.CANVAS.values())))
+    def test_the_palette_is_white_and_sky_and_reads_well(self):
+        self.assertTrue(all(bluish(c) for c in design.COLOURS.values()))
+        self.assertTrue(all(bluish(c) for c in design._flat(design.CANVAS.values())))
+        self.assertGreaterEqual(contrast(design.NAVY, '#ffffff'), 7)  # text
+        self.assertGreaterEqual(contrast(design.SLATE, '#ffffff'), 4.5)  # secondary text
+        self.assertGreaterEqual(contrast(design.SKY, '#ffffff'), 4.5)  # white text on the main buttons and tiles
+        self.assertGreaterEqual(contrast(design.SKY_LIGHT, design.CANVAS['background']), 3)  # cables on the canvas
 
 
 class TileTest(unittest.TestCase):
@@ -88,7 +111,9 @@ for item in canvas.find_all():
         if value.startswith('#'):
             colours.add(value.lower())
 report.update(canvas=canvas.cget('background'), panel=window.device_panel.cget('background'), colours=sorted(colours),
-              rail=sorted(window.rail_buttons))
+              rail=sorted(window.rail_buttons), tools=[tool[0] for tool in window.TOOLS],
+              actions=[str(w.cget('text')) for w in window.overview_actions['cli'].master.grid_slaves(row=0)][::-1],
+              tab_strip=window.device_tabs.cget('style'), device_list=window.nodes.winfo_ismapped())
 window.draw(window.graph, {})
 report['button_stopped'] = window.start_button.cget('text')
 window.toggle_log()
@@ -111,6 +136,12 @@ window.tabs.select(window.missions_tab)
 root.update()
 report['page'] = window.studio_page.get()
 report['missions_active'] = window.rail_buttons['missions'].active
+window.device_tabs.select(window.config_panel)
+root.update()
+report['back_shown'] = window.device_back.winfo_ismapped()
+window.device_tabs.select(window.device_tabs.tabs()[0])
+root.update()
+report['back_after'] = window.device_back.winfo_ismapped()
 print('REPORT ' + json.dumps(report))
 root.destroy()
 '''
@@ -118,14 +149,20 @@ root.destroy()
 
 @unittest.skipUnless(os.environ.get('DISPLAY'), 'GUI requires X display')
 class WorkbenchTest(unittest.TestCase):
-    def test_the_workbench_in_black_and_white(self):
+    def test_the_workbench_in_sky_blue_with_few_buttons(self):
         environment = dict(os.environ, PYTHONPATH=str(ROOT))
         result = subprocess.run([sys.executable, '-c', MONO_WORKBENCH], cwd=ROOT, env=environment, capture_output=True, text=True,
                                 timeout=120)
         line = next((l for l in result.stdout.splitlines() if l.startswith('REPORT ')), None)
         self.assertIsNotNone(line, result.stderr[-3000:])
         report = json.loads(line[7:])
-        self.assertEqual(report['rail'], ['editor', 'missions', 'tools', 'topology'])  # the studio's layout
+        self.assertEqual(report['rail'], ['missions', 'topology'])  # two pages; the JSON editor and tools are in ⚙
+        self.assertEqual(report['tools'], ['cable', 'delete', 'fit'])  # Escape ends a cable, the wheel zooms
+        self.assertEqual(report['actions'], ['⌨  Terminal', '↗  Gestion web', '⋯'])  # the rest of a device's actions: « ⋯ »
+        self.assertEqual(report['tab_strip'], 'Calm.TNotebook')  # no tab strip on the device panel
+        self.assertFalse(report['device_list'])  # the canvas shows the devices
+        self.assertTrue(report['back_shown'])  # a form opened from « ⋯ »: a way back to the overview
+        self.assertFalse(report['back_after'])
         self.assertEqual(report['panes'], 1)  # the log is hidden until asked
         self.assertTrue(report['library_hidden'])  # the device dock replaces the library
         self.assertTrue(report['tiles'])
@@ -141,10 +178,11 @@ class WorkbenchTest(unittest.TestCase):
         self.assertTrue(report['tool_bar'])
         self.assertEqual(report['page'], '/  Scénarios')
         self.assertTrue(report['missions_active'])
-        self.assertEqual(report['canvas'], '#ffffff')
+        self.assertEqual(report['canvas'], design.CANVAS['background'])
         self.assertEqual(report['panel'], '#ffffff')
-        self.assertIn('#111111', report['colours'])  # black tiles and cables
-        self.assertTrue(all(c[1:3] == c[3:5] == c[5:7] for c in report['colours']), report['colours'])  # nothing but greys
+        self.assertIn(design.SKY, report['colours'])  # sky blue tiles
+        self.assertIn(design.SKY_LIGHT, report['colours'])  # and cables
+        self.assertTrue(all(bluish(c) for c in report['colours']), report['colours'])  # no grey, green or red
 
 
 if __name__ == '__main__':

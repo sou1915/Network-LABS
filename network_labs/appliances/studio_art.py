@@ -1,4 +1,4 @@
-"""The workbench's devices on the canvas: a black rounded tile with a white line icon (router,
+"""The workbench's devices on the canvas: a sky blue rounded tile with a white line icon (router,
 switch, firewall, PC, server), a soft glow under it and a status light at its corner. Drawn with canvas items only (no
 image files), so it scales with the zoom and needs nothing beyond Tk."""
 import math
@@ -53,26 +53,27 @@ def glyph(canvas, kind, x, y, size, colour='#ffffff', tags=()):
 
 
 def mono_tile(canvas, kind, x, y, size, status, tags, selected):
-    """The black and white design's device: a black tile, a soft grey shadow, the white icon; its state as a dot at the
-    corner, filled black when it runs, hollow when it does not."""
+    """The sky design's device: a sky blue tile, a soft pale shadow, the white icon; its state as a dot at the corner,
+    filled when it runs, hollow when it does not."""
+    from .design import SKY, SLATE, TILE
     half, r = size / 2, size * .3
     glow = tuple(tags) + ('glow',)
-    for spread, shade in ((5, '#f1f1f1'), (2, '#e2e2e2')):
+    for spread, shade in zip((5, 2), TILE['shadow']):
         rounded(canvas, x - half - spread, y - half - spread + 3, x + half + spread, y + half + spread + 3, r + spread, fill=shade,
                 outline='', tags=glow)
-    rounded(canvas, x - half, y - half, x + half, y + half, r, fill='#111111', outline='', tags=tags)
-    rounded(canvas, x - half + 1, y - half + 1, x + half - 1, y - half + size * .2, r * .8, fill='#2a2a2a', outline='', tags=tags)
+    rounded(canvas, x - half, y - half, x + half, y + half, r, fill=TILE['face'], outline='', tags=tags)
+    rounded(canvas, x - half + 1, y - half + 1, x + half - 1, y - half + size * .2, r * .8, fill=TILE['top'], outline='', tags=tags)
     glyph(canvas, kind, x, y + size * .02, size * .54, tags=tags)
     if selected:
-        rounded(canvas, x - half - 6, y - half - 6, x + half + 6, y + half + 6, r + 6, outline='#111111', fill='', width=2,
+        rounded(canvas, x - half - 6, y - half - 6, x + half + 6, y + half + 6, r + 6, outline=SKY, fill='', width=2,
                 dash=(4, 3), tags=tags)
     if status is not None:
         d = size * .14
-        fill, edge = ('#111111', '#ffffff') if status == 'running' else ('#ffffff', '#111111' if status == 'stopped' else '#9a9a9a')
+        fill, edge = (SKY, '#ffffff') if status == 'running' else ('#ffffff', SKY if status == 'stopped' else SLATE)
         canvas.create_oval(x + half - d, y + half - d, x + half + d, y + half + d, fill='#ffffff', outline='#ffffff',
                            width=max(2, size * .05), tags=tags)
         canvas.create_oval(x + half - d * .72, y + half - d * .72, x + half + d * .72, y + half + d * .72, fill=fill,
-                           outline='#111111' if fill == '#111111' else edge, width=max(1.5, size * .03), tags=tags)
+                           outline=SKY if fill == SKY else edge, width=max(1.5, size * .03), tags=tags)
 
 
 def tile(canvas, kind, x, y, size=60, status=None, tags=(), selected=False):
@@ -155,7 +156,8 @@ def icon(canvas, name, x, y, size, colour, tags=()):
 def logo(canvas, x, y, size, font):
     """The application's mark on the rail: a black rounded square with a white N."""
     half = size / 2
-    rounded(canvas, x - half, y - half, x + half, y + half, size * .3, fill='#111111', outline='')
+    from .design import SKY
+    rounded(canvas, x - half, y - half, x + half, y + half, size * .3, fill=SKY, outline='')
     canvas.create_text(x, y + 1, text='N', fill='white', font=(font, int(size * .36), 'bold'))
 
 

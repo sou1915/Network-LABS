@@ -127,9 +127,13 @@ DHCP server, firewall policy, resources). Draft changes apply on the next start.
 for containers and micro-VMs, with rollback on failure. A micro-VM has no console by
 design (its agent takes typed requests only).
 
-**One design: black and white** (`appliances/design.py`): a white window, black device tiles and cables, greys. The
-dark « Studio » and the coloured classic designs, the `--design` option and the saved choice were removed; the Network
-LABS web pages (Network LABS view, Simple design, PC desktop) are grey too. Copies of products' own pages keep theirs.
+**One design: white and sky blue** (`appliances/design.py`): a white window, sky blue device tiles and cables, navy
+text; every colour the modules set by hand lands on that palette (greys on a navy-to-white ramp, strong colours sky blue).
+Few buttons: the rail holds the topology, the missions and ⚙ (project, log, JSON editor, tools, setup); three canvas tools
+(cable, delete, fit); a device shows « Terminal », « Gestion web » and « ⋯ »; a mission « Charger », « Vérifier » (the
+configuration, and real pings once the lab runs) and « Indice », its kernel and disk fields only until setup has filled
+them. The Network LABS web pages (Network LABS view, Simple design, PC desktop) stay black and white. Copies of products'
+own pages keep theirs.
 
 **Vendor models.** The workbench library lists 56 manufacturer models from 36 brands
 (`network_labs/appliances/native_models.py`): routers, switches, firewalls, client

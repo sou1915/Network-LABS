@@ -169,6 +169,7 @@ class StudioChrome:
         self.device_dock = self.build_device_dock(self.topology_tab)
         self.device_dock.grid(row=2, column=0, sticky='ew')
         self.device_tabs.pack_configure(pady=(10, 0), padx=(4, 6))
+        self.calm_device_panel()
         diagram = self.canvas.master
         for widget in diagram.place_slaves():
             widget.place_forget()  # the classic zoom bar
@@ -181,6 +182,27 @@ class StudioChrome:
         self.tabs.bind('<<NotebookTabChanged>>', self.studio_page_changed, add='+')
         self.studio_page_changed()
 
+    def calm_device_panel(self):
+        """The device panel without its tab strip: the overview, whose « ⋯ » menu opens the form or the capture, and a
+        « ‹ Aperçu » link back from them. The device list goes too: the canvas shows the devices."""
+        style = ttk.Style(self.root)
+        style.layout('Calm.TNotebook.Tab', [])
+        style.configure('Calm.TNotebook', background=PANEL, borderwidth=0, lightcolor=PANEL, darkcolor=PANEL, bordercolor=PANEL)
+        self.device_tabs.configure(style='Calm.TNotebook')
+        overview = self.device_tabs.tabs()[0]
+        self.device_back = tk.Label(self.device_tabs.master, text='‹  Aperçu', bg=PANEL, fg=COLOURS['BLUE'], cursor='hand2',
+                                    font=(self.font, 9, 'bold'), anchor='w', padx=14, pady=6)
+        self.device_back.bind('<Button-1>', lambda event: self.device_tabs.select(overview))
+
+        def changed(event=None):
+            if self.device_tabs.select() == overview:
+                self.device_back.pack_forget()
+            elif not self.device_back.winfo_ismapped():
+                self.device_back.pack(fill='x', before=self.device_tabs)
+        self.device_tabs.bind('<<NotebookTabChanged>>', changed, add='+')
+        for widget in (self.nodes_title, self.nodes):
+            widget.pack_forget()
+
     # The rail -----------------------------------------------------------------------------------------------------
     def build_rail(self):
         rail = tk.Frame(self.window, bg=SIDEBAR, width=64)
@@ -190,16 +212,14 @@ class StudioChrome:
         mark = tk.Canvas(column, width=63, height=62, bg=SIDEBAR, highlightthickness=0, bd=0)
         studio_art.logo(mark, 31.5, 30, 36, self.font)
         mark.pack()
+        # Two pages on the rail, the lab and the missions; the JSON editor, the tools and the log are in the ⚙ menu (and
+        # the log in « Lab en direct », the simulation in « Simuler »).
         self.rail_buttons = {}
-        frames = {'topology': self.topology_tab, 'editor': self.editor_tab, 'missions': self.missions_tab, 'tools': self.tools_tab}
-        for (title, key), icon in zip(PAGES, ('topology', 'code', 'flag', 'sliders')):
-            button = IconButton(column, icon, lambda frame=frames[key]: self.tabs.select(frame), tip=title, tips=self.tips)
+        for key, icon, frame in (('topology', 'topology', self.topology_tab), ('missions', 'flag', self.missions_tab)):
+            title = next(title for title, page in PAGES if page == key)
+            button = IconButton(column, icon, lambda frame=frame: self.tabs.select(frame), tip=title, tips=self.tips)
             button.pack(pady=3)
             self.rail_buttons[key] = button
-        tk.Frame(column, bg=LINE, height=1, width=30).pack(pady=10)
-        IconButton(column, 'mail', self.open_simulation, tip='Simulation de paquets', tips=self.tips).pack(pady=3)
-        self.log_button = IconButton(column, 'list', self.toggle_log, tip='Journal : événements et diagnostic', tips=self.tips)
-        self.log_button.pack(pady=3)
         self.settings_button = IconButton(column, 'gear', self.studio_menu, tip='Projet, réglages et design', tips=self.tips)
         self.settings_button.pack(side='bottom', pady=14)
         return rail
@@ -215,19 +235,25 @@ class StudioChrome:
         self.studio_page.set('/  ' + next(title for title, key in PAGES if key == page))
 
     def studio_menu(self):
-        """The rail's settings: the project's files and advanced editing."""
+        """The rail's settings: the project's files, advanced editing, and the pages and panels kept off the screen."""
         menu = tk.Menu(self.window, tearoff=False)
         for label, command in (('Nouveau LAN', self.new), ('Campus entreprise', self.new_campus),
                                ('LAN sécurité access', lambda: self.new_campus(security=True)), (None, None),
                                ('Ouvrir…', self.open), ('Enregistrer', self.save), ('Enregistrer sous…', lambda: self.save(ask=True)),
                                (None, None),
                                ('Ajouter (options avancées)…', self.add_device_dialog), ('Valider / plan', self.preview),
-                               ('Actualiser l’état du lab', lambda: self.launch('status'))):
+                               ('Actualiser l’état du lab', lambda: self.launch('status')),
+                               ('Préparer cet ordinateur…', lambda: (self.tabs.select(self.missions_tab),
+                                                                     self.prepare_computer())), (None, None),
+                               ('Journal du lab', self.toggle_log),
+                               ('Équipements · JSON', lambda: self.tabs.select(self.editor_tab)),
+                               ('Outils avancés', lambda: self.tabs.select(self.tools_tab))):
             if label is None:
                 menu.add_separator()
             else:
                 menu.add_command(label=label, command=command)
-        x, y = self.settings_button.winfo_rootx() + 52, self.settings_button.winfo_rooty() - 250
+        menu.update_idletasks()
+        x, y = self.settings_button.winfo_rootx() + 52, self.settings_button.winfo_rooty() - menu.winfo_reqheight() + 40
         try:
             menu.tk_popup(x, max(0, y))
         finally:
@@ -241,8 +267,7 @@ class StudioChrome:
         inner = tk.Frame(bar, bg=PANEL)
         inner.pack(fill='both', expand=True, padx=(20, 14), pady=10)
         tk.Label(inner, textvariable=self.project_title, bg=PANEL, fg=COLOURS['TITLE'], font=(self.font, 12, 'bold')).pack(side='left')
-        self.studio_page = tk.StringVar(value='/  Topologie')
-        tk.Label(inner, textvariable=self.studio_page, bg=PANEL, fg=MUTED, font=(self.font, 10)).pack(side='left', padx=(14, 0))
+        self.studio_page = tk.StringVar(value='/  Topologie')  # the page, for the rail's tips; the rail shows it
         style = ttk.Style(self.root)
         for name, element in (('Studio.Start.TButton', 'Soft.start'), ('Studio.Stop.TButton', 'Soft.stop')):
             style.layout(name, [(element, {'sticky': 'nswe', 'children': [('Button.padding', {'sticky': 'nswe', 'children': [
@@ -253,9 +278,6 @@ class StudioChrome:
         self.start_button = ttk.Button(inner, text='▶  Démarrer le lab', style='Studio.Start.TButton', command=self.studio_start_stop)
         self.start_button.pack(side='right')
         self.buttons.append(self.start_button)
-        state = IconButton(inner, 'refresh', lambda: self.launch('status'), tip='Actualiser l’état du lab', tips=self.tips,
-                           size=38, background=PANEL)
-        state.pack(side='right', padx=(0, 8))
         self.studio_chip = tk.Label(inner, text='○ Lab arrêté', bg='#132131', fg=MUTED, font=(self.font, 9, 'bold'), padx=12, pady=5)
         self.studio_chip.pack(side='right', padx=(0, 10))
         self.modes = Choice(inner, (('design', 'Concevoir'), ('simulate', 'Simuler'), ('live', 'Lab en direct')), self.choose_mode,
@@ -304,7 +326,6 @@ class StudioChrome:
         elif not shown and self.log_shown:
             self.content.forget(self.lower)
         self.log_shown = shown
-        self.log_button.set_active(shown)
         if getattr(self, 'graph', None) and not getattr(self, 'view_moved', False):
             self.window.after(60, self.fit_view)  # the canvas changed height: the whole lab in view again
 
@@ -345,9 +366,6 @@ class StudioChrome:
         search.bind('<FocusIn>', lambda event: hint.place_forget())
         search.bind('<FocusOut>', lambda event: self.dock_search.get() or hint.place(x=7, rely=.5, anchor='w'))
         self.dock_search.trace_add('write', lambda *args: self.dock_searched(search, hint))
-        for icon, step in (('right', 1), ('left', -1)):
-            IconButton(head, icon, lambda s=step: self.dock_strip.xview_scroll(s, 'pages'), size=32, background=PANEL,
-                       tip='Modèles suivants' if step > 0 else 'Modèles précédents', tips=self.tips).pack(side='right', padx=(0, 2))
         self.dock_strip = strip = tk.Canvas(dock, bg=PANEL, height=78, highlightthickness=0, bd=0)
         strip.pack(fill='x', padx=12, pady=(4, 12))
         for sequence, step in (('<Button-4>', -3), ('<Button-5>', 3)):
@@ -410,9 +428,8 @@ class StudioChrome:
         self.tile_released(event, kind, model)
 
     # The canvas tools ---------------------------------------------------------------------------------------------
-    TOOLS = (('select', 'pointer', 'Sélection · Échap'), ('cable', 'cable', 'Connecter un câble : deux clics'),
-             ('delete', 'trash', 'Supprimer la sélection'), None, ('out', 'minus', 'Zoom arrière'), ('zoom', None, 'Zoom'),
-             ('in', 'plus', 'Zoom avant'), ('fit', 'fit', 'Tout afficher'))
+    TOOLS = (('cable', 'cable', 'Connecter un câble : deux clics · Échap pour finir'), ('delete', 'trash', 'Supprimer la sélection'),
+             ('fit', 'fit', 'Tout afficher · la molette zoome'))
 
     def build_canvas_tools(self, diagram):
         self.tool_bar = bar = tk.Canvas(diagram, height=44, bg=CANVAS['background'], highlightthickness=0, bd=0)
@@ -453,10 +470,10 @@ class StudioChrome:
                 continue
             chosen = key == self.tool_mode.get()
             if chosen:
-                rounded_box(bar, left, 6, right, 38, r=9, fill='#1e3a5f', outline='')
+                rounded_box(bar, left, 6, right, 38, r=9, fill=COLOURS['SELECTED'], outline='')
             elif key == self.tool_hover:
-                rounded_box(bar, left, 6, right, 38, r=9, fill='#16273a', outline='')
-            colour = '#60a5fa' if chosen else TEXT if key == self.tool_hover else '#9fb3c8'
+                rounded_box(bar, left, 6, right, 38, r=9, fill=COLOURS['HOVER'], outline='')
+            colour = COLOURS['BLUE'] if chosen else TEXT if key == self.tool_hover else MUTED
             studio_art.icon(bar, icon, (left + right) / 2, 22, 18, colour)
 
     def tool_at(self, x):
@@ -479,9 +496,9 @@ class StudioChrome:
         item = self.tool_at(event.x)
         if item is None:
             return
-        actions = {'select': lambda: self.set_edit_mode(None), 'cable': lambda: self.set_edit_mode('cable'),
-                   'delete': self.delete_selected, 'out': lambda: self.set_zoom(self.zoom / 1.15),
-                   'in': lambda: self.set_zoom(self.zoom * 1.15), 'fit': self.reset_view}
+        cabling = self.tool_mode.get() == 'cable'  # a second click on the cable tool puts it down
+        actions = {'cable': lambda: self.set_edit_mode(None if cabling else 'cable'), 'delete': self.delete_selected,
+                   'fit': self.reset_view}
         actions[item[0]]()
 
     # The device band (Aperçu and GUI tabs) ------------------------------------------------------------------------

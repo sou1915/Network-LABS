@@ -23,14 +23,14 @@ LINE=COLOURS['LINE']
 FONT='DejaVu Sans'
 
 # The rounded ttk surfaces, as (face, border) for normal, hover, pressed, disabled and selected.
-# Black and white: white buttons with a grey edge (black under the pointer), black filled ones for the main actions.
+# The sky design: white buttons with a pale sky edge (sky under the pointer), sky blue filled ones for the main actions.
 ELEMENTS={
-    'button':(('#ffffff','#d4d4d4'),('#f5f5f5','#111111'),('#e8e8e8','#111111'),('#ffffff','#ebebeb'),('#eeeeee','#111111')),
-    'primary':(('#111111','#111111'),('#333333','#333333'),('#000000','#000000'),('#e6e6e6','#e6e6e6'),None),
-    'rail':(('#ffffff','#ffffff'),('#f2f2f2','#f2f2f2'),('#e6e6e6','#e6e6e6'),('#ffffff','#ffffff'),('#111111','#111111')),
-    'start':(('#111111','#111111'),('#333333','#333333'),('#000000','#000000'),('#e6e6e6','#e6e6e6'),None),
-    'stop':(('#ffffff','#111111'),('#f2f2f2','#111111'),('#e6e6e6','#111111'),('#ffffff','#e6e6e6'),None),
-    'entry':(('#ffffff','#cfcfcf'),('#ffffff','#111111'),('#ffffff','#111111'),('#f7f7f7','#e6e6e6'),None),
+    'button':(('#ffffff','#cde3f4'),('#f3f9fe','#4a9ad4'),('#e1f0fb','#1f7bbf'),('#ffffff','#e3eef7'),('#e1f0fb','#1f7bbf')),
+    'primary':(('#1f7bbf','#1f7bbf'),('#2a88cc','#2a88cc'),('#18669f','#18669f'),('#dcebf7','#dcebf7'),None),
+    'rail':(('#f4f9fe','#f4f9fe'),('#e7f2fc','#e7f2fc'),('#dcecf9','#dcecf9'),('#f4f9fe','#f4f9fe'),('#1f7bbf','#1f7bbf')),
+    'start':(('#1f7bbf','#1f7bbf'),('#2a88cc','#2a88cc'),('#18669f','#18669f'),('#dcebf7','#dcebf7'),None),
+    'stop':(('#ffffff','#1f7bbf'),('#f3f9fe','#1f7bbf'),('#e1f0fb','#1f7bbf'),('#ffffff','#dcebf7'),None),
+    'entry':(('#ffffff','#cde3f4'),('#ffffff','#4a9ad4'),('#ffffff','#1f7bbf'),('#f7fbfe','#e3eef7'),None),
 }
 
 
@@ -57,9 +57,9 @@ def choose_font(root):
 def apply(root):
     font=choose_font(root);s=ttk.Style(root)
     # Every menu of the application (Fichier, Édition, « + Ajouter »…): white, the theme's font, a light grey highlight.
-    menu_colours=('#ffffff','#eeeeee','#9a9a9a')
+    menu_colours=('#ffffff','#e7f2fc','#93abbf')
     for key,value in (('background',menu_colours[0]),('foreground',TEXT),('activeBackground',menu_colours[1]),('activeForeground',TEXT),
-                      ('disabledForeground',menu_colours[2]),('relief','solid'),('borderWidth',1),('activeBorderWidth',0),
+                      ('disabledForeground',menu_colours[2]),('relief','raised'),('borderWidth',1),('activeBorderWidth',0),
                       ('font',(font,9)),('selectColor',BLUE)):
         root.option_add('*Menu.'+key,value)
     # Disabled text: the menus' grey.
@@ -114,7 +114,7 @@ def apply(root):
     s.configure('Native.TCheckbutton',background=PANEL,foreground=TEXT,font=(font,9))
     for orient in ('Vertical','Horizontal'):
         if 'Soft.'+orient+'.Scrollbar.thumb' not in s.element_names():
-            shade='#c8c8c8'
+            shade='#c6dff2'  # a pale sky thumb
             thumb=surface(root,shade,shade,radius=6,size=12)
             root._native_soft_images['thumb',orient]=thumb
             s.element_create('Soft.'+orient+'.Scrollbar.thumb','image',thumb,border=5,sticky='nswe',width=10 if orient=='Vertical' else 24,
