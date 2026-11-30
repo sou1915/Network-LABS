@@ -1,0 +1,41 @@
+name: Snapshot CoW switch experiment
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: Number of simultaneous switches
+        type: choice
+        options: ['2', '20']
+        default: '2'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare KVM benchmark dependencies
+        run: |
+          test -c /dev/kvm
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" bash tools/ci_apt_install.sh busybox-static e2fsprogs gcc libc6-dev iproute2 iputils-ping util-linux
+          python3 -m unittest experiments.snapshot_cow.test_experiment -v
+          python3 - <<'PY'
+          from pathlib import Path
+          from network_labs.appliances.setup import fetch_firecracker, fetch_kernel
+          folder = Path('/tmp/cow-tools')
+          fetch_firecracker(folder)
+          fetch_kernel(folder)
+          PY
+      - name: Compare cold boot and CoW with real traffic
+        env:
+          COUNT: ${{ inputs.count }}
+        run: |
+          sudo python3 -m experiments.snapshot_cow.benchmark --count "$COUNT" \
+            --firecracker /tmp/cow-tools/bin/firecracker \
+            --kernel /tmp/cow-tools/vmlinux-5.10.223-network-labs --output "$RUNNER_TEMP/cow.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: switch-cow-benchmark
+          path: ${{ runner.temp }}/cow.json
+          if-no-files-found: error
