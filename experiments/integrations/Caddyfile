@@ -1,0 +1,13 @@
+{
+    admin off
+    auto_https off
+}
+http://127.0.0.1:48282 {
+    bind 127.0.0.1
+    handle /guacamole/* {
+        reverse_proxy 127.0.0.1:48281
+    }
+    handle {
+        reverse_proxy 127.0.0.1:48280
+    }
+}

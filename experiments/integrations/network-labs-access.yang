@@ -1,0 +1,12 @@
+module network-labs-access {
+  yang-version 1.1;
+  namespace "urn:network-labs:experiment:access";
+  prefix nla;
+  description "One dedicated access port in the isolated switch experiment.";
+  container switch {
+    leaf access-vlan {
+      type uint16 { range "1..4094"; }
+      description "Untagged VLAN and PVID on SW1 eth1.";
+    }
+  }
+}

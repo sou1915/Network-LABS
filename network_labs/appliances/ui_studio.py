@@ -252,6 +252,12 @@ class StudioChrome:
                 menu.add_separator()
             else:
                 menu.add_command(label=label, command=command)
+        try:
+            from experiments.integrations.console import open_from_workbench
+        except ModuleNotFoundError:
+            pass  # The optional workshop ships in the experimental source checkout.
+        else:
+            menu.add_command(label='Atelier expérimental…', command=open_from_workbench)
         menu.update_idletasks()
         x, y = self.settings_button.winfo_rootx() + 52, self.settings_button.winfo_rooty() - menu.winfo_reqheight() + 40
         try:

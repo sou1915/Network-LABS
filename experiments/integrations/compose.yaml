@@ -1,0 +1,24 @@
+name: network-labs-integrations
+services:
+  guacd:
+    image: guacamole/guacd:1.6.0
+  guacamole:
+    image: guacamole/guacamole:1.6.0
+    environment:
+      GUACD_HOSTNAME: guacd
+      GUACAMOLE_HOME: /etc/guacamole
+    volumes:
+      - type: bind
+        source: ${NL_INTEGRATION_STATE:?set an absolute state path}/guacamole
+        target: /etc/guacamole
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - 127.0.0.1:48281:8080
+    depends_on: [guacd]
+  gateway:
+    image: caddy:2.10-alpine
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro

@@ -31,14 +31,16 @@ dev = ["pillow", "pyflakes"]
 [project.scripts]
 network-labs = "network_labs.__main__:main"
 network-labs-lab = "network_labs.appliances.__main__:main"
+network-labs-integrations = "experiments.integrations.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/sou1915/Network-LABS"
 
 [tool.setuptools.packages.find]
-include = ["network_labs*"]
+include = ["network_labs*", "experiments.integrations"]
 
 [tool.setuptools.package-data]
+"experiments.integrations" = ["*.css", "*.yang", "Caddyfile", "compose.yaml"]
 network_labs = ["*.js", "*.html", "*.css"]
 "network_labs.appliances" = ["assets/**/*", "guest/*.c", "*.c"]
 "network_labs.appliances.openconfig" = ["*.json"]
