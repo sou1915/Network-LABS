@@ -299,3 +299,10 @@ vérifiés par la CI ; [CONTRIBUTING.md](CONTRIBUTING.md) donne les commandes po
 Network LABS est un logiciel libre : GNU General Public License, version 3 ou (au choix) toute version ultérieure
 ([LICENSE](LICENSE)). Les polices, icônes, feuilles de style et images reprises d'autres projets gardent leur licence :
 voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), qui liste aussi les marques citées.
+
+### Atelier VLAN expérimental sur Ubuntu
+
+Le [lab Campus](experiments/campus/README.md) relie un PC restauré par Tarit,
+le switch Linux du projet et un pair CapeOS Bolt. Le parseur de NetAgentBench
+évalue les sondes d'accès, d'isolement et de rétablissement. Démarrer avec
+`bash campus.sh reference` pour le banc Linux ou `bash campus.sh setup && bash campus.sh run` pour le parcours KVM.

@@ -39,3 +39,13 @@ Fedora, Rocky Linux and the others in the device library) are trademarks of thei
 with or endorsed by any of them. Its device pages copy the layout and wording of those products for teaching; no vendor
 logo or picture is copied, except the Windows logo drawn on the Windows pages' Start button, which is Microsoft's
 trademark. Remove it before any commercial or public redistribution if you do not have Microsoft's permission.
+
+## Expérience Campus
+
+`experiments/campus/netagentbench/parsers.py` est une copie inchangée du parseur
+de NetAgentBench, révision `a65080674f4ce259409b47b057a347efc6a5ca09`,
+sous Apache-2.0. La licence intégrale se trouve dans
+`experiments/campus/netagentbench/LICENSE`. Source : https://github.com/twabi/NetAgentBench
+
+CapeOS Bolt (Apache-2.0) et le VMM Tarit (AGPL-3.0-or-later) sont téléchargés
+séparément depuis leurs projets. Leurs distributions conservent leurs licences.

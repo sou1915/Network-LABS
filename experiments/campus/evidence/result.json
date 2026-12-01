@@ -1,0 +1,35 @@
+{
+  "mode": "reference",
+  "started": "2026-12-01T06:39:33+00:00",
+  "phases": [
+    {
+      "name": "Accès",
+      "vlan": 10,
+      "expected": 1,
+      "passed": true,
+      "sent": 1,
+      "received": 1,
+      "output": "PING 192.0.2.1 (192.0.2.1) from 192.0.2.2 vlan10: 56(84) bytes of data.\n64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=13.1 ms\n\n--- 192.0.2.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 13.116/13.116/13.116/0.000 ms"
+    },
+    {
+      "name": "Isolement",
+      "vlan": 20,
+      "expected": 0,
+      "passed": true,
+      "sent": 1,
+      "received": 0,
+      "output": "PING 192.0.2.1 (192.0.2.1) from 192.0.2.2 vlan10: 56(84) bytes of data.\n\n--- 192.0.2.1 ping statistics ---\n1 packets transmitted, 0 received, 100% packet loss, time 0ms"
+    },
+    {
+      "name": "Rétablissement",
+      "vlan": 10,
+      "expected": 1,
+      "passed": true,
+      "sent": 1,
+      "received": 1,
+      "output": "PING 192.0.2.1 (192.0.2.1) from 192.0.2.2 vlan10: 56(84) bytes of data.\n64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=0.439 ms\n\n--- 192.0.2.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.439/0.439/0.439/0.000 ms"
+    }
+  ],
+  "tarit": {},
+  "status": "pass"
+}

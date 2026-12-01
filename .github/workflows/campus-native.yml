@@ -1,0 +1,26 @@
+name: Campus VLAN · CapeOS and Tarit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  vlan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      XDG_STATE_HOME: ${{ github.workspace }}/campus-state
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare the native runtime
+        run: bash campus.sh setup
+      - name: Check probes and Tarit socket framing
+        run: /usr/bin/python3 -m unittest experiments.campus.test_campus -v
+      - name: Restore PC1 and measure all three VLAN states
+        run: bash campus.sh run
+      - name: Keep the report and packet observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-native
+          path: campus-state/network-labs-campus/
+          if-no-files-found: warn

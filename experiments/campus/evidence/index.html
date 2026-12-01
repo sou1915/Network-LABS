@@ -1,0 +1,25 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network LABS · Vérification VLAN</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f9;color:#193343;font:16px/1.5 "Inter","DejaVu Sans",sans-serif}
+header{background:#102e40;color:white;padding:14px 5vw;display:flex;align-items:center;gap:16px;font-size:15px}header span{color:#afc8d6;border-left:1px solid #6c8794;padding-left:16px}
+main{max-width:1090px;margin:32px auto;padding:0 24px}h1{font-size:36px;letter-spacing:-1.5px;line-height:1.16;margin:8px 0}p,h2,h3{margin:8px 0}h2{font-size:21px;letter-spacing:-.5px}.meta,small{color:#4c6574}.hero,.nodes{display:flex;gap:18px;align-items:center;justify-content:space-between}.status{background:#e2f0f0;color:#0b575b;border:1px solid #accdcd;border-radius:25px;padding:7px 16px;font-weight:bold}
+.status.error,.status.fail{color:#8e3125;background:#fff1e9;border-color:#e9bba3}
+section,details{background:white;border:1px solid #d4e0e7;border-radius:16px;padding:18px 24px;margin:16px 0}.nodes{gap:0;margin:14px 0 6px}.node{border:1px solid #adc7d7;border-radius:12px;background:#f1f7fb;flex:1;padding:14px;min-width:0}.node b,.node small{display:block}.node small{font-size:13px}.link{flex:0 1 100px;text-align:center;color:#396579;font:12px/2 monospace;border-bottom:2px solid #428899;margin-top:-14px}.metric{color:#177372;font-weight:700}.bar{display:flex;align-items:center;justify-content:space-between}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{padding:10px 6px;text-align:left;border-top:1px solid #dce6eb}thead th{font-size:13px;color:#4c6574}td strong{color:#23556b}summary{cursor:pointer;font-weight:600}pre{overflow:auto;font-size:13px;background:#f4f7f8;padding:12px;border-radius:8px}.err{color:#952d26;white-space:pre-wrap}.err:empty{display:none}
+@media(max-width:650px){main{padding:0 10px}.nodes,.hero{flex-direction:column;align-items:stretch}.link{flex:auto;border:0;margin:0}section{padding:12px}td,th{padding:6px 2px;font-size:12px}}
+</style><header><b>Network LABS</b><span>Atelier LAN</span></header><main><div class="hero"><div><div class="meta">Banc Linux de référence</div><h1>Vérification du cloisonnement VLAN</h1><small>2026-12-01T06:39:33+00:00</small></div><div class="status pass">Validé</div></div>
+<section><h2>Chemin du paquet ICMP</h2><div class="nodes"><div class="node"><b>PC1</b><small>Namespace Linux<br>192.0.2.1</small></div><div class="link">accès</div><div class="node"><b>SW1</b><small>Network LABS<br>Bridge Linux</small></div><div class="link">802.1Q</div><div class="node"><b>PEER</b><small>CapeOS Bolt · moteur L2<br>Vlan10 · 192.0.2.2</small></div></div></section>
+<section><div class="bar"><h2>Vérifications NetAgentBench</h2><span class="metric">3 / 3</span></div><table><thead><tr><th>Étape</th><th>VLAN du PC</th><th>Attendu</th><th>Reçus / émis</th><th>Verdict</th></tr></thead><tbody><tr><th>Accès</th><td>10</td><td>Réponse</td><td>1 / 1</td><td><strong>Conforme</strong></td></tr><tr><th>Isolement</th><td>20</td><td>Silence</td><td>0 / 1</td><td><strong>Conforme</strong></td></tr><tr><th>Rétablissement</th><td>10</td><td>Réponse</td><td>1 / 1</td><td><strong>Conforme</strong></td></tr></tbody></table><div class="err"></div></section>
+<section><h2>Restauration de PC1</h2><small>Aucune mesure de restauration Tarit.</small></section><details><summary>Sorties ICMP brutes</summary><h3>Accès</h3><pre>PING 192.0.2.1 (192.0.2.1) from 192.0.2.2 vlan10: 56(84) bytes of data.
+64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=13.1 ms
+
+--- 192.0.2.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 13.116/13.116/13.116/0.000 ms</pre><h3>Isolement</h3><pre>PING 192.0.2.1 (192.0.2.1) from 192.0.2.2 vlan10: 56(84) bytes of data.
+
+--- 192.0.2.1 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms</pre><h3>Rétablissement</h3><pre>PING 192.0.2.1 (192.0.2.1) from 192.0.2.2 vlan10: 56(84) bytes of data.
+64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=0.439 ms
+
+--- 192.0.2.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.439/0.439/0.439/0.000 ms</pre></details></main></html>
