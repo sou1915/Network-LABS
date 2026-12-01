@@ -1,0 +1,216 @@
+{
+  "initial": {
+    "engine": "QEMU/TCG",
+    "ram": {
+      "PC10": 352,
+      "PC20": 352,
+      "SW1": 352,
+      "FW1": 384,
+      "R2": 384,
+      "SRV1": 352
+    },
+    "boot_ids": {
+      "PC10": "dee647e9-2d09-4f7c-981c-ac66dfa23571",
+      "PC20": "9f273b2c-0f47-42b3-bfb4-80c142747a5d",
+      "SW1": "48854436-e1b8-4700-a07a-a87658fe55a4",
+      "FW1": "75cef907-b83e-4b7f-9ca5-6c13a86e316c",
+      "R2": "0ab776c4-3fbe-48f8-b280-f4055afcd17c",
+      "SRV1": "ba731ef3-a103-435e-863d-bc191e0dd85c"
+    },
+    "policy": {
+      "acl": "block",
+      "export": "one",
+      "dns": "block",
+      "vpn": "up"
+    },
+    "report": {
+      "time": "2026-12-01 20:01:44 UTC",
+      "firewall": {
+        "pc10": "HTTP 200",
+        "pc20": "HTTP 000",
+        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      25    10878 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 DROP       tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
+        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20"
+      },
+      "bgp": {
+        "peer": "10.255.0.1",
+        "remoteAs": 65001,
+        "state": "Established",
+        "prefixes": [
+          "198.51.100.1/32"
+        ]
+      },
+      "dns": {
+        "portal": "172.16.0.10",
+        "games": "NXDOMAIN",
+        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\n** server can't find games.campus.test: NXDOMAIN\n"
+      },
+      "vpn": {
+        "esp": 4,
+        "icmp": 0,
+        "peer": "campus: #1, ESTABLISHED, IKEv2, 378ab1f96c67002f_i 96e97b62b0e5bab9_r*\n  local  'site2' @ 10.255.0.2[500]\n  remote 'site1' @ 10.255.0.1[500]\n  AES_CBC-128/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048\n  established 8s ago, rekeying in 13490s\n  branch: #1, reqid 1, INSTALLED, TUNNEL, ESP:AES_CBC-128/HMAC_SHA2_256_128\n    installed 8s ago, rekeying in 3412s, expires in 3954s\n    in  c113dd3a,    168 bytes,     2 packets,     0s ago\n    out cef76e11,    168 bytes,     2 packets,     0s ago\n    local  172.20.2.9/32\n    remote 172.20.1.9/32",
+        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=33.774 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=7.310 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 7.310/20.542/33.774 ms"
+      }
+    }
+  },
+  "changed": {
+    "engine": "QEMU/TCG",
+    "ram": {
+      "PC10": 352,
+      "PC20": 352,
+      "SW1": 352,
+      "FW1": 384,
+      "R2": 384,
+      "SRV1": 352
+    },
+    "boot_ids": {
+      "PC10": "dee647e9-2d09-4f7c-981c-ac66dfa23571",
+      "PC20": "9f273b2c-0f47-42b3-bfb4-80c142747a5d",
+      "SW1": "48854436-e1b8-4700-a07a-a87658fe55a4",
+      "FW1": "75cef907-b83e-4b7f-9ca5-6c13a86e316c",
+      "R2": "0ab776c4-3fbe-48f8-b280-f4055afcd17c",
+      "SRV1": "ba731ef3-a103-435e-863d-bc191e0dd85c"
+    },
+    "policy": {
+      "acl": "allow",
+      "export": "both",
+      "dns": "allow",
+      "vpn": "down"
+    },
+    "report": {
+      "time": "2026-12-01 20:01:50 UTC",
+      "firewall": {
+        "pc10": "HTTP 200",
+        "pc20": "HTTP 200",
+        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      78    42367 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       2      120 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 ACCEPT     tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
+        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20"
+      },
+      "bgp": {
+        "peer": "10.255.0.1",
+        "remoteAs": 65001,
+        "state": "Established",
+        "prefixes": [
+          "198.51.100.1/32",
+          "203.0.113.1/32"
+        ]
+      },
+      "dns": {
+        "portal": "172.16.0.10",
+        "games": "172.16.0.10",
+        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tgames.campus.test\nAddress: 172.16.0.10\n"
+      },
+      "vpn": {
+        "esp": 0,
+        "icmp": 4,
+        "peer": "",
+        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=5.672 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=2.287 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 2.287/3.979/5.672 ms"
+      }
+    }
+  },
+  "restored": {
+    "engine": "QEMU/TCG",
+    "ram": {
+      "PC10": 352,
+      "PC20": 352,
+      "SW1": 352,
+      "FW1": 384,
+      "R2": 384,
+      "SRV1": 352
+    },
+    "boot_ids": {
+      "PC10": "84cb31a5-9374-4cb3-8f91-bbf8dcccac6f",
+      "PC20": "a3681ae1-9f62-4077-ba35-2308c4717775",
+      "SW1": "0de59d53-8150-49f3-b825-209a5c12ada0",
+      "FW1": "760657f8-a01a-4e37-a2b9-0fe9b0a840fe",
+      "R2": "87cc5d46-81e7-467e-accd-b6e879b2431a",
+      "SRV1": "8c73e168-2eb5-44bb-9f49-fbe366b5f05a"
+    },
+    "policy": {
+      "acl": "allow",
+      "export": "both",
+      "dns": "allow",
+      "vpn": "down"
+    },
+    "report": {
+      "time": "2026-12-01 20:02:43 UTC",
+      "firewall": {
+        "pc10": "HTTP 200",
+        "pc20": "HTTP 200",
+        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      46    21546 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       1       60 ACCEPT     tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
+        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20"
+      },
+      "bgp": {
+        "peer": "10.255.0.1",
+        "remoteAs": 65001,
+        "state": "Established",
+        "prefixes": [
+          "198.51.100.1/32",
+          "203.0.113.1/32"
+        ]
+      },
+      "dns": {
+        "portal": "172.16.0.10",
+        "games": "172.16.0.10",
+        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tgames.campus.test\nAddress: 172.16.0.10\n"
+      },
+      "vpn": {
+        "esp": 0,
+        "icmp": 4,
+        "peer": "",
+        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=10.165 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=3.512 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 3.512/6.838/10.165 ms"
+      }
+    }
+  },
+  "returned": {
+    "engine": "QEMU/TCG",
+    "ram": {
+      "PC10": 352,
+      "PC20": 352,
+      "SW1": 352,
+      "FW1": 384,
+      "R2": 384,
+      "SRV1": 352
+    },
+    "boot_ids": {
+      "PC10": "84cb31a5-9374-4cb3-8f91-bbf8dcccac6f",
+      "PC20": "a3681ae1-9f62-4077-ba35-2308c4717775",
+      "SW1": "0de59d53-8150-49f3-b825-209a5c12ada0",
+      "FW1": "760657f8-a01a-4e37-a2b9-0fe9b0a840fe",
+      "R2": "87cc5d46-81e7-467e-accd-b6e879b2431a",
+      "SRV1": "8c73e168-2eb5-44bb-9f49-fbe366b5f05a"
+    },
+    "policy": {
+      "acl": "block",
+      "export": "one",
+      "dns": "block",
+      "vpn": "up"
+    },
+    "report": {
+      "time": "2026-12-01 20:02:50 UTC",
+      "firewall": {
+        "pc10": "HTTP 200",
+        "pc20": "HTTP 000",
+        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      21    10667 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 DROP       tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
+        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20"
+      },
+      "bgp": {
+        "peer": "10.255.0.1",
+        "remoteAs": 65001,
+        "state": "Established",
+        "prefixes": [
+          "198.51.100.1/32"
+        ]
+      },
+      "dns": {
+        "portal": "172.16.0.10",
+        "games": "NXDOMAIN",
+        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\n** server can't find games.campus.test: NXDOMAIN\n"
+      },
+      "vpn": {
+        "esp": 4,
+        "icmp": 0,
+        "peer": "campus: #1, ESTABLISHED, IKEv2, 5730f52807c2ee69_i 64d494316e99996d_r*\n  local  'site2' @ 10.255.0.2[500]\n  remote 'site1' @ 10.255.0.1[500]\n  AES_CBC-128/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048\n  established 6s ago, rekeying in 14113s\n  branch: #1, reqid 1, INSTALLED, TUNNEL, ESP:AES_CBC-128/HMAC_SHA2_256_128\n    installed 6s ago, rekeying in 3282s, expires in 3955s\n    in  cbee3a0b,    168 bytes,     2 packets,     1s ago\n    out ca1446a8,    168 bytes,     2 packets,     1s ago\n    local  172.20.2.9/32\n    remote 172.20.1.9/32",
+        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=29.504 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=4.604 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 4.604/17.054/29.504 ms"
+      }
+    }
+  }
+}

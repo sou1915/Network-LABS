@@ -306,3 +306,7 @@ Le [lab Campus](experiments/campus/README.md) relie un PC restauré par Tarit,
 le switch Linux du projet et un pair CapeOS Bolt. Le parseur de NetAgentBench
 évalue les sondes d'accès, d'isolement et de rétablissement. Démarrer avec
 `bash campus.sh reference` pour le banc Linux ou `bash campus.sh setup && bash campus.sh run` pour le parcours KVM.
+
+### Atelier pare-feu et routage sur Ubuntu
+
+Six VM Linux permettent de vérifier les règles HTTPS entre VLAN et DMZ, l’export eBGP, le DNS local et un tunnel IPsec. La page web et le CLI agissent sur les mêmes équipements. Pour lancer l’atelier et reproduire les tests de trafic et de restauration, voir le [guide de l’atelier](experiments/node_features/README.md).

@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Campus entreprise · Network LABS</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f5fa;
+      color: #1c354a;
+      font:
+        15px/1.45 Inter,
+        "Segoe UI",
+        system-ui,
+        sans-serif;
+    }
+    header {
+      background: #173349;
+      color: white;
+      padding: 14px 3.2%;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    header b {
+      font-size: 18px;
+      letter-spacing: -0.5px;
+    }
+    .logo {
+      display: grid;
+      place-items: center;
+      background: #0877dd;
+      color: white;
+      border-radius: 9px;
+      width: 34px;
+      height: 31px;
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .sep {
+      height: 20px;
+      width: 1px;
+      background: #5c7284;
+    }
+    .engine {
+      margin-left: auto;
+      color: #cce5ef;
+      font-size: 13px;
+    }
+    .shell {
+      max-width: 1570px;
+      margin: auto;
+      padding: 24px 3.2%;
+    }
+    .bar,
+    .head,
+    .foot,
+    .path,
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .bar {
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 27px;
+      letter-spacing: -1.1px;
+    }
+    h2 {
+      font-size: 18px;
+      letter-spacing: -0.4px;
+    }
+    h3 {
+      font-size: 15px;
+    }
+    button,
+    select {
+      font: inherit;
+    }
+    button {
+      border: 1px solid #c7d5e0;
+      background: white;
+      color: #1e435c;
+      border-radius: 9px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    button:hover {
+      border-color: #317aae;
+      background: #eef7fd;
+    }
+    button:disabled,
+    select:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .primary {
+      background: #0968b8;
+      border-color: #0968b8;
+      color: white;
+    }
+    .primary:hover {
+      background: #045caa;
+      color: white;
+    }
+    .panel {
+      background: white;
+      border: 1px solid #d6e0e8;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .map {
+      background-color: #fdfefe;
+      background-image: radial-gradient(#d7e1eb 0.8px, transparent 0.8px);
+      background-size: 15px 15px;
+      padding: 17px 22px 20px;
+    }
+    .map .head {
+      justify-content: space-between;
+    }
+    .indicator {
+      font-size: 12px;
+      color: #21744c;
+      background: #e9f7f0;
+      border: 1px solid #c6e5d4;
+      border-radius: 20px;
+      padding: 4px 10px;
+    }
+    .path {
+      display: grid;
+      grid-template-columns: 1fr 45px 1fr 62px 1fr 55px 1fr;
+      max-width: 980px;
+      margin: 16px auto 0;
+      text-align: center;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .node {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .node img {
+      width: 69px;
+      height: 45px;
+      object-fit: contain;
+    }
+    .node small,
+    .muted {
+      font-weight: 400;
+      color: #536d80;
+      font-size: 12px;
+    }
+    .wire {
+      height: 2px;
+      background: #5988a7;
+      position: relative;
+    }
+    .wire small {
+      font-size: 10px;
+      color: #4f7390;
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 6px;
+      white-space: nowrap;
+    }
+    .branch {
+      display: grid;
+      gap: 9px;
+    }
+    .branch .node {
+      flex-direction: row;
+      gap: 8px;
+      text-align: left;
+    }
+    .branch img {
+      width: 57px;
+      height: 34px;
+    }
+    .branch small {
+      display: block;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 17px;
+      margin-top: 17px;
+    }
+    .main {
+      padding: 20px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      background: #edf2f7;
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 18px;
+      width: fit-content;
+    }
+    .tabs button {
+      border: 0;
+      background: transparent;
+      padding: 7px 13px;
+      color: #53677c;
+    }
+    .tabs button[aria-selected="true"] {
+      color: #075d9c;
+      background: white;
+      box-shadow: 0 1px 4px #19354c25;
+    }
+    .head {
+      justify-content: space-between;
+    }
+    .pill {
+      color: #187551;
+      background: #e7f7ed;
+      border-radius: 20px;
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 650;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 15px 0;
+    }
+    .stat {
+      border: 1px solid #d8e4ec;
+      border-radius: 11px;
+      padding: 12px 14px;
+      background: #f9fbfd;
+    }
+    .stat strong {
+      display: block;
+      font-size: 22px;
+      color: #203f57;
+      margin-top: 3px;
+      overflow-wrap: anywhere;
+    }
+    .stat span {
+      font-size: 13px;
+      color: #496477;
+    }
+    .caption {
+      color: #536d80;
+      font-size: 13px;
+      margin-top: 3px;
+    }
+    .console {
+      background: #142b39;
+      color: #e1ecf2;
+      border-radius: 11px;
+      padding: 13px 16px;
+      margin-top: 13px;
+    }
+    .console b {
+      font-size: 12px;
+      color: #88d7d0;
+      letter-spacing: 0.25px;
+    }
+    .console pre {
+      line-height: 1.6;
+      font-size: 12px;
+      margin: 7px 0 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-family: ui-monospace, "DejaVu Sans Mono", monospace;
+    }
+    .side {
+      padding: 18px;
+    }
+    .side h2 {
+      margin-bottom: 14px;
+    }
+    .field {
+      display: block;
+      margin: 11px 0;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .field select {
+      margin-top: 5px;
+      display: block;
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid #bdcdd9;
+      background: #fafcfe;
+      color: #244458;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .side button {
+      width: 100%;
+      margin-top: 8px;
+    }
+    .foot {
+      justify-content: space-between;
+      margin-top: 12px;
+      font-size: 12px;
+      color: #4e6778;
+    }
+    #notice {
+      min-height: 20px;
+      color: #146343;
+    }
+    #notice.error {
+      color: #982e25;
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 3px solid #4599de;
+      outline-offset: 2px;
+    }
+    @media (max-width: 850px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .path {
+        grid-template-columns: 1.2fr 12px 0.8fr 22px 0.8fr 16px 1.1fr;
+      }
+      .wire small {
+        display: none;
+      }
+      .node img {
+        width: 42px;
+      }
+      .side {
+        max-width: 100%;
+      }
+      .bar {
+        flex-wrap: wrap;
+      }
+      .shell {
+        padding: 14px;
+      }
+      .map {
+        padding: 12px;
+      }
+      .branch .node {
+        gap: 2px;
+      }
+      .pair {
+        gap: 2px;
+      }
+    }
+    @media (max-width: 520px) {
+      .pair {
+        grid-template-columns: 1fr;
+      }
+      .engine {
+        font-size: 10px;
+      }
+      .tabs button {
+        padding: 6px 8px;
+      }
+      .node small {
+        font-size: 10px;
+      }
+      .map .head {
+        align-items: flex-start;
+      }
+      .stats {
+        grid-template-columns: 1fr;
+      }
+      .main {
+        padding: 14px;
+      }
+    }
+    .path {
+      position: relative;
+    }
+    .path canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .node,
+    .wire {
+      position: relative;
+      z-index: 1;
+    }
+    .wire {
+      background: transparent;
+    }
+    .pair {
+      grid-template-columns: 1fr;
+      gap: 9px;
+    }
+    .pair .node {
+      flex-direction: row-reverse;
+      justify-content: center;
+      gap: 8px;
+      text-align: right;
+    }
+    .pair .node img {
+      width: 57px;
+      height: 34px;
+    }
+    .pair small {
+      display: block;
+    }
+    .wire small {
+      background: #fdfefe;
+      padding: 0 4px;
+    }
+    .map {
+      overflow: hidden;
+    }
+    @media (max-width: 600px) {
+      .pair .node {
+        flex-direction: column;
+        gap: 0;
+        text-align: center;
+      }
+      .pair .node img {
+        width: 38px;
+        height: 24px;
+      }
+      .branch .node {
+        flex-direction: column;
+        text-align: center;
+      }
+      .branch img {
+        height: 24px;
+      }
+      .map .path {
+        gap: 4px;
+        grid-template-columns: 1fr 8px 1fr 8px 1fr 8px 1fr;
+      }
+    }
+  </style>
+  <header>
+    <span class="logo">NL</span><b>Network LABS</b><span class="sep"></span
+    ><span>Campus entreprise</span><span id="engine" class="engine"></span>
+  </header>
+  <main class="shell">
+    <div class="bar">
+      <h1>Atelier pare-feu &amp; routage</h1>
+      <div>
+        <button id="verify">Tester le trafic</button>
+        <button id="save">Enregistrer</button>
+      </div>
+    </div>
+    <section class="map panel">
+      <div class="head">
+        <h2>Topologie</h2>
+        <span id="nodes" class="indicator">Connexion…</span>
+      </div>
+      <div class="path">
+        <canvas aria-hidden="true"></canvas>
+        <div class="pair">
+          <div class="node">
+            <img alt="" src="/devices/host-blue@100.png" />
+            <div>PC10<small>VLAN 10</small></div>
+          </div>
+          <div class="node">
+            <img alt="" src="/devices/host-red@100.png" />
+            <div>PC20<small>VLAN 20</small></div>
+          </div>
+        </div>
+        <div class="wire"><small>Accès</small></div>
+        <div class="node">
+          <img alt="" src="/devices/switch@100.png" />SW1<small
+            >Switch 802.1Q</small
+          >
+        </div>
+        <div class="wire"><small>Trunk 10, 20</small></div>
+        <div class="node">
+          <img alt="" src="/devices/firewall@100.png" />FW1<small
+            >Pare-feu · AS 65001</small
+          >
+        </div>
+        <div class="wire"><small>WAN / DMZ</small></div>
+        <div class="branch">
+          <div class="node">
+            <img alt="" src="/devices/router@100.png" />
+            <div>R2<small>Routeur · AS 65002</small></div>
+          </div>
+          <div class="node">
+            <img alt="" src="/devices/server@100.png" />
+            <div>SRV1<small>Serveur HTTPS</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="grid">
+      <section class="main panel">
+        <nav class="tabs" aria-label="Résultats">
+          <button data-view="firewall">Pare-feu</button
+          ><button data-view="bgp">Routage BGP</button
+          ><button data-view="vpn">VPN IPsec</button
+          ><button data-view="dns">DNS</button>
+        </nav>
+        <div class="head">
+          <h2 id="title">Lecture des résultats…</h2>
+          <span id="badge" class="pill"></span>
+        </div>
+        <p class="caption" id="desc"></p>
+        <div class="stats" id="stats"></div>
+        <section class="console">
+          <b id="source"></b>
+          <pre id="raw"></pre>
+        </section>
+      </section>
+      <aside class="side panel">
+        <h2>Configuration de FW1</h2>
+        <label class="field"
+          >HTTPS · VLAN 20 → SRV1<select id="acl">
+            <option value="block">Bloquer</option>
+            <option value="allow">Autoriser</option>
+          </select></label
+        >
+        <label class="field"
+          >Export BGP vers R2<select id="export">
+            <option value="one">Un préfixe</option>
+            <option value="both">Deux préfixes</option>
+          </select></label
+        >
+        <label class="field"
+          >Domaine games.campus.test<select id="dns">
+            <option value="block">Bloquer la résolution</option>
+            <option value="allow">Autoriser la résolution</option>
+          </select></label
+        >
+        <label class="field"
+          >Tunnel site à site<select id="vpn">
+            <option value="up">Actif</option>
+            <option value="down">Désactivé</option>
+          </select></label
+        >
+        <button class="primary" id="apply">Appliquer et tester</button>
+      </aside>
+    </div>
+    <div class="foot">
+      <span id="notice" role="status"></span><span id="stamp"></span>
+    </div>
+  </main>
+  <script>
+    const el = (id) => document.getElementById(id),
+      controls = ["acl", "export", "dns", "vpn"];
+    let state,
+      view = "firewall",
+      busy = false;
+    function drawLinks() {
+      const path = document.querySelector(".path"),
+        canvas = path.querySelector("canvas"),
+        box = path.getBoundingClientRect(),
+        scale = devicePixelRatio;
+      canvas.width = Math.round(box.width * scale);
+      canvas.height = Math.round(box.height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+      const devices = [...path.querySelectorAll("img")].map((i) =>
+        i.getBoundingClientRect(),
+      );
+      for (const [a, b] of [
+        [0, 2],
+        [1, 2],
+        [2, 3],
+        [3, 4],
+        [3, 5],
+      ]) {
+        const A = devices[a],
+          B = devices[b],
+          x1 = A.right - box.left - 4,
+          y1 = A.top - box.top + A.height / 2,
+          x2 = B.left - box.left + 4,
+          y2 = B.top - box.top + B.height / 2,
+          mid = (x1 + x2) / 2;
+        ctx.strokeStyle = "#5387a8";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(mid, y1);
+        ctx.lineTo(mid, y2);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        for (const [x, y] of [
+          [x1, y1],
+          [x2, y2],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(x, y, 2.4, 0, 2 * Math.PI);
+          ctx.fillStyle = "#269872";
+          ctx.fill();
+        }
+      }
+    }
+    new ResizeObserver(drawLinks).observe(document.querySelector(".path"));
+    window.addEventListener("load", drawLinks);
+    function render() {
+      if (!state?.report) {
+        el("title").textContent = "Résultat indisponible";
+        el("badge").textContent = "À vérifier";
+        el("stats").replaceChildren();
+        el("raw").textContent = "";
+        el("desc").textContent = "";
+        el("source").textContent = "";
+        return;
+      }
+      const r = state.report,
+        fw = r.firewall,
+        b = r.bgp,
+        v = r.vpn,
+        d = r.dns;
+      const pages = {
+        firewall: [
+          "Accès HTTPS vers la DMZ",
+          "Les deux clients ouvrent une connexion TLS vers 172.16.0.10:443.",
+          [
+            ["PC10 · VLAN 10", fw.pc10],
+            ["PC20 · VLAN 20", fw.pc20 === "HTTP 000" ? "Bloqué" : fw.pc20],
+          ],
+          "FW1  /  iptables -nxvL FORWARD",
+          fw.counters,
+        ],
+        bgp: [
+          "Préfixes reçus par R2",
+          "R2 lit sa table BGP après convergence de la politique d’export de FW1.",
+          [
+            ["Session eBGP", b.state],
+            ["Préfixes reçus", b.prefixes.length],
+          ],
+          "R2  /  Table BGP IPv4 reçue de " + b.peer,
+          "Voisin          AS distant      Préfixe\n" +
+            b.prefixes
+              .map((p) => b.peer + "      " + b.remoteAs + "           " + p)
+              .join("\n"),
+        ],
+        vpn: [
+          "Trafic sur le lien WAN",
+          "Deux pings de 172.20.1.9 vers 172.20.2.9, mesurés sur le câble FW1 ↔ R2.",
+          [
+            ["Trames ESP", v.esp],
+            ["Paquets ICMP en clair", v.icmp],
+          ],
+          "R2  /  swanctl --list-sas",
+          v.peer || "Aucune association de sécurité installée.\n\n" + v.ping,
+        ],
+        dns: [
+          "Résolution des domaines du campus",
+          "PC10 interroge directement le résolveur de FW1 à 192.168.10.1.",
+          [
+            ["portal.campus.test", d.portal],
+            ["games.campus.test", d.games],
+          ],
+          "PC10  /  nslookup -type=A games.campus.test 192.168.10.1",
+          d.raw,
+        ],
+      };
+      const [title, desc, stats, source, raw] = pages[view];
+      el("title").textContent = title;
+      el("desc").textContent = desc;
+      el("source").textContent = source;
+      el("raw").textContent = raw;
+      el("stats").replaceChildren(
+        ...stats.map(([label, val]) => {
+          const card = document.createElement("div");
+          card.className = "stat";
+          const l = document.createElement("span"),
+            s = document.createElement("strong");
+          l.textContent = label;
+          s.textContent = val;
+          card.append(l, s);
+          return card;
+        }),
+      );
+      document
+        .querySelectorAll("[data-view]")
+        .forEach((b) =>
+          b.setAttribute("aria-selected", String(b.dataset.view === view)),
+        );
+      el("badge").textContent = "Vérifié";
+      el("engine").textContent = state.engine + " · Linux";
+      el("nodes").textContent =
+        Object.keys(state.boot_ids).length + " VM en ligne";
+      el("stamp").textContent = "Dernier test · " + r.time;
+    }
+    async function action(path, method, body) {
+      busy = true;
+      const buttons = [
+        ...document.querySelectorAll("button:not([data-view]),select"),
+      ];
+      buttons.forEach((b) => (b.disabled = true));
+      el("notice").className = "";
+      el("notice").textContent = "Lecture des équipements…";
+      try {
+        const res = await fetch(path, {
+          method,
+          ...(body
+            ? {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+              }
+            : {}),
+        });
+        const data = await res.json();
+        if (!res.ok) throw Error(data.error || res.statusText);
+        state = data;
+        controls.forEach((k) => (el(k).value = state.policy[k]));
+        render();
+        el("notice").textContent =
+          path === "/save"
+            ? "Configuration enregistrée pour le prochain démarrage."
+            : path === "/apply"
+              ? "Configuration appliquée et trafic vérifié."
+              : "";
+      } catch (e) {
+        el("notice").textContent = e.message;
+        el("notice").className = "error";
+        el("badge").textContent = "À vérifier";
+      } finally {
+        busy = false;
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    }
+    document.querySelectorAll("[data-view]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          view = b.dataset.view;
+          render();
+        }),
+    );
+    el("verify").onclick = () => action("/verify", "POST", {});
+    el("save").onclick = () => action("/save", "POST", {});
+    el("apply").onclick = () =>
+      action(
+        "/apply",
+        "POST",
+        Object.fromEntries(
+          controls
+            .filter((k) => state.policy[k] !== el(k).value)
+            .map((k) => [k, el(k).value]),
+        ),
+      );
+    action("/state", "GET");
+    setInterval(async () => {
+      if (
+        busy ||
+        !state ||
+        controls.some((k) => el(k).value !== state.policy[k])
+      )
+        return;
+      try {
+        const data = await (await fetch("/state")).json();
+        if (busy || controls.some((k) => el(k).value !== state.policy[k]))
+          return;
+        state = data;
+        controls.forEach((k) => (el(k).value = state.policy[k]));
+        render();
+      } catch {
+        el("notice").textContent = "Connexion au laboratoire interrompue.";
+      }
+    }, 3500);
+  </script>
+</html>
