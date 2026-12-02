@@ -1245,7 +1245,9 @@ class Manager:
         for peer in state['host_links']:
             if run(['ip', 'link', 'show', 'dev', peer], check=False).returncode == 0:
                 result = run(['ip', 'link', 'delete', peer], check=False)
-                if result.returncode:
+                # A veth whose other end was in a namespace deleted above goes with it, a moment later (the kernel
+                # tears namespaces down in the background): only a link still there is a failure.
+                if result.returncode and run(['ip', 'link', 'show', 'dev', peer], check=False).returncode == 0:
                     errors.append(result.stderr.strip())
         from .external import disconnect as disconnect_external
         errors += disconnect_external(self, state)  # its rules, a bridge it made and left empty, IP forwarding
