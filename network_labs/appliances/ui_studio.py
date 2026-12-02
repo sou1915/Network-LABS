@@ -179,6 +179,8 @@ class StudioChrome:
             widget.configure(bg=CANVAS['background'])
         card.arrange()
         self.build_canvas_tools(diagram)
+        self.canvas.configure(closeenough=3)  # a 2 px cable is easy to point at
+        self.always_port_names = tk.BooleanVar(value=False)
         self.tabs.bind('<<NotebookTabChanged>>', self.studio_page_changed, add='+')
         self.studio_page_changed()
 
@@ -252,6 +254,9 @@ class StudioChrome:
                 menu.add_separator()
             else:
                 menu.add_command(label=label, command=command)
+        menu.add_separator()
+        menu.add_checkbutton(label='Noms des ports toujours affichés', variable=self.always_port_names,
+                             command=self.show_port_labels)
         menu.update_idletasks()
         x, y = self.settings_button.winfo_rootx() + 52, self.settings_button.winfo_rooty() - menu.winfo_reqheight() + 40
         try:
@@ -438,7 +443,7 @@ class StudioChrome:
         bar.bind('<Motion>', self.tools_motion)
         bar.bind('<Leave>', lambda event: self.tools_motion(None))
         bar.bind('<ButtonRelease-1>', self.tools_released)
-        self.tool_mode.trace_add('write', lambda *args: self.paint_tools())
+        self.tool_mode.trace_add('write', lambda *args: (self.paint_tools(), self.show_port_labels()))  # cabling: every port
         self.zoom_label.trace_add('write', lambda *args: self.paint_tools())
         self.paint_tools()
 
