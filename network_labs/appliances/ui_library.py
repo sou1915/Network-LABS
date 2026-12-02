@@ -102,6 +102,15 @@ class LibraryPalette:
             if not query or query in (name+' '+node['role']+' '+node['runtime']).casefold():
                 self.library.reattach(name,'','end')
             else:self.library.detach(name)
+        if getattr(self,'palette_query',None)==query:
+            pass  # the same search: the palette stays packed (repacking 68 tiles on every drawing cost the window a relayout)
+        else:
+            self.palette_query=query
+            self.repack_palette(query)
+        if query and self.library.get_children() and not self.project_list_open:
+            self.toggle_project_list()
+
+    def repack_palette(self,query):
         for group,tiles in self.palette_groups:
             group.pack_forget()
             for tile,words in tiles:
@@ -111,8 +120,6 @@ class LibraryPalette:
                 group.pack(fill='x')
                 for tile in matches:
                     tile.pack(fill='x',padx=7,pady=1)
-        if query and self.library.get_children() and not self.project_list_open:
-            self.toggle_project_list()
 
     def library_selected(self,event=None):
         selected=self.library.selection()

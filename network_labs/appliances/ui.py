@@ -1,4 +1,5 @@
 """Native topology and lifecycle workbench; sudo stays in an external terminal."""
+import copy
 import json
 from pathlib import Path
 import shutil
@@ -405,7 +406,14 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
                                                'oui' if runtime['prerequisites_detected'] else 'non',runtime['scope']))
 
     def manifest(self):
-        return validate(json.loads(self.editor.get('1.0','end-1c')))
+        """The project in the JSON editor, validated. The same text is validated once and a copy handed out each time: a
+        drawing asked for it three times, each a full validation (a third of the drawing of a twenty-device lab)."""
+        text=self.editor.get('1.0','end-1c')
+        cached=getattr(self,'manifest_cache',None)
+        if cached is None or cached[0]!=text:
+            cached=(text,validate(json.loads(text)))
+            self.manifest_cache=cached
+        return copy.deepcopy(cached[1])
 
     def error(self,error):
         messagebox.showerror('LAN natif',str(error),parent=self.window)

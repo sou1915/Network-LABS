@@ -21,7 +21,12 @@ class TopologyCanvas:
         if hasattr(self,'graph'):
             self.draw(self.graph,self.states)
 
-    def draw(self,graph,states=None):
+    def draw(self,graph,states=None,panel=True):
+        """The canvas for GRAPH and STATES; with PANEL, the device panel refreshed for the selected device too."""
+        if getattr(self,'dragging',None) and getattr(self,'drag_moved',False):
+            self.draw_after_drag=(graph,states)  # not under the hand: the drop draws it
+            return
+        self.draw_after_drag=None
         validate_topology(graph)
         selected=self.nodes.selection()
         previous=selected[0] if selected else None
@@ -49,9 +54,11 @@ class TopologyCanvas:
         positions=auto_layout(graph,members,width)
         positions.update({name:point for name,point in self.positions.items() if name in positions})
         self.drawn_positions=positions
-        for xx in range(-142,int(width/max(.65,self.zoom))+160,22):
-            for yy in range(-142,int(height/max(.65,self.zoom))+160,22):
-                self.canvas.create_oval(xx,yy,xx+1,yy+1,fill=CANVAS['grid'],outline='',tags=('grid',))
+        # The dotted grid: one dashed line per row, a 2 px dot every 22 px. A canvas item per dot (thousands) made every
+        # drawing, and every move while dragging a device, slow: Tk walks all its items to repaint.
+        right=int(width/max(.65,self.zoom))+160
+        for yy in range(-142,int(height/max(.65,self.zoom))+160,22):
+            self.canvas.create_line(-142,yy,right,yy,fill=CANVAS['grid'],width=2,dash=(2,20),tags=('grid',))
         if not graph['nodes']:
             # A blank project says how to begin, as an empty Packet Tracer workspace invites a first device.
             where='le dock, en bas'
@@ -156,9 +163,11 @@ class TopologyCanvas:
                 light=tuple(endpoint)
                 if light in blocked or light in shut:  # amber: blocked by spanning tree; red: shutdown
                     colour='#e8a317' if light in blocked else '#d64541'
-                    self.canvas.create_oval(px-4,py-4,px+4,py+4,fill=colour,outline=CANVAS['light_ring'],tags=('port-light',))
+                    self.canvas.create_oval(px-4,py-4,px+4,py+4,fill=colour,outline=CANVAS['light_ring'],
+                                            tags=('port-light','link:'+str(index)))
                 else:
-                    self.canvas.create_oval(px-2,py-2,px+2,py+2,fill=CANVAS['link_end'],outline='',tags=('link-end',))
+                    self.canvas.create_oval(px-2,py-2,px+2,py+2,fill=CANVAS['link_end'],outline='',
+                                            tags=('link-end','link:'+str(index)))
                 nx,ny=positions[endpoint[0]]
                 other_y=positions[peer[0]][1]
                 ordinal=list(graph_nodes[endpoint[0]]['interfaces']).index(endpoint[1])
@@ -178,17 +187,18 @@ class TopologyCanvas:
             caption=link_caption(a,b,config)
             if caption:
                 if abs(y-yy)<45:
-                    self.link_caption((ax+bx)/2,(ay+by)/2-12,caption,'center')
+                    self.link_caption((ax+bx)/2,(ay+by)/2-12,caption,'center',tag='link:'+str(index))
                 elif side:
                     lower=xx if y<yy else x  # the caption faces the lower device, away from the upper one's other cables
-                    self.link_caption(mid+(6 if lower>mid else -6),(min(ay,by)+max(ay,by))/2+6,caption,'w' if lower>mid else 'e')
+                    self.link_caption(mid+(6 if lower>mid else -6),(min(ay,by)+max(ay,by))/2+6,caption,'w' if lower>mid else 'e',
+                                      tag='link:'+str(index))
                 elif abs(ax-bx)<40:
                     # A cable going almost straight down: label its vertical run, clear of both devices.
-                    self.link_caption(bx+6,(mid+by)/2,caption,'w')
+                    self.link_caption(bx+6,(mid+by)/2,caption,'w',tag='link:'+str(index))
                 else:
                     # On the lower device's own vertical run: the upper device's port labels keep their room.
                     lower_x,lower_y=(bx,by) if by>ay else (ax,ay)
-                    self.link_caption(lower_x+6,(mid+lower_y)/2,caption,'w')
+                    self.link_caption(lower_x+6,(mid+lower_y)/2,caption,'w',tag='link:'+str(index))
         for x1,y1,x2,bg,ink,vid,subnets in captions:
             rounded_box(self.canvas,x1+3,y1+3,x2-3,y1+41,r=9,fill=bg,outline='')
             self.canvas.create_text((x1+x2)/2,y1+14,text=f'VLAN {vid}',fill=ink,font=(self.font,8,'bold'),tags=('vlan-label',))
@@ -275,33 +285,47 @@ class TopologyCanvas:
             self.canvas.scale('all',0,0,self.zoom,self.zoom)
         right=max((x for x,y in [*positions.values(),*clouds]),default=0)
         bottom=max((y for x,y in [*positions.values(),*clouds]),default=0)
-        self.canvas.configure(scrollregion=(-100,-100,max(width,(right+90)*self.zoom)+100,max(height,(bottom+90)*self.zoom)+100))
+        region=(-100,-100,max(width,(right+90)*self.zoom)+100,max(height,(bottom+90)*self.zoom)+100)
+        if tuple(float(v) for v in self.canvas.cget('scrollregion').split())!=tuple(float(v) for v in region):
+            self.canvas.configure(scrollregion=region)  # only when it changes: setting it repaints the canvas and its scrollbars
         self.zoom_label.set(f'{round(self.zoom*100)} %')
         hosts=[n['name'] for n in graph['nodes'] if n['runtime']=='oci' and n['role']=='host']
         self.targets.configure(values=hosts)
         self.destination.set(destination if destination in hosts else hosts[-1] if hosts else '')
         self.show_oci_controls(bool(hosts))
         if graph['nodes']:
-            self.choose_node(previous if previous in positions else graph['nodes'][0]['name'])
+            chosen=previous if previous in positions else graph['nodes'][0]['name']
+            self.choose_node(chosen,panel=panel or chosen!=previous)
         else:self.refresh_overview(None)
 
     def draw_exits(self,graph,positions,width):
         """Each port joined to this computer: a cloud beside its device, cabled to it (double-click: its settings)."""
         clouds=[]
+        self.exit_points={}
         for entry in graph.get('external',[]):
             if entry['node'] not in positions:
                 continue
             x,y=positions[entry['node']]
             taken=list(positions.values())+clouds
+            # Where the cables run (their middles and the corners of their L), so the cloud keeps clear of them and their labels.
+            cables=[]
+            for a,b in graph['links']:
+                if a[0] in positions and b[0] in positions:
+                    (ax,ay),(bx,by)=positions[a[0]],positions[b[0]]
+                    cables+=[((ax+bx)/2,(ay+by)/2),(ax,by),(bx,ay)]
             outward=1 if x<width/2 else -1
-            cx,cy=next(((x+dx,y+dy) for dx,dy in ((-150*outward,0),(0,-150),(150*outward,0),(0,150),(-150*outward,-150))
-                        if all(abs(x+dx-px)+abs(y+dy-py)>140 for px,py in taken)),(x-150*outward,y-150))
+            spots=((-150*outward,0),(0,-150),(150*outward,0),(0,150),(-150*outward,-150),(150*outward,-150),(-150*outward,150),
+                   (150*outward,150),(0,-260),(-260*outward,0))
+            clear=lambda dx,dy,room:(all(abs(x+dx-px)+abs(y+dy-py)>140 for px,py in taken) and
+                                     all(abs(x+dx-px)+abs(y+dy-py)>room for px,py in cables))
+            cx,cy=next(((x+dx,y+dy) for room in (110,60,0) for dx,dy in spots if clear(dx,dy,room)),(x-150*outward,y-150))
             clouds.append((cx,cy))
+            self.exit_points[entry['node'],entry['port']]=(cx,cy)
             tags=('exit','exit:'+entry['node']+':'+entry['port'])
             dx,dy=cx-x,cy-y
             start=(x+(34 if dx>0 else -34 if dx<0 else 0),y+(32 if dy>0 else -32 if dy<0 else 0))
             end=(cx-(36 if dx>0 else -36 if dx<0 else 0),cy-(26 if dy>0 else -24 if dy<0 else 0))
-            self.canvas.create_line(*start,*end,fill=CANVAS['link'],width=2,dash=(6,3),tags=tags)
+            self.canvas.create_line(*start,*end,fill=CANVAS['link'],width=2,dash=(6,3),tags=tags+('exit-line:'+entry['node'],))
             for box in ((cx-32,cy-6,cx-2,cy+18),(cx-16,cy-22,cx+16,cy+10),(cx,cy-12,cx+32,cy+16),(cx-24,cy+2,cx+24,cy+18)):
                 self.canvas.create_oval(*box,fill=TILE['face'],outline='',tags=tags)
             self.canvas.create_text(cx,cy+2,text='⇅',fill='#ffffff',font=(self.font,10,'bold'),tags=tags)
@@ -320,22 +344,35 @@ class TopologyCanvas:
         patch=rounded_box(self.canvas,min(x1,bx1)-5,y1-1,max(x2,bx2)+5,by2+1,r=6,fill=CANVAS['background'],outline='',tags=tags)
         self.canvas.tag_lower(patch,title)
 
-    def link_caption(self,x,y,text,anchor):
-        """A cable's caption (its subnet, « trunk »…): plain text in the classic design, a small pill in the studio one."""
-        item=self.canvas.create_text(x,y,text=text,anchor=anchor,fill=CANVAS['caption'],font=(self.font,7),tags=('link-caption',))
+    def link_caption(self,x,y,text,anchor,tag=None):
+        """A cable's caption (its subnet, « trunk »…): plain text in the classic design, a small pill in the studio one. TAG:
+        the cable's (« link:N »), so a drag can hide it."""
+        tags=('link-caption',)+((tag,) if tag else ())
+        item=self.canvas.create_text(x,y,text=text,anchor=anchor,fill=CANVAS['caption'],font=(self.font,7),tags=tags)
         if CANVAS['chip']:
             fill,border,ink=CANVAS['chip']
             x1,y1,x2,y2=self.canvas.bbox(item)
             self.canvas.itemconfigure(item,fill=ink)
-            self.canvas.tag_lower(rounded_box(self.canvas,x1-7,y1-3,x2+7,y2+3,r=9,fill=fill,outline=border,tags=('link-caption',)),item)
+            self.canvas.tag_lower(rounded_box(self.canvas,x1-7,y1-3,x2+7,y2+3,r=9,fill=fill,outline=border,tags=tags),item)
         return item
 
-    def choose_node(self,name):
+    def choose_node(self,name,panel=True):
+        """NAME selected: its outline on the canvas and, with PANEL, the device panel filled for it (once: the
+        <<TreeviewSelect>> Tk sends later for this selection is skipped). Without PANEL (a drop after a drag: the panel
+        already shows NAME), the outline only."""
+        self.select_events_to_skip=getattr(self,'select_events_to_skip',0)+1
         self.nodes.selection_set(name)
         self.nodes.see(name)
-        self.select_node()
+        if panel:
+            self.select_node()
+        else:
+            for key,shape in self.node_shapes.items():
+                self.canvas.itemconfigure(shape,outline=CANVAS['selection'] if key==name else '',width=2 if key==name else 1)
 
     def select_node(self,event=None):
+        if event is not None and getattr(self,'select_events_to_skip',0):
+            self.select_events_to_skip-=1  # Tk's echo of a selection choose_node has already shown
+            return
         selected=self.nodes.selection()
         node=next((n for n in self.graph['nodes'] if selected and n['name']==selected[0]),None)
         if node:
