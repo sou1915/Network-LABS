@@ -30,6 +30,10 @@ OPERATIONS.update({'port-guard-start': 'PORT_GUARD_START', 'port-guard-stop': 'P
                    'port-guard-clear': 'PORT_GUARD_CLEAR', 'port-guard-show': 'PORT_GUARD_SHOW'})  # port security, BPDU guard
 OPERATIONS.update({'hsrp-start': 'HSRP_START', 'hsrp-stop': 'HSRP_STOP', 'hsrp-show': 'HSRP_SHOW'})  # IOS « standby »
 OPERATIONS.update({'vrrp-start': 'VRRP_START', 'vrrp-stop': 'VRRP_STOP', 'vrrp-show': 'VRRP_SHOW'})  # IOS « vrrp »
+# netstat's tables, read only (/proc/net/tcp, udp, dev, snmp): a PC's netstat, route print and pathping read the guest itself.
+OPERATIONS.update({'procnet-' + table: 'PROCNET ' + table for table in ('tcp', 'udp', 'dev', 'snmp')})
+# ipconfig /renew and /release on a PC, and a port leaving DHCP on a running lab (the client releases its lease, then ends).
+OPERATIONS.update({'dhcp-renew': 'DHCP_CLIENT_RENEW', 'dhcp-release': 'DHCP_CLIENT_RELEASE', 'dhcp-client-stop': 'DHCP_CLIENT_STOP'})
 # One HSRP group: IFACE/GROUP/VERSION/VIRTUAL-ADDRESS/PRIORITY/PREEMPT/HELLO/HOLD/AUTHENTICATION (hex); the agent checks it again.
 HSRP_GROUP = (r'eth(?:1[0-5]|[0-9])(?:\.[1-9]\d{0,3})?/\d{1,4}/[12]/\d{1,3}(?:\.\d{1,3}){3}/\d{1,3}/[yn]/\d{1,3}/\d{1,3}'
               r'/(?:[0-9a-f]{2}){1,8}')
@@ -278,7 +282,8 @@ def nat_to(value, kind):
 
 def _dhcp_command(operation, interface, server):
     sub = isinstance(interface, str) and re.fullmatch(r'eth(?:1[0-5]|[0-9])\.([1-9]\d{0,3})', interface)
-    if interface not in GUEST_PORTS and not (operation != 'dhcp-client' and sub and int(sub[1]) <= 4094):
+    client = operation in ('dhcp-client', 'dhcp-renew', 'dhcp-release', 'dhcp-client-stop')  # a PC's port, never a VLAN
+    if interface not in GUEST_PORTS and not (not client and sub and int(sub[1]) <= 4094):
         raise ValueError('Guest DHCP requires interface eth0..eth15 (a server also eth0.1 .. eth15.4094).')
     command = OPERATIONS[operation] + ' ' + interface
     if operation != 'dhcp-serve':

@@ -651,7 +651,7 @@ static void serve(int input, int output, int mutations) {
     }
     /* DHCP with BusyBox: one server or client per port, configured only from typed fields. */
     char dhcp_port[IFACE_SIZE], dhcp_start[16], dhcp_end[16], dhcp_mask[16], dhcp_router[16], dhcp_lease[7], dhcp_dns[48], dhcp_extra;
-    char dhcp_conf[40], dhcp_pid[40], dhcp_leases[40];
+    char dhcp_conf[40], dhcp_pid[40], dhcp_leases[40], dhcp_action[8];
     /* An optional 8th field « relayed »: the pool serves a remote LAN through a relay. udhcpd then skips its ARP check of
      * each address (-a 0): on the port toward the relay, the relay router answers ARP for that LAN by proxy (IOS's
      * default), so every address would look taken; an IOS server checks with a ping through the routes instead. */
@@ -693,6 +693,31 @@ static void serve(int input, int output, int mutations) {
         char *const serve_relayed[] = {"busybox", "udhcpd", "-f", "-a", "0", dhcp_conf, NULL};
         if (!written || spawn_detached("/bin/busybox", dhcp_relayed ? serve_relayed : serve)) {
             reply(output, 3, "dhcp server start failed", 24); return;
+        }
+        reply(output, 0, "", 0); return;
+    }
+    /* ipconfig /renew and /release, and a port leaving DHCP: udhcpc renews on SIGUSR1 and releases its lease on SIGUSR2;
+     * STOP releases, then ends the client. RENEW starts a client that is not running. */
+    if (mutations && sscanf(request, "NL1 DHCP_CLIENT_%7s %5s %c", dhcp_action, dhcp_port, &dhcp_extra) == 2 && valid_port(dhcp_port) &&
+        (!strcmp(dhcp_action, "RENEW") || !strcmp(dhcp_action, "RELEASE") || !strcmp(dhcp_action, "STOP"))) {
+        snprintf(dhcp_pid, sizeof(dhcp_pid), "/run/udhcpc.%s.pid", dhcp_port);
+        pid_t client = pidfile_alive(dhcp_pid);
+        if (!strcmp(dhcp_action, "RENEW") && !client) {
+            char *const client_args[] = {"busybox", "udhcpc", "-f", "-i", dhcp_port, "-s", "/etc/network-labs/dhcp-client.sh", "-p",
+                                         dhcp_pid, "-T", "1", "-A", "2", NULL};
+            if (spawn_detached("/bin/busybox", client_args)) { reply(output, 3, "dhcp client start failed", 24); return; }
+        } else if (client && !strcmp(dhcp_action, "RENEW")) {
+            kill(client, SIGUSR1);
+        } else if (client) {
+            kill(client, SIGUSR2);  /* the lease goes back to the server, the address leaves the port */
+            if (!strcmp(dhcp_action, "STOP")) {
+                struct timespec pause = {0, 200000000}; nanosleep(&pause, NULL);
+                kill(client, SIGTERM);
+                for (int t = 0; t < 40 && kill(client, 0) == 0; t++) { struct timespec step = {0, 50000000}; nanosleep(&step, NULL); }
+                unlink(dhcp_pid);
+            }
+        } else if (!strcmp(dhcp_action, "RELEASE")) {
+            reply(output, 1, "no dhcp client", 14); return;
         }
         reply(output, 0, "", 0); return;
     }
@@ -883,6 +908,15 @@ static void serve(int input, int output, int mutations) {
     char *const neighbors[] = {"busybox", "ip", "neigh", "show", NULL};  /* the ARP table (show arp, arp -a) */
     if (!strcmp(request, "NL1 NEIGHBORS")) args = neighbors;
     char port[IFACE_SIZE], action[5], cidr[20], extra;
+    /* netstat's tables, read only: the sockets (tcp, udp), the interfaces' counters (dev) and the protocols' (snmp). */
+    char procnet_table[8], procnet_path[24];
+    char *procnet[] = {"busybox", "cat", procnet_path, NULL};
+    if (sscanf(request, "NL1 PROCNET %7s %c", procnet_table, &extra) == 1 &&
+        (!strcmp(procnet_table, "tcp") || !strcmp(procnet_table, "udp") || !strcmp(procnet_table, "dev") ||
+         !strcmp(procnet_table, "snmp"))) {
+        snprintf(procnet_path, sizeof(procnet_path), "/proc/net/%s", procnet_table);
+        args = procnet;
+    }
     /* One traceroute hop (one UDP probe at TTL, 1 s wait): the host loops TTLs, as it loops ping's echoes. */
     char trace_ttl[4], trace_destination[16];
     unsigned ttl;

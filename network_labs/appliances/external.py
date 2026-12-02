@@ -1,9 +1,11 @@
 """A lab port joined to the computer the lab runs on: the lab's way out.
 
 Two modes, like GNS3's NAT and Cloud nodes:
-- « nat »: the port reaches the Internet through this computer. The computer takes a gateway address on the port's
-  subnet (10.250.0.1/24, say) and masquerades what comes from that subnet; a lab device on the subnet uses that
-  address as its gateway. Networks behind a lab router go out when that router does its own NAT, as behind an ISP.
+- « nat »: the port reaches the Internet through this computer, as behind a home router. The computer takes a gateway
+  address on the port's subnet (10.250.0.1/24, say), masquerades what comes from that subnet, and answers there for
+  DHCP (addresses .100 to .199, the gateway, itself as DNS server) and DNS (dnsmasq, forwarding to this computer's own
+  resolver). A PC on DHCP behind it pings, traces and resolves real Internet names. Networks behind a lab router go
+  out when that router does its own NAT, as behind an ISP.
 - « bridge »: the port joins a Linux bridge of this computer (created if it does not exist). What else sits on that
   bridge shares the lab port's Ethernet: virt-manager or GNOME Boxes VMs (KVM, like the lab), libvirt's default
   network « virbr0 », or a physical interface added by the user.
@@ -24,6 +26,7 @@ MODES = ('nat', 'bridge')
 COMMENT = 'network-labs external'
 ALIAS = 'network-labs'  # the bridges Network LABS creates: removed when no lab and no VM uses them any more
 FORWARDING = Path('/proc/sys/net/ipv4/ip_forward')
+RESOLV = None  # the upstream resolvers' file for a NAT exit's DNS (None: this computer's /etc/resolv.conf); tests set it
 
 
 def _keys(entry, allowed):
@@ -79,6 +82,57 @@ def validate(data):
                 raise ValueError(f'external {name}: a bridge has no address; the devices on it have theirs.')
             if not isinstance(entry.get('bridge'), str) or not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_.-]{0,14}', entry['bridge']):
                 raise ValueError(f'external {name}: bridge name of 1 to 15 letters, digits, _ . -')
+
+
+def dhcp_range(address):
+    """(first, last) address a NAT exit hands out: .100 to .199 of a /24 or larger, else the upper half of the subnet; never
+    the gateway."""
+    gateway = ipaddress.IPv4Interface(address)
+    hosts = [h for h in gateway.network.hosts() if h != gateway.ip]
+    if gateway.network.prefixlen <= 24:
+        start, end = gateway.network.network_address + 100, gateway.network.network_address + 199
+        if start <= gateway.ip <= end:  # a gateway inside .100-.199: the hundred addresses after it (or before it)
+            start, end = (gateway.ip + 1, min(gateway.ip + 100, hosts[-1])) if gateway.ip < hosts[-1] else (gateway.ip - 100, gateway.ip - 1)
+        return start, end
+    return hosts[len(hosts) // 2], hosts[-1]
+
+
+def gateway_of(spec, node, port):
+    """The NAT exit gateway (an IPv4Interface) a (NODE, PORT) on DHCP takes its lease from: the exit on that very port, or one
+    on the same Ethernet segment; None otherwise."""
+    entries = [e for e in spec.get('external', []) if e['mode'] == 'nat']
+    if not entries:
+        return None
+    from .network_model import segments
+    seg = segments(spec)
+    here = seg.get((node, port))
+    for entry in entries:
+        if (entry['node'], entry['port']) == (node, port) or (here is not None and seg.get((entry['node'], entry['port'])) == here):
+            return ipaddress.IPv4Interface(entry['address'])
+    return None
+
+
+def _dnsmasq(manager, outer, address):
+    """The exit's DHCP and DNS: dnsmasq bound to the exit's interface only (never this computer's loopback or LAN)."""
+    from .runtime import RuntimeFailure, run
+    import shutil
+    program = shutil.which('dnsmasq') or '/usr/sbin/dnsmasq'
+    if not Path(program).is_file():
+        raise RuntimeFailure('Sortie Internet : dnsmasq manque sur cet ordinateur (sudo apt install -y dnsmasq-base).')
+    gateway = ipaddress.IPv4Interface(address)
+    first, last = dhcp_range(address)
+    folder = manager.directory
+    run([program, '--conf-file=/dev/null', '--no-hosts', '--bind-dynamic', f'--interface={outer}', '--except-interface=lo',
+         f'--dhcp-range={first},{last},{gateway.network.netmask},12h', f'--dhcp-option=option:router,{gateway.ip}',
+         f'--dhcp-option=option:dns-server,{gateway.ip}', '--dhcp-authoritative', f'--dhcp-leasefile={folder / outer}.leases',
+         f'--pid-file={folder / outer}.pid', *([f'--resolv-file={RESOLV}'] if RESOLV else [])])
+    for _ in range(50):
+        try:
+            return int((folder / f'{outer}.pid').read_text())
+        except (OSError, ValueError):
+            import time
+            time.sleep(.05)
+    raise RuntimeFailure('Sortie Internet : dnsmasq n’a pas démarré.')
 
 
 def ports(spec):
@@ -162,7 +216,12 @@ def connect(manager, spec):
                 FORWARDING.write_text('1\n')
             rules = [('nat', 'POSTROUTING', ['-s', network, '!', '-d', network, '-j', 'MASQUERADE']),
                      ('filter', 'FORWARD', ['-i', outer, '-j', 'ACCEPT']),
-                     ('filter', 'FORWARD', ['-o', outer, '-m', 'conntrack', '--ctstate', 'RELATED,ESTABLISHED', '-j', 'ACCEPT'])]
+                     ('filter', 'FORWARD', ['-o', outer, '-m', 'conntrack', '--ctstate', 'RELATED,ESTABLISHED', '-j', 'ACCEPT']),
+                     # DHCP and DNS to this computer from the exit only, ahead of a firewall (ufw) that drops the rest
+                     ('filter', 'INPUT', ['-i', outer, '-p', 'udp', '-m', 'multiport', '--dports', '53,67', '-j', 'ACCEPT']),
+                     ('filter', 'INPUT', ['-i', outer, '-p', 'tcp', '--dport', '53', '-j', 'ACCEPT'])]
+            record['dnsmasq'] = _dnsmasq(manager, outer, entry['address'])
+            manager.save()
         else:
             bridge = entry['bridge']
             record['bridge'] = bridge
@@ -201,6 +260,16 @@ def disconnect(manager, state):
     from .runtime import run
     errors = []
     for record in reversed(state.get('external', [])):
+        pid = record.get('dnsmasq')
+        if pid and _is_dnsmasq(pid):
+            import os
+            import signal
+            import time
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(40):  # gone before its interface goes
+                if not _is_dnsmasq(pid):
+                    break
+                time.sleep(.05)
         for table, chain, rule in record.get('rules', []):
             if _iptables(table, '-C', chain, rule, check=False).returncode == 0:
                 result = _iptables(table, '-D', chain, rule, check=False)
@@ -218,6 +287,31 @@ def disconnect(manager, state):
         FORWARDING.write_text('0\n')  # a lab turned it on: the last one out turns it off
         marker.unlink()
     return errors
+
+
+def _is_dnsmasq(pid):
+    """A live dnsmasq (a zombie waiting for its parent to reap it counts as gone)."""
+    try:
+        stat = Path(f'/proc/{pid}/stat').read_text()
+        return stat[stat.index('(') + 1:stat.rindex(')')] == 'dnsmasq' and stat[stat.rindex(')') + 2] != 'Z'
+    except (OSError, ValueError, IndexError):
+        return False
+
+
+def leases(state):
+    """[(address, MAC, name)] the lab's NAT exits have handed out (dnsmasq's lease files)."""
+    from .runtime import STATE_ROOT
+    found = []
+    for record in state.get('external', []):
+        path = STATE_ROOT / state['spec']['name'] / f'{record["host"]}.leases'
+        try:
+            for line in path.read_text().splitlines():
+                fields = line.split()
+                if len(fields) >= 4:
+                    found.append((fields[2], fields[1], fields[3]))
+        except OSError:
+            continue
+    return found
 
 
 def describe(state):

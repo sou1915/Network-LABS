@@ -326,7 +326,14 @@ def resolver(spec, node):
     if node.get('role') != 'host':
         servers = name_servers(node)
         return servers[0] if servers else None
+    if node.get('resolvers'):  # a DNS server set by hand wins over the lease's, as on Windows (netsh … source=static)
+        return node['resolvers'][0]
     if node.get('dhcp_clients'):  # the pool that gives this host its lease brings its DNS server
+        from .external import gateway_of
+        for port in node['dhcp_clients']:  # a lease from a NAT exit: the exit is the DNS server, as a home router
+            exit_gateway = gateway_of(spec, node['name'], port)
+            if exit_gateway is not None:
+                return str(exit_gateway.ip)
         from .network_model import Model
         model = Model(spec)
         for port in node['dhcp_clients']:

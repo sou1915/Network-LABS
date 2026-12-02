@@ -622,7 +622,7 @@ def change_switch(socket, old, new):
 
 LIVE_ROUTING = ('interfaces', 'shutdown', 'gateway', 'guest_network', 'ospf', 'acls', 'acl_ports', 'bgp', 'cli_config', 'services',
                 'resolvers',
-                'dhcp_server', 'dhcp_extra')
+                'dhcp_server', 'dhcp_extra', 'dhcp_clients')
 
 
 def _wait_server(socket, port):
@@ -729,6 +729,9 @@ def change_routing(socket, old, new):
             _route(socket, old, 'route-delete', network, gateway)
     for port in sorted(set(new.get('shutdown') or []) - set(old.get('shutdown') or [])):
         query(socket, 'link', interface=port, state='down')  # Linux drops the routes through it
+    leaving = sorted(set(old.get('dhcp_clients') or []) - set(new.get('dhcp_clients') or []))
+    for port in leaving:  # a port leaving DHCP (netsh … source=static): its lease goes back before its fixed address comes
+        query(socket, 'dhcp-client-stop', interface=port)
     for port in readdressed:  # after the routes through the old address are gone, before those through the new one
         if old['interfaces'].get(port):
             query(socket, 'address-delete', interface=port, cidr=old['interfaces'][port])
@@ -742,6 +745,8 @@ def change_routing(socket, old, new):
         query(socket, 'address-add', interface=port, cidr=address)
     for port in sorted(set(old.get('shutdown') or []) - set(new.get('shutdown') or [])):
         query(socket, 'link', interface=port, state='up')  # « no shutdown »: the port and its routes come back
+    for port in sorted(set(new.get('dhcp_clients') or []) - set(old.get('dhcp_clients') or [])):
+        query(socket, 'dhcp-renew', interface=port)  # a port taking DHCP (netsh … source=dhcp): its client starts
     _port_routing(socket, old, new)
     for network, gateway in sorted(after):
         port = _port(new, gateway)
