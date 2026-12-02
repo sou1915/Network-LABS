@@ -1,12 +1,11 @@
 """Apply and verify the same four policies from the browser and the CLI."""
 import json
 import os
-from pathlib import Path
-import socket
-import struct
 import tempfile
 import time
+from uuid import uuid4
 
+from .pcap import WireLog, check_trunk
 from .vms import Fleet, LINKS, RAM
 
 DEFAULT = {'acl': 'block', 'export': 'one', 'dns': 'block', 'vpn': 'up'}
@@ -30,28 +29,6 @@ def save_json(path, data):
     os.replace(name, path)
 
 
-def packets(path):
-    """Decode complete IPv4/Ethernet records from QEMU's WAN capture."""
-    data = path.read_bytes()
-    if len(data) < 24:
-        return []
-    endian = {b'\xd4\xc3\xb2\xa1': '<', b'\xa1\xb2\xc3\xd4': '>'}[data[:4]]
-    if struct.unpack_from(endian + 'I', data, 20)[0] != 1:
-        raise ValueError('Expected Ethernet capture')
-    result = []
-    offset = 24
-    while offset + 16 <= len(data):
-        size = struct.unpack_from(endian + 'I', data, offset + 8)[0]
-        offset += 16
-        if offset + size > len(data):
-            break
-        frame = data[offset:offset + size]
-        offset += size
-        if len(frame) >= 34 and frame[12:14] == b'\x08\x00':
-            result.append((frame[23], socket.inet_ntoa(frame[26:30]), socket.inet_ntoa(frame[30:34])))
-    return result
-
-
 def hits(listing, vlan, verdict):
     for line in listing.splitlines():
         cols = line.split()
@@ -63,6 +40,9 @@ def hits(listing, vlan, verdict):
 class Lab:
     def __init__(self, image, work, saved):
         self.fleet = Fleet(image, work)
+        self.recordings = {}
+        self.wan = WireLog(self.fleet.wire)
+        self.trunk = WireLog(self.fleet.trunk)
         self.saved = saved
         self.saved_policy = None
         self.policy = None
@@ -107,8 +87,11 @@ class Lab:
     def verify(self, policy):
         _, vlan = self.call('SW1', 'vlans')
         before = self.call('FW1', 'counters')[1]
+        trunk_start = self.trunk.mark()
         rc10, pc10 = self.call('PC10', 'https', check=False)
         rc20, pc20 = self.call('PC20', 'https', check=False)
+        trunk = self.trunk.since(trunk_start)
+        check_trunk(trunk.frames, policy['acl'])
         counters = self.call('FW1', 'counters')[1]
         action = 'DROP' if policy['acl'] == 'block' else 'ACCEPT'
         for tag, verdict in ((10, 'ACCEPT'), (20, action)):
@@ -136,11 +119,13 @@ class Lab:
         if ok or '172.16.0.10' not in portal or (policy['dns'] == 'block' and (grc == 0 or 'NXDOMAIN' not in games)) or (
                 policy['dns'] == 'allow' and (grc or '172.16.0.10' not in games)):
             raise RuntimeError(f'DNS verification failed: {portal} / {games}')
-        start = len(packets(self.fleet.wire))
+        start = self.wan.mark()
         ping = self.call('FW1', 'ping')[1]
-        traffic = packets(self.fleet.wire)[start:]
-        esp = sum(p == 50 and {a, b} == {'10.255.0.1', '10.255.0.2'} for p, a, b in traffic)
-        clear = sum(p == 1 and {a, b} == {'172.20.1.9', '172.20.2.9'} for p, a, b in traffic)
+        wan = self.wan.since(start)
+        esp = sum(f['protocol'] == 'ESP' and {f['source'], f['destination']} == {'10.255.0.1', '10.255.0.2'}
+                  for f in wan.frames)
+        clear = sum(f['protocol'] == 'ICMP' and f.get('icmp_type') in (0, 8)
+                    and {f['source'], f['destination']} == {'172.20.1.9', '172.20.2.9'} for f in wan.frames)
         sa = self.call('R2', 'sa')[1]
         if '2 packets transmitted, 2 packets received, 0% packet loss' not in ping:
             raise RuntimeError(ping)
@@ -149,8 +134,15 @@ class Lab:
                 raise RuntimeError(f'Encrypted WAN verification failed: ESP={esp}, ICMP={clear}, {sa}')
         elif clear < 4 or esp or 'INSTALLED' in sa:
             raise RuntimeError(f'Cleartext WAN verification failed: ESP={esp}, ICMP={clear}, {sa}')
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())
+        ident = uuid4().hex
+        meta = {'id': ident, 'time': stamp, 'policy': dict(policy),
+                'trunk': len(trunk.frames), 'wan': len(wan.frames), 'esp': esp, 'icmp': clear}
+        self.recordings[ident] = {'meta': meta, 'trunk': trunk, 'wan': wan}
+        if len(self.recordings) > 2:
+            del self.recordings[next(iter(self.recordings))]
         return {
-            'time': time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime()),
+            'time': stamp, 'capture_id': ident,
             'firewall': {'pc10': pc10.splitlines()[-1], 'pc20': pc20.splitlines()[-1],
                          'counters': counters, 'vlans': vlan, 'responses': {'PC10': pc10, 'PC20': pc20}},
             'bgp': {'peer': '10.255.0.1', 'remoteAs': peer['remoteAs'], 'state': peer['state'],
@@ -167,6 +159,7 @@ class Lab:
 
     def state(self):
         return {'engine': self.fleet.engine, 'ram': RAM, 'boot_ids': self.boots, 'links': LINKS,
+                'captures': [r['meta'] for r in reversed(self.recordings.values())],
                 'policy': self.policy, 'saved_policy': self.saved_policy, 'report': self.report,
                 'online': {name: guest.process.poll() is None for name, guest in self.fleet.nodes.items()}}
 

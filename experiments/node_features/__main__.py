@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import re
 import signal
 import sys
 import shutil
@@ -30,16 +31,27 @@ def acceptance(image, output):
     with tempfile.TemporaryDirectory(prefix='run-', dir=output) as temp:
         work = Path(temp)
         saved = work / 'saved.json'
+        def export_capture(lab, state, phase):
+            captured = lab.recordings[state['report']['capture_id']]
+            for link in ('trunk', 'wan'):
+                (work / f'{phase}-{link}-probe.pcap').write_bytes(captured[link].data)
+
         changed = {'acl': 'allow', 'export': 'both', 'dns': 'allow', 'vpn': 'down'}
         with running(image, work / 'initial', saved) as lab:
             initial = lab.state()
+            export_capture(lab, initial, 'initial')
             lab.change(changed)
             modified = lab.save()
+            export_capture(lab, modified, 'changed')
         with running(image, work / 'restored', saved) as lab:
             restored = lab.state()
+            export_capture(lab, restored, 'restored')
             if restored['policy'] != changed or any(restored['boot_ids'][n] == old for n, old in initial['boot_ids'].items()):
                 raise RuntimeError('Cold restore did not reproduce saved policy in fresh guests')
             returned = lab.change(DEFAULT)
+            export_capture(lab, returned, 'returned')
+        for capture in work.glob('*-probe.pcap'):
+            capture.replace(output / capture.name)
         for run in ('initial', 'restored'):
             shutil.copyfile(work / run / 'wan.pcap', output / f'{run}-wan.pcap')
         result = dict(initial=initial, changed=modified, restored=restored, returned=returned)
@@ -55,6 +67,7 @@ def serve(lab, port):
         '/': (directory / 'index.html', 'text/html; charset=utf-8'),
         '/studio.css': (directory / 'studio.css', 'text/css; charset=utf-8'),
         '/studio.js': (directory / 'studio.js', 'text/javascript; charset=utf-8'),
+        '/captures.js': (directory / 'captures.js', 'text/javascript; charset=utf-8'),
         '/inter.ttf': (assets / 'InterVariable.ttf', 'font/ttf'),
         '/mono.woff2': (assets / 'CascadiaMono-Regular.woff2', 'font/woff2'),
         '/icons.woff2': (assets / 'fontawesome/webfonts/fa-solid-900.woff2', 'font/woff2'),
@@ -64,11 +77,13 @@ def serve(lab, port):
         static['/devices/' + name] = assets / 'devices' / name, 'image/png'
 
     class Handler(BaseHTTPRequestHandler):
-        def respond(self, code, data, media='application/json'):
+        def respond(self, code, data, media='application/json', filename=None):
             payload = json.dumps(data).encode() if media == 'application/json' else data
             self.send_response(code)
             self.send_header('Content-Type', media)
             self.send_header('Content-Length', str(len(payload)))
+            if filename:
+                self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.end_headers()
@@ -86,6 +101,17 @@ def serve(lab, port):
             elif self.path in static:
                 path, media = static[self.path]
                 self.respond(200, path.read_bytes(), media)
+            elif match := re.fullmatch(r'/captures/([a-f0-9]{32})/(wan|trunk)\.(pcap|json)', self.path):
+                ident, wire, extension = match.groups()
+                with lab_lock:
+                    recording = lab.recordings.get(ident)
+                if recording is None:
+                    return self.respond(410, {'error': 'Ce test a été remplacé par une mesure plus récente.'})
+                capture = recording[wire]
+                if extension == 'pcap':
+                    self.respond(200, capture.data, 'application/vnd.tcpdump.pcap', f'campus-{wire}-{ident}.pcap')
+                else:
+                    self.respond(200, {'test': recording['meta'], 'link': wire, 'frames': capture.frames})
             elif self.path == '/state':
                 with lab_lock:
                     state = lab.state()

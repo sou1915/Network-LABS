@@ -198,10 +198,9 @@ h2 .icon,
 }
 .workspace {
   display: grid;
-  grid-template-columns: clamp(174px, 15vw, 238px) minmax(0, 1.35fr) minmax(
-      0,
-      0.65fr
-    ) clamp(242px, 20vw, 312px);
+  grid-template-columns:
+    clamp(174px, 15vw, 238px) minmax(0, 1.35fr) minmax(0, 0.65fr)
+    clamp(242px, 20vw, 312px);
   grid-template-areas: "inventory topology topology inspector" "console console traffic traffic";
   gap: 12px;
   align-items: stretch;
@@ -848,5 +847,224 @@ dialog::backdrop {
   }
   .console .consolehead select {
     max-width: 100%;
+  }
+}
+
+#capture-dialog {
+  width: min(1000px, 95vw);
+  max-width: 95vw;
+  max-height: 90dvh;
+  border: 1px solid #b9cad9;
+  background: #fbfdff;
+  color: var(--ink);
+  overflow: auto;
+}
+.capture-head,
+.capture-choose,
+.capture-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 20px;
+}
+.capture-head {
+  background: #1b3246;
+  color: #fff;
+}
+.capture-head h2 {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+.capture-project {
+  margin: 0 0 2px;
+  color: #bed4e7;
+  font-size: 12px;
+}
+.capture-head button {
+  color: white;
+  border-color: #688091;
+  background: transparent;
+}
+.capture-choose {
+  border-bottom: 1px solid var(--line);
+}
+.capture-tabs {
+  background: #eaf0f6;
+  padding: 3px;
+  border-radius: 9px;
+  display: flex;
+  gap: 3px;
+}
+.capture-tabs button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #4d687e;
+  font-size: 13px;
+}
+.capture-tabs button[aria-pressed="true"] {
+  color: #075788;
+  background: #fff;
+  border-color: #bad2e5;
+}
+#capture-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#capture-dialog select {
+  border: 1px solid #c3d2dd;
+  color: var(--ink);
+  background: white;
+  border-radius: 7px;
+  padding: 6px;
+  font-size: 12px;
+}
+.capture-info {
+  padding: 14px 20px;
+  background: #f1f7fc;
+  border-bottom: 1px solid #d6e5f1;
+}
+.capture-info h3 {
+  margin: 0 0 2px;
+  font-size: 19px;
+}
+.capture-info p {
+  font-size: 13px;
+  color: #345874;
+}
+.capture-info #capture-compare {
+  margin-top: 5px;
+  color: #526474;
+  font-size: 12px;
+}
+.capture-tools {
+  justify-content: flex-start;
+}
+.capture-tools button {
+  margin-left: auto;
+  font-size: 12px;
+}
+.capture-tools #capture-count {
+  font:
+    12px Cascadia,
+    monospace;
+  color: var(--muted);
+}
+.packet-scroll {
+  height: clamp(145px, 32vh, 310px);
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  background: white;
+}
+.packet-scroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  white-space: nowrap;
+}
+.packet-scroll td {
+  font:
+    12px Cascadia,
+    monospace;
+}
+.packet-scroll td,
+.packet-scroll th {
+  padding: 7px 12px;
+}
+.packet-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #eaf1f6;
+}
+.packet-scroll .frame-number {
+  padding: 2px 6px;
+  color: var(--blue);
+  font: inherit;
+  border-color: transparent;
+  background: transparent;
+}
+.packet-scroll tr.active {
+  background: #e6f3ff;
+}
+.packet-scroll tr.active .frame-number {
+  background: #cbe6fc;
+}
+.packet-protocol {
+  display: inline-block;
+  border-radius: 5px;
+  background: #e6edf5;
+  color: #365c83;
+  font-weight: 700;
+  padding: 2px 6px;
+}
+.packet-protocol.esp {
+  background: #dff4ee;
+  color: #126b55;
+}
+.packet-protocol.icmp {
+  background: #fff1d4;
+  color: #88591a;
+}
+.packet-protocol.tcp {
+  background: #e6ebff;
+  color: #4e54a2;
+}
+.packet-details {
+  padding: 12px 20px;
+}
+.packet-details h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.packet-details dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 20px;
+  margin: 0;
+}
+.packet-details dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+.packet-details dd {
+  margin: 2px 0 0;
+  text-align: left;
+  font:
+    12px Cascadia,
+    monospace;
+}
+#capture-notice:not(:empty) {
+  padding: 5px 20px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 740px) {
+  .capture-choose,
+  .capture-tools {
+    flex-wrap: wrap;
+  }
+  .capture-head,
+  .capture-choose,
+  .capture-tools,
+  .capture-info,
+  .packet-details {
+    padding: 10px 12px;
+  }
+  .capture-tools #capture-count {
+    margin-left: auto;
+  }
+  .capture-tools button {
+    margin-left: 0;
+  }
+  .packet-scroll td,
+  .packet-scroll th {
+    padding: 5px 8px;
+  }
+  .capture-head h2 {
+    font-size: 18px;
   }
 }

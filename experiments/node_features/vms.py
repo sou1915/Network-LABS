@@ -82,6 +82,7 @@ class Fleet:
     def __init__(self, image, work):
         self.nodes = {}
         self.wire = work / 'wan.pcap'
+        self.trunk = work / 'trunk.pcap'
         work.mkdir(parents=True, exist_ok=True)
         binary = os.getenv('NETWORK_LABS_QEMU') or shutil.which('qemu-system-x86_64')
         if not binary or not all((image / f).is_file() for f in ('initrd.gz', 'vmlinuz')):
@@ -109,7 +110,8 @@ class Fleet:
                     args.extend(['-netdev', f'socket,id=n{port},fd={sock.fileno()}', '-device',
                                  f'virtio-net-pci,netdev=n{port},addr={port+4:x},mac=52:54:00:01:{index:02x}:{port:02x},romfile='])
                 if name == 'FW1':
-                    args.extend(['-object', f'filter-dump,id=wan,netdev=n1,file={self.wire}'])
+                    args.extend(['-object', f'filter-dump,id=wan,netdev=n1,file={self.wire}',
+                                 '-object', f'filter-dump,id=trunk,netdev=n0,file={self.trunk}'])
                 self.nodes[name] = Guest(name, args, fds, work)
             for guest in self.nodes.values():
                 guest.ready()

@@ -542,6 +542,7 @@ function render() {
   renderSelection();
   renderEvidence();
   renderControls();
+  captureViewer.update(state?.captures || [], connected);
 }
 function renderDialog() {
   $("dialog-title").textContent =

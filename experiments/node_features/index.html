@@ -6,6 +6,7 @@
     <title>Campus entreprise · Network LABS</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/studio.css" />
+    <script defer src="/captures.js"></script>
     <script defer src="/studio.js"></script>
   </head>
   <body>
@@ -27,6 +28,9 @@
             aria-expanded="false"
           >
             <i class="icon" aria-hidden="true">&#xf233;</i> Équipements
+          </button>
+          <button id="capture-open" disabled>
+            <i class="icon" aria-hidden="true">&#xf030;</i> Captures
           </button>
           <button id="save" disabled>
             <i class="icon" aria-hidden="true">&#xf0c7;</i> Enregistrer
@@ -196,6 +200,60 @@
         <div id="dialog-prompt"></div>
         <pre id="dialog-raw"></pre>
       </div>
+    </dialog>
+    <dialog id="capture-dialog" aria-labelledby="capture-title">
+      <header class="capture-head">
+        <div>
+          <p class="capture-project">Campus entreprise</p>
+          <h2 id="capture-title">Capture de paquets</h2>
+        </div>
+        <button id="capture-close" autofocus aria-label="Fermer les captures">
+          Fermer
+        </button>
+      </header>
+      <div class="capture-choose">
+        <div class="capture-tabs" role="group" aria-label="Point de capture">
+          <button id="capture-trunk" aria-pressed="true">Trunk 802.1Q</button>
+          <button id="capture-wan" aria-pressed="false">WAN IPsec</button>
+        </div>
+        <label
+          >Test enregistré
+          <select id="capture-run"></select
+        ></label>
+      </div>
+      <section class="capture-info">
+        <h3 id="capture-link"></h3>
+        <p id="capture-policy"></p>
+        <p id="capture-compare" hidden></p>
+      </section>
+      <div class="capture-tools">
+        <label
+          >Afficher
+          <select id="capture-filter" aria-label="Filtrer les trames"></select
+        ></label>
+        <span id="capture-count" aria-live="polite"></span>
+        <button id="capture-download" class="primary" title="Télécharger toutes les trames de ce point de capture pour le test choisi" disabled>
+          <i class="icon" aria-hidden="true">&#xf019;</i> Télécharger le PCAP
+        </button>
+      </div>
+      <div class="packet-scroll" tabindex="0" aria-label="Trames mesurées">
+        <table>
+          <thead>
+            <tr>
+              <th>N°</th>
+              <th>Temps (s)</th>
+              <th>Source</th>
+              <th>Destination</th>
+              <th>VLAN</th>
+              <th>Protocole</th>
+              <th>Taille</th>
+            </tr>
+          </thead>
+          <tbody id="packet-rows"></tbody>
+        </table>
+      </div>
+      <div id="packet-details" class="packet-details"></div>
+      <p id="capture-notice" role="status"></p>
     </dialog>
   </body>
 </html>

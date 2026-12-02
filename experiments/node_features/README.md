@@ -33,6 +33,12 @@ bash node-features.sh verify
 bash node-features.sh save
 ```
 
+## Inspecter les captures
+
+Ouvrir **Captures** dans la barre d’outils. **Trunk 802.1Q** montre les trames entre SW1 et FW1 pendant les deux connexions HTTPS. Sélectionner **VLAN 20**, puis une trame pour lire son tag, ses ports et ses indicateurs TCP. Une règle de blocage laisse voir le SYN du client sans SYN/ACK correspondant. La règle d’autorisation laisse voir les deux sens.
+
+**WAN IPsec** montre le lien FW1–R2 pendant les deux pings. Appliquer un changement de tunnel puis ouvrir cette vue pour comparer les compteurs ESP et ICMP avec la mesure précédente. Le sélecteur de test donne accès aux deux dernières vérifications réussies de la session. **Télécharger le PCAP** exporte toutes les trames de la fenêtre choisie, avec les horodatages et octets Ethernet d’origine. Le filtre de l’écran agit uniquement sur le tableau.
+
 ## Ce que vérifie le test
 
 ```bash
@@ -48,6 +54,6 @@ Le test démarre un atelier temporaire. Il vérifie la politique initiale, modif
 | DNS | PC10 interroge dnsmasq pour deux domaines .test. Le portail reste résolu. Le domaine games renvoie une adresse ou NXDOMAIN. La portée du filtrage est la résolution DNS locale. |
 | IPsec | Deux pings entre les adresses protégées doivent aboutir. Le test compte les trames sur le lien WAN et lit la CHILD_SA strongSwan sur R2. Avec le tunnel, quatre paquets ESP transportent les deux requêtes et leurs deux réponses. Une fois désactivé, les quatre paquets ICMP en clair sont visibles. |
 
-Les preuves de la dernière exécution locale se trouvent dans `$XDG_STATE_HOME/network-labs-node-features/evidence` (par défaut `~/.local/state/network-labs-node-features/evidence`). Le JSON contient les quatre états vérifiés. Les deux PCAP s’ouvrent dans Wireshark avec le filtre `esp || icmp`. Une exécution de référence est incluse dans [evidence](evidence/).
+Les preuves de la dernière exécution locale se trouvent dans `$XDG_STATE_HOME/network-labs-node-features/evidence` (par défaut `~/.local/state/network-labs-node-features/evidence`). Le JSON contient les quatre états vérifiés. Les fichiers `{initial,changed,restored,returned}-{trunk,wan}-probe.pcap` couvrent chaque sonde. Les fichiers `initial-wan.pcap` et `restored-wan.pcap` couvrent le lien WAN sur toute la durée de chaque démarrage. Dans Wireshark, utiliser `vlan.id == 20 && tcp.port == 443` sur le trunk ou `esp || icmp` sur le WAN. Une exécution de référence est incluse dans [evidence](evidence/).
 
 L’atelier utilise les fonctions standard de Linux, FRRouting et strongSwan. Les signatures IPS, la réputation cloud et les fonctions matérielles propres aux constructeurs demandent une validation sur un équipement ou une image constructeur autorisée. Le branchement d’une telle image au présent scénario reste à réaliser.
