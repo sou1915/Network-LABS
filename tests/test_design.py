@@ -139,6 +139,7 @@ report['missions_active'] = window.rail_buttons['missions'].active
 window.device_tabs.select(window.config_panel)
 root.update()
 report['back_shown'] = window.device_back.winfo_ismapped()
+report['page_with_form'] = window.studio_page.get()  # the device panel shows beside the canvas only
 window.device_tabs.select(window.device_tabs.tabs()[0])
 root.update()
 report['back_after'] = window.device_back.winfo_ismapped()
@@ -162,6 +163,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(report['tab_strip'], 'Calm.TNotebook')  # no tab strip on the device panel
         self.assertFalse(report['device_list'])  # the canvas shows the devices
         self.assertTrue(report['back_shown'])  # a form opened from « ⋯ »: a way back to the overview
+        self.assertEqual(report['page_with_form'], '/  Topologie')  # opened from another page: back to the canvas
         self.assertFalse(report['back_after'])
         self.assertEqual(report['panes'], 1)  # the log is hidden until asked
         self.assertTrue(report['library_hidden'])  # the device dock replaces the library

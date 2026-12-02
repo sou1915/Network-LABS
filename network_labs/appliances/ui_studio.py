@@ -203,8 +203,11 @@ class StudioChrome:
         def changed(event=None):
             if self.device_tabs.select() == overview:
                 self.device_back.pack_forget()
-            elif not self.device_back.winfo_ismapped():
+                return
+            if not self.device_back.winfo_manager():
                 self.device_back.pack(fill='x', before=self.device_tabs)
+            if self.tabs.select() != str(self.topology_tab):
+                self.tabs.select(self.topology_tab)  # a device's form: beside the canvas, where its panel is
         self.device_tabs.bind('<<NotebookTabChanged>>', changed, add='+')
         for widget in (self.nodes_title, self.nodes):
             widget.pack_forget()
