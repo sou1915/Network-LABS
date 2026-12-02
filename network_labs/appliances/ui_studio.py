@@ -180,6 +180,8 @@ class StudioChrome:
         card.arrange()
         self.build_canvas_tools(diagram)
         self.canvas.configure(closeenough=3)  # a 2 px cable is easy to point at
+        from .ui_dock import Dock
+        self.console_dock = Dock(self)  # terminals and the simulation, as tabs under the canvas
         self.always_port_names = tk.BooleanVar(value=False)
         self.tabs.bind('<<NotebookTabChanged>>', self.studio_page_changed, add='+')
         self.studio_page_changed()
@@ -300,11 +302,19 @@ class StudioChrome:
         self.tabs.select(self.topology_tab)
         live = mode == 'live'
         if live:
-            self.device_dock.grid_remove()
             self.set_edit_mode(None)
+        self.arrange_device_dock()
+        self.toggle_log(live)
+
+    def arrange_device_dock(self):
+        """The device dock under the canvas in « Concevoir », unless terminals or the simulation are open under it: the
+        canvas keeps its height (folding them brings the devices back)."""
+        dock = getattr(self, 'console_dock', None)
+        busy = dock is not None and dock.shown() and dock.size != 'folded'
+        if self.modes.current == 'live' or busy:
+            self.device_dock.grid_remove()
         else:
             self.device_dock.grid()
-        self.toggle_log(live)
 
     def studio_start_stop(self):
         self.launch('stop' if self.studio_running else 'start')
@@ -330,6 +340,7 @@ class StudioChrome:
             self.window.after_idle(self.fit_reference_layout)
         elif not shown and self.log_shown:
             self.content.forget(self.lower)
+            self.window.after_idle(self.console_dock.fit)
         self.log_shown = shown
         if getattr(self, 'graph', None) and not getattr(self, 'view_moved', False):
             self.window.after(60, self.fit_view)  # the canvas changed height: the whole lab in view again
