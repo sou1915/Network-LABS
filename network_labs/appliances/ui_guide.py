@@ -25,7 +25,7 @@ def next_step(graph, states, model=False, tested=False, dhcp=()):
         return 1, f'Reliez {loose[0]} : l’outil câble, puis un clic sur chacun des deux équipements.', ('cable', 'Câbler')
     running = any(state.get('status') == 'running' for state in states.values())
     if not running and not model:
-        return 2, 'Démarrez le lab : chaque équipement devient une vraie machine virtuelle.', ('start', 'Démarrer')
+        return 2, 'Démarrez le lab : chaque équipement se met en marche pour de vrai (micro-VM ou conteneur).', ('start', 'Démarrer')
     hosts = [n for n in nodes if n['role'] == 'host']
     host = hosts[0]['name'] if hosts else nodes[0]['name']
     bare = [(index, n['name']) for index, n in enumerate(hosts) if not any((n.get('interfaces') or {}).values())
