@@ -53,7 +53,7 @@ class ProjectFiles:
         name=next(n for n in ['mon-lab']+[f'mon-lab-{i}' for i in range(2,1000)] if n not in used)
         self.load_spec(blank_project(name))
         self.tabs.select(self.topology_tab)
-        self.note.set('Nouveau projet vide : cliquer ou glisser un équipement depuis la bibliothèque.')
+        self.note.set('Nouveau projet vide.')  # how to begin: the canvas and its guide card say it
         return True
 
     def preview(self):

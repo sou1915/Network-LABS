@@ -67,8 +67,7 @@ class QuickEditing:
                 self.positions[name] = (at[0] / self.zoom, at[1] / self.zoom)
             self.commit_edit(result)
             self.choose_node(name)
-            self.note.set(f'{name} ajouté. Câbler avec « Connecter un câble », puis ▶ Démarrer ; configurer ensuite '
-                          f'{name} dans son terminal (double-clic), comme sur l’équipement réel.')
+            self.note.set(f'{name} ajouté.')  # what to do next: the guide card on the canvas
             return name
         except (ValueError, TypeError, KeyError) as error:
             self.error(error)

@@ -46,12 +46,20 @@ class SimulationWindow:
         self.source = ttk.Combobox(card, values=names, width=12, state='readonly', style='Native.TCombobox', font=(font, 9))
         self.source.grid(row=1, column=0, sticky='w', padx=(0, 12))
         if names:
-            self.source.set(next((n for n in names if n.upper().startswith('PC')), names[0]))
+            selected = workbench.nodes.selection() if hasattr(workbench, 'nodes') else ()
+            hosts = [n['name'] for n in nodes if n['role'] == 'host']
+            # The device chosen on the canvas if it is a host, else the first host (a ping starts from a PC), else the first.
+            self.source.set(selected[0] if selected and selected[0] in hosts else hosts[0] if hosts else names[0])
         tk.Label(card, text='Destination · adresse IP ou équipement', bg=PANEL, fg=MUTED, font=(font, 8, 'bold')).grid(
             row=0, column=1, sticky='w')
         self.destination = ttk.Combobox(card, values=self.targets(), width=30, style='Native.TCombobox', font=(font, 9))
         self.destination.grid(row=1, column=1, sticky='w', padx=(0, 12))
         ttk.Button(card, text='✉  Ajouter le ping', command=self.load, style='Native.Primary.TButton').grid(row=1, column=2, sticky='w')
+        if docked:  # the colours' legend beside the choices: the line below keeps its room for the step's status
+            legend = tk.Frame(card, bg=PANEL)
+            legend.grid(row=1, column=3, sticky='e')
+            card.columnconfigure(3, weight=1)
+            self.legend(legend, PANEL, MUTED)
         controls = tk.Frame(self.window, bg=BG, padx=10)
         controls.pack(fill='x')
         self.back = ttk.Button(controls, text='◀  Retour', command=self.step_back, style='Native.TButton')
@@ -61,8 +69,6 @@ class SimulationWindow:
         for button in (self.back, self.forward, self.play, self.reset):
             button.pack(side='left', padx=(0, 6), pady=4)
         self.status = tk.StringVar(value='Choisir la source et la destination, puis « Ajouter le ping ».')
-        if docked:
-            self.legend(controls, BG, MUTED)
         tk.Label(controls, textvariable=self.status, bg=BG, fg=MUTED, font=(font, 9), anchor='w').pack(side='left', fill='x', padx=6)
         body = ttk.PanedWindow(self.window, orient='horizontal' if docked else 'vertical')  # docked: little height, much width
         body.pack(fill='both', expand=True, padx=10, pady=(2, 8) if docked else (4, 10))

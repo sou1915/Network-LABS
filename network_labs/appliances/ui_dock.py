@@ -126,9 +126,10 @@ class Dock:
 
     def page_changed(self):
         """The panel came, went or changed size: the device dock makes room for it, the lab fits the canvas again."""
-        arrange = getattr(self.workbench, 'arrange_device_dock', None)
-        if arrange is not None:
-            arrange()
+        for name in ('arrange_device_dock', 'sync_mode'):  # the device dock makes room, « Simuler » lights or not
+            follow = getattr(self.workbench, name, None)
+            if follow is not None:
+                follow()
         guide = getattr(self.workbench, 'guide', None)
         if guide is not None:
             guide.refresh()  # put away while the panel is open
