@@ -18,7 +18,7 @@ class TopologyEditing:
         self.dragging=None
         self.canvas.configure(cursor='crosshair' if mode=='cable' else '')
         cable='Câbler : cliquer deux équipements (Ctrl+clic sur le second pour choisir les ports).'
-        self.note.set(cable if mode=='cable' else 'Sélectionner ou déplacer un équipement · clic droit sur un câble pour le retirer.')
+        self.note.set(cable if mode=='cable' else 'Double-clic sur un équipement : son terminal · clic droit sur un câble : le retirer.')
 
     def editing_spec(self):
         if self.pending:

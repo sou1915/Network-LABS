@@ -141,7 +141,10 @@ the selected device, the cable under the pointer and while cabling (or always, f
 centred. Device terminals and the packet simulation open as tabs of one panel under the canvas (`appliances/ui_dock.py`),
 never in windows of their own: × closes a tab, the panel folds to its tabs or grows, and the device catalogue steps aside
 while it is open. A « what to do next » card at the canvas's bottom right (`appliances/ui_guide.py`) follows the project
-through add, cable, start and test (asking first for a PC's IP address when it has none) and its link does the step.
+through add, cable, start and test (asking first for a PC's IP address when it has none) and its link does the step;
+done, it shrinks to one line. « Simuler » in the top bar is lit while the simulation's tab is open (« Concevoir » folds it
+away), the selected device's panel shows only beside the canvas (missions, JSON and tools take the whole width), and the
+log's diagnostics read navy on white.
 
 **Vendor models.** The workbench library lists 56 manufacturer models from 36 brands
 (`network_labs/appliances/native_models.py`): routers, switches, firewalls, client

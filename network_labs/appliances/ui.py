@@ -308,10 +308,11 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         self.build_overview(details)  # the selected device at a glance (ui_overview)
         self.editor=self.text_area(self.editor_tab)
         self.output=self.text_area(self.output_tab)
-        self.output.configure(state='disabled',background='#0b0f15',foreground='#edf1f7',insertbackground='white')
-        self.output.master.configure(bg='#0b0f15')
-        self.output.master.master.face='#0b0f15'
-        self.output.tag_configure('empty',foreground='#7f93aa',font=(self.font,9))
+        # White with navy text, as the rest of the window: a terminal's near-black would turn sky blue under pale text.
+        self.output.configure(state='disabled',background='#ffffff',foreground='#16364f',insertbackground='#16364f')
+        self.output.master.configure(bg='#ffffff')
+        self.output.master.master.face='#ffffff'
+        self.output.tag_configure('empty',foreground='#56728a',font=(self.font,9))
         self.raw_output=self.text_area(self.raw_tab)
         self.raw_output.configure(state='disabled')
         validate_button=ttk.Button(self.editor_tab,text='Valider / plan',command=self.preview,style='Native.TButton')
@@ -359,7 +360,7 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             # The device panel holds a section rail and a form: give it about 30% of the width (420-560 px)
             # so port names, addresses and action buttons are not cut off.
             width=self.body.winfo_width()
-            if width>900:
+            if width>900 and str(self.device_panel) in [str(pane) for pane in self.body.panes()]:  # off the canvas: none
                 index=len(self.body.panes())-2
                 target=width-max(420,min(560,int(width*.3)))
                 if abs(self.body.sashpos(index)-target)>2:  # moving it resizes the content pane, which lays out again

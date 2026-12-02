@@ -80,6 +80,9 @@ class Guide:
     def paint(self, step, sentence, action):
         card, bold = self.card, self.bold
         card.delete('all')
+        if step >= len(STEPS):
+            return self.paint_done(action)
+        card.configure(width=WIDTH)
         x = 14
         for index, name in enumerate(STEPS):
             done, current = index < step, index == step
@@ -102,6 +105,18 @@ class Guide:
         height = bottom + 12
         card.configure(height=height)
         shape = rounded_box(card, 1, 1, WIDTH - 1, height - 1, r=14, fill=COLOURS['PANEL'], outline=COLOURS['CARD_LINE'])
+        card.tag_lower(shape)
+
+    def paint_done(self, action):
+        """The four steps done: one line, out of the drawing's way, with the way further (the missions)."""
+        card, bold = self.card, self.bold
+        done = card.create_text(16, 21, text='✓  Les quatre étapes sont faites', anchor='w', fill=COLOURS['BLUE'], font=bold)
+        x = card.bbox(done)[2] + 18
+        link = card.create_text(x, 21, text=action[1] + '  →', anchor='w', fill=COLOURS['BLUE'], font=bold, tags=('action',))
+        width = card.bbox(link)[2] + 44
+        card.create_text(width - 18, 21, text='×', fill=COLOURS['MUTED'], font=(self.font, 13), tags=('close',))
+        card.configure(width=width, height=42)
+        shape = rounded_box(card, 1, 1, width - 1, 41, r=14, fill=COLOURS['PANEL'], outline=COLOURS['CARD_LINE'])
         card.tag_lower(shape)
 
     def act(self):

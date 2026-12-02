@@ -203,8 +203,11 @@ class StudioChrome:
         def changed(event=None):
             if self.device_tabs.select() == overview:
                 self.device_back.pack_forget()
-            elif not self.device_back.winfo_ismapped():
+                return
+            if not self.device_back.winfo_manager():
                 self.device_back.pack(fill='x', before=self.device_tabs)
+            if self.tabs.select() != str(self.topology_tab):
+                self.tabs.select(self.topology_tab)  # a device's form: beside the canvas, where its panel is
         self.device_tabs.bind('<<NotebookTabChanged>>', changed, add='+')
         for widget in (self.nodes_title, self.nodes):
             widget.pack_forget()
@@ -239,6 +242,13 @@ class StudioChrome:
         for key, button in self.rail_buttons.items():
             button.set_active(key == page)
         self.studio_page.set('/  ' + next(title for title, key in PAGES if key == page))
+        # The selected device's panel goes with the canvas: the missions, the JSON and the tools take the whole width.
+        shown = str(self.device_panel) in [str(pane) for pane in self.body.panes()]
+        if page == 'topology' and not shown:
+            self.body.add(self.device_panel, weight=0)
+            self.window.after_idle(self.fit_reference_layout)
+        elif page != 'topology' and shown:
+            self.body.forget(self.device_panel)
 
     def studio_menu(self):
         """The rail's settings: the project's files, advanced editing, and the pages and panels kept off the screen."""
@@ -296,11 +306,15 @@ class StudioChrome:
         return bar
 
     def choose_mode(self, mode):
-        """Concevoir: the canvas and the device dock. Simuler: the packet simulation window. Lab en direct: the canvas
-        with the lab's log (events and diagnostics) in place of the dock."""
+        """Concevoir: the canvas and the device dock. Simuler: the packet simulation, a tab under the canvas. Lab en
+        direct: the canvas with the lab's log (events and diagnostics) in place of the dock."""
         if mode == 'simulate':
-            self.open_simulation()
+            if self.modes.current == 'live':
+                self.choose_mode('design')  # the log goes
+            self.open_simulation()  # its tab under the canvas lights « Simuler » (sync_mode)
             return
+        if mode == 'design' and self.modes.current == 'simulate':
+            self.console_dock.resize('folded')  # back to designing: the simulation folds away, still a click away
         self.modes.set(mode)
         self.tabs.select(self.topology_tab)
         live = mode == 'live'
@@ -308,6 +322,16 @@ class StudioChrome:
             self.set_edit_mode(None)
         self.arrange_device_dock()
         self.toggle_log(live)
+        if not live:
+            self.sync_mode()
+
+    def sync_mode(self):
+        """« Simuler » is lit while the simulation's tab is the one open under the canvas; « Lab en direct » stays as chosen."""
+        if self.modes.current == 'live':
+            return
+        dock = self.console_dock
+        simulating = dock.shown() and dock.size != 'folded' and dock.current == 'simulation'
+        self.modes.set('simulate' if simulating else 'design')
 
     def arrange_device_dock(self):
         """The device dock under the canvas in « Concevoir », unless terminals or the simulation are open under it: the
