@@ -8,6 +8,8 @@ tags, canvas items and ttk styles. Greys and pale tints land on a ramp from navy
 colours written for the dark window are read the other way round (its dark panels turn white, its light text navy);
 strong colours (buttons, status lights, tiles) turn sky blue."""
 
+import functools
+
 # The palette. NAVY: text; SLATE: secondary text (5:1 on white); SKY: the one strong colour, for device tiles, the main
 # buttons and what is chosen (white text on it: 4.5:1); SKY_LIGHT: cables and outlines that must show on white (3:1);
 # MIST: pale borders.
@@ -114,6 +116,7 @@ def _sky(value):
     return '#ffffff'
 
 
+@functools.lru_cache(maxsize=4096)  # thousands of widgets and canvas items ask the same few colours
 def tone(colour, role):
     """COLOUR as the sky design shows it. ROLE: 'surface' (backgrounds, filled shapes), 'ink' (text) or 'line' (borders,
     cables). The palette's own colours pass. Greys land on the ramp (black navy, white white). Strong colours (blue buttons,

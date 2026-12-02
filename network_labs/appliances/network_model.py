@@ -292,6 +292,15 @@ class Model:
                         self.leases[(node['name'], port)] = (ipaddress.IPv4Interface(f'{offered}/{prefix}'), router)
                         break
         self._relayed_leases(servers)
+        from .external import dhcp_range, gateway_of
+        for node in spec['nodes']:  # a NAT exit answers DHCP too, as a home router: its range, its gateway
+            for port in node.get('dhcp_clients') or []:
+                gateway = None if (node['name'], port) in self.leases else gateway_of(spec, node['name'], port)
+                if gateway is not None:
+                    first, _ = dhcp_range(str(gateway))
+                    given = sum(1 for lease, _ in self.leases.values() if lease.ip in gateway.network)
+                    self.leases[(node['name'], port)] = (ipaddress.IPv4Interface(f'{first + given}/{gateway.network.prefixlen}'),
+                                                         gateway.ip)
         self.owners = {}  # (segment, address) -> (node, interface)
         for node in spec['nodes']:  # a switch holds only its management SVI (addresses())
             for name, address in self.held(node['name']).items():

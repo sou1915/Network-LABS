@@ -111,7 +111,8 @@ def vrp_text(result):
 
 
 def busybox_text(result):
-    lines = [f'traceroute to {result["destination"]} ({result["destination"]}), {MAX_HOPS} hops max, 46 byte packets']
+    lines = [f'traceroute to {result.get("name") or result["destination"]} ({result["destination"]}), {MAX_HOPS} hops max, '
+             '46 byte packets']
     for hop in result['hops']:
         address = _first(hop)
         if address is None:
@@ -125,8 +126,9 @@ def busybox_text(result):
 
 def windows_text(result, french=False):
     """tracert as a Packet Tracer (Windows) PC prints it; a Windows PC of the laboratory (French Windows) in French."""
-    lines = [f'Détermination de l’itinéraire vers {result["destination"]} avec un maximum de {MAX_HOPS} sauts.' if french
-             else f'Tracing route to {result["destination"]} over a maximum of {MAX_HOPS} hops:', '']
+    shown = f'{result["name"]} [{result["destination"]}]' if result.get('name') else result['destination']
+    lines = [f'Détermination de l’itinéraire vers {shown} avec un maximum de {MAX_HOPS} sauts.' if french
+             else f'Tracing route to {shown} over a maximum of {MAX_HOPS} hops:', '']
     for hop in result['hops']:
         address = _first(hop)
         cells = []

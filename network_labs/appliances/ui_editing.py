@@ -67,10 +67,36 @@ class TopologyEditing:
         name,x,y=self.dragging
         xx=self.canvas.canvasx(event.x)
         yy=self.canvas.canvasy(event.y)
-        if abs(xx-x)+abs(yy-y)>1:
+        if abs(xx-x)+abs(yy-y)>1 and not self.drag_moved:
             self.drag_moved=True
+            self.start_rubber_bands(name)
         self.canvas.move('node:'+name,xx-x,yy-y)
         self.dragging=(name,xx,yy)
+        if self.drag_moved:
+            self.drag_centre=(self.drag_centre[0]+xx-x,self.drag_centre[1]+yy-y)
+            for item,(px,py) in self.rubber_bands:
+                self.canvas.coords(item,*self.drag_centre,px,py)
+
+    def start_rubber_bands(self,name):
+        """While a device is dragged its cables (with their labels and lights) step aside, and straight lines to its
+        neighbours and its Internet cloud follow it: two coordinates a move, where redrawing the routed cables would take
+        the whole drawing. The drop draws them again."""
+        zoom=self.zoom
+        point=lambda node:tuple(c*zoom for c in self.drawn_positions[node])
+        self.drag_centre=point(name)
+        ends=[]
+        for index,(a,b) in enumerate(self.graph['links']):
+            if name in (a[0],b[0]):
+                self.canvas.itemconfigure('link:'+str(index),state='hidden')
+                peer=b[0] if a[0]==name else a[0]
+                if peer!=name and peer in self.drawn_positions:
+                    ends.append(point(peer))
+        self.canvas.itemconfigure('exit-line:'+name,state='hidden')
+        ends+=[(cx*zoom,cy*zoom) for (node,_),(cx,cy) in getattr(self,'exit_points',{}).items() if node==name]
+        from .design import CANVAS
+        self.rubber_bands=[(self.canvas.create_line(*self.drag_centre,px,py,fill=CANVAS['link'],width=2,tags=('rubber-band',)),(px,py))
+                           for px,py in ends]
+        self.canvas.tag_lower('rubber-band','node')
 
     def drop_node(self,event):
         if self.panning:
@@ -79,6 +105,7 @@ class TopologyEditing:
             return
         name,_,_=self.dragging
         self.dragging=None
+        self.rubber_bands=[]
         if not self.drag_moved:
             return
         box=self.canvas.coords(self.node_shapes[name])
@@ -86,7 +113,9 @@ class TopologyEditing:
         offset=14 if next(n for n in self.graph['nodes'] if n['name']==name)['role']=='host' else -14
         self.positions[name]=(max(50,(min(box[::2])+max(box[::2]))/(2*self.zoom)),max(60,
                                                                                       (min(box[1::2])+max(box[1::2]))/(2*self.zoom)-offset))
-        self.draw(self.graph,self.states)
+        self.drag_moved=False
+        waiting=getattr(self,'draw_after_drag',None)  # a lab's answer that came during the drag
+        self.draw(*(waiting or (self.graph,self.states)),panel=waiting is not None)  # a move alone: the panel stays as is
 
     def add_device_dialog(self,role='host',model=None):
         server=role=='server'
@@ -241,8 +270,9 @@ class TopologyEditing:
             if mode.get()=='nat':
                 caption.configure(text='Adresse de l’ordinateur')
                 gateway=value.get().split('/')[0]
-                help_text.set(f'Donner au port une autre adresse de ce réseau, et la passerelle {gateway}. Un réseau derrière '
-                              'un routeur du lab sort si ce routeur fait du NAT, comme derrière une box.')
+                help_text.set(f'Cet ordinateur sert DHCP et DNS sur ce réseau, comme une box : un PC y prend son adresse tout '
+                              f'seul (ping 8.8.8.8, tracert, nslookup google.com, lab démarré). Un routeur : une autre adresse du '
+                              f'réseau et la route par défaut vers {gateway} ; derrière lui, le réseau sort s’il fait du NAT.')
             else:
                 caption.configure(text='Nom du pont')
                 help_text.set('Une VM virt-manager ou GNOME Boxes branchée sur ce pont rejoint le lab. VirtualBox et VMware ne '

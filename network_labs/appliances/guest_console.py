@@ -69,9 +69,34 @@ class Console:
         return observation
 
     def ping(self, destination, count=5):
+        """COUNT echoes (any number: the runtime sends five at most per request, Windows' « -n 8 » takes two)."""
+        replies, result = [], None
+        while count > 0:
+            with self.manager().locked() as manager:
+                manager.state = None
+                result = manager.ping_node(self.name, destination, count=min(5, count))
+            replies += result['replies']
+            count -= 5
+        return dict(result, replies=replies)
+
+    def guest(self, operation, **values):
+        """One request to this running PC's agent (its netstat tables, a DHCP renew or release); ValueError('stopped') while
+        the lab is stopped."""
+        from .guest_startup import query
+        with self.manager().locked() as manager:
+            if hasattr(manager, 'query_node'):
+                raise ValueError('stopped')
+            return query(manager.directory / self.name / 'guest.vsock', operation, **values)
+
+    def node_change(self, mutate):
+        """MUTATE a copy of this node, then bring the running node (or the project, the lab stopped) to it: the message."""
+        import copy
         with self.manager().locked() as manager:
             manager.state = None
-            return manager.ping_node(self.name, destination, count=count)
+            spec = manager.read()['spec']
+            wanted = copy.deepcopy(self.node(spec))
+            mutate(wanted)
+            return self.change(manager, spec, wanted)
 
     def dhcp_bindings(self):
         """[{'address', 'mac'}] this node's DHCP server has given: the guest's lease file, or the model's leases."""
@@ -659,6 +684,11 @@ class Console:
         served = service_command(self, command)  # nslookup, ping NAME, curl, wget -qO-, logread
         if served is not None:
             return served
+        from . import pc_net
+        from .service_commands import windows
+        answered = pc_net.command(self, command, windows(self.node()))  # netstat, route, pathping, netsh, ipconfig /renew…
+        if answered is not None:
+            return answered
         words = low.split()
         if words[:3] in (['ip', 'addr', 'add'], ['ip', 'address', 'add'], ['ip', 'addr', 'del'], ['ip', 'address', 'del'],
                          ['ip', 'route', 'add'], ['ip', 'route', 'del']):
@@ -697,8 +727,9 @@ class Console:
             return self.query('routes').rstrip()
         if words == ['hostname']:
             return self.name
-        raise ValueError(f'{words[0]}: commande non disponible (ping, traceroute, tracert, ipconfig, arp -a, ip addr, ip route, '
-                         'ip neigh, nslookup, curl, wget -qO-, logread, hostname, exit).')
+        raise ValueError(f'{words[0]}: commande non disponible (ping, traceroute, tracert, pathping, nslookup, ipconfig [/all|/renew|'
+                         '/release], netstat [-a|-n|-r|-e|-s], route print, netsh, arp -a, ip addr, ip route, ip neigh, curl, '
+                         'wget -qO-, logread, hostname, exit).')
 
     def host_change(self, words):
         """ip addr add|del A.B.C.D/N dev ethX, ip route add|del default|NET/N via A.B.C.D: applied to the running host."""

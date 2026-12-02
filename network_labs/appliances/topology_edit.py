@@ -1,5 +1,6 @@
 """Atomic offline topology edits, validated by the native manifest grammar."""
 import copy
+import ipaddress
 from .spec import validate
 
 
@@ -155,6 +156,14 @@ def set_external(spec,node,port,mode,value):
     name=next(base+('' if i==1 else str(i)) for i in range(1,100) if base+('' if i==1 else str(i)) not in taken)
     entry={'name':name,'node':node,'port':port,'mode':mode,('address' if mode=='nat' else 'bridge'):value}
     draft['external']=entries+[entry]
+    host=next(n for n in draft['nodes'] if n['name']==node)
+    if mode=='nat' and host.get('role')=='host' and host['runtime']=='firecracker':
+        # A PC on the Internet exit takes its address there by DHCP (the exit's dnsmasq), as on a home network.
+        old=host['interfaces'].get(port)
+        if old and host.get('gateway') and ipaddress.IPv4Address(host['gateway']) in ipaddress.IPv4Interface(old).network:
+            host.pop('gateway')
+        host['interfaces'][port]=''
+        host['dhcp_clients']=sorted(set(host.get('dhcp_clients') or [])|{port})
     return validate(draft)
 
 

@@ -89,6 +89,18 @@ class GuestAgentTests(unittest.TestCase):
         else:
             self.assertEqual((code, body), (1, b'no bridge'))
 
+    def test_netstat_tables_are_readable_and_nothing_else(self):
+        for table, header in ((b'tcp', b'local_address'), (b'udp', b'local_address'), (b'dev', b'Receive'), (b'snmp', b'Ip:')):
+            code, body = self.invoke(b'NL1 PROCNET ' + table + b'\n')
+            self.assertEqual(code, 0)
+            self.assertIn(header, body)
+        for refused in (b'NL1 PROCNET route\n', b'NL1 PROCNET ../../etc/shadow\n', b'NL1 PROCNET tcp extra\n'):
+            self.assertEqual(self.invoke(refused), (2, b'unsupported operation'))
+
+    def test_dhcp_client_renew_release_and_stop_need_the_vsock(self):
+        for action in (b'RENEW', b'RELEASE', b'STOP'):  # they change the PC: never over stdio
+            self.assertEqual(self.invoke(b'NL1 DHCP_CLIENT_' + action + b' eth0\n')[0], 2)
+
     def test_sessions_are_read_only_and_a_missing_table_is_reported(self):
         code, body = self.invoke(b'NL1 FW_SESSIONS\n')
         if Path('/proc/net/nf_conntrack').exists():
@@ -169,6 +181,17 @@ class GuestTransportTests(unittest.TestCase):
         for cidr in ('192.0.2.11', '192.0.2.11/33', '192.0.2.11/24;id', '::1/128', None):
             with self.assertRaises(ValueError): request('/missing', 'address-add', cidr=cidr)
         with self.assertRaises(ValueError): request('/missing', 'ready', cidr='192.0.2.11/24')
+
+    def test_netstat_tables_and_dhcp_client_wire(self):
+        self.assertEqual(self.exchange(b'NL1 0 0\n', operation='procnet-tcp', wire=b'NL1 PROCNET tcp\n')['exit_code'], 0)
+        for operation, word in (('dhcp-renew', b'RENEW'), ('dhcp-release', b'RELEASE'), ('dhcp-client-stop', b'STOP')):
+            result = self.exchange(b'NL1 0 0\n', operation=operation, arguments={'interface': 'eth1'},
+                                   wire=b'NL1 DHCP_CLIENT_' + word + b' eth1\n')
+            self.assertEqual(result['exit_code'], 0)
+            with self.assertRaises(ValueError):
+                request('/missing', operation, interface='eth0.10')  # a PC's port, never a VLAN
+        with self.assertRaises(ValueError):
+            request('/missing', 'procnet-route')
 
     def test_route_wire_and_validation(self):
         for operation, verb in [('route-add', 'ROUTE_ADD'), ('route-delete', 'ROUTE_DEL')]:
