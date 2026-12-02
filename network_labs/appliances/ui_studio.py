@@ -179,6 +179,8 @@ class StudioChrome:
             widget.configure(bg=CANVAS['background'])
         card.arrange()
         self.build_canvas_tools(diagram)
+        from .ui_guide import Guide
+        self.guide = Guide(self, diagram)  # what to do next, at the canvas's bottom right
         self.canvas.configure(closeenough=3)  # a 2 px cable is easy to point at
         from .ui_dock import Dock
         self.console_dock = Dock(self)  # terminals and the simulation, as tabs under the canvas
@@ -259,6 +261,7 @@ class StudioChrome:
         menu.add_separator()
         menu.add_checkbutton(label='Noms des ports toujours affichés', variable=self.always_port_names,
                              command=self.show_port_labels)
+        menu.add_checkbutton(label='Guide pas à pas', variable=self.guide.shown, command=self.guide.refresh)
         menu.update_idletasks()
         x, y = self.settings_button.winfo_rootx() + 52, self.settings_button.winfo_rooty() - menu.winfo_reqheight() + 40
         try:
@@ -332,6 +335,8 @@ class StudioChrome:
             self.studio_chip.configure(text=f'○  Arrêté · {total} équipement{plural}', bg='#132131', fg=MUTED)
         self.start_button.configure(text='■  Arrêter le lab' if guests else '▶  Démarrer le lab',
                                     style='Studio.Stop.TButton' if guests else 'Studio.Start.TButton')
+        if getattr(self, 'guide', None) is not None:
+            self.guide.refresh()
 
     def toggle_log(self, shown=None):
         shown = not self.log_shown if shown is None else shown

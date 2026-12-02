@@ -129,6 +129,9 @@ class Dock:
         arrange = getattr(self.workbench, 'arrange_device_dock', None)
         if arrange is not None:
             arrange()
+        guide = getattr(self.workbench, 'guide', None)
+        if guide is not None:
+            guide.refresh()  # put away while the panel is open
         self.refit_canvas()
 
     def refit_canvas(self):

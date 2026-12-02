@@ -176,6 +176,8 @@ class QuickEditing:
         dock.add('cli:' + name, name, windows[name].window, windows[name].close)
         windows[name].text.focus_set()
         self.record_event('console', 'Terminal : ' + name + ('' if running else ' (projet)'))
+        if getattr(self, 'guide', None) is not None:
+            self.guide.tested_now()
         return windows[name]
 
     def open_simulation(self, source=None, destination=None):
@@ -190,6 +192,8 @@ class QuickEditing:
         if source and destination:
             current.load(source, destination)
         self.record_event('simulation', 'Mode simulation')
+        if getattr(self, 'guide', None) is not None:
+            self.guide.tested_now()
         return current
 
     def draft_cli(self):

@@ -86,6 +86,11 @@ le bouton « ▶ Démarrer le lab » ; sur le plan, trois outils (câble, suppri
 molette zoome) ; sous le plan, le dock des équipements par catégorie, avec une recherche. À droite, l'équipement choisi :
 « Terminal », « Gestion web » et « ⋯ » (simuler un ping, commandes, vers l'extérieur, formulaire, capture). Le voyant au
 coin de chaque tuile est plein quand l'équipement tourne, vide sinon. « Lab en direct » remplace le dock par le journal.
+Les câbles vont droit d'un équipement à l'autre ; les noms des ports apparaissent pour l'équipement choisi, le câble sous
+la souris et pendant le câblage (ou toujours, depuis ⚙). Les terminaux et la simulation s'ouvrent dans un panneau sous le
+plan, un onglet chacun (× ferme, – replie, ▴ agrandit), jamais dans une autre fenêtre. En bas à droite du plan, une
+carte « que faire ensuite » suit le lab (Ajouter · Câbler · Démarrer · Tester) et son lien fait l'étape (outil câble,
+▶ Démarrer, terminal du PC sans adresse, simulation d'un ping) ; × la range, « Guide pas à pas » dans ⚙ la rappelle.
 Les pages web de Network LABS (vue Network LABS, design Simple, bureau des PC) restent en noir & blanc ; les copies des
 interfaces des produits gardent leurs couleurs. `python3 -m network_labs --open projet.json` ouvre un projet au démarrage.
 
@@ -104,7 +109,7 @@ Une fois la machine préparée (`setup`, ci-dessous) :
    `ip addr add 192.168.1.10/24 dev eth0` et `ip route add default via 192.168.1.1`. Tout s'applique sur
    l'équipement en marche, sans redémarrer.
 
-La fenêtre CLI se comporte comme celle de Packet Tracer : « Press RETURN to get started! », les ports d'un
+Le terminal se comporte comme celui de Packet Tracer : « Press RETURN to get started! », les ports d'un
 nouveau routeur sont « administratively down » jusqu'au `no shutdown`, chaque ligne s'applique aussitôt,
 `?` donne les mots suivants (`<cr>` quand la commande est complète), les erreurs sont celles d'IOS
 (`% Invalid input detected at '^' marker.`, `% Incomplete command.`), Ctrl+Z, `wr`, `--More--`.

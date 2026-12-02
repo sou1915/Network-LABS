@@ -64,10 +64,7 @@ class TopologyCanvas:
             # A blank project says how to begin, as an empty Packet Tracer workspace invites a first device.
             where='le dock, en bas'
             self.canvas.create_text(width/2,height/2-24,text='Cliquer ou glisser un équipement depuis '+where,
-                                    fill=MUTED,font=(self.font,13,'bold'),tags=('hint',))
-            cable='l’outil câble de la barre d’outils'  # the toolbar's second tool
-            self.canvas.create_text(width/2,height/2+6,text='puis '+cable+' : deux clics · ▶ Démarrer · double-clic : '
-                                    'le terminal de l’équipement',fill=MUTED,font=(self.font,10),tags=('hint',))
+                                    fill=MUTED,font=(self.font,13,'bold'),tags=('hint',))  # the next steps: ui_guide
         palette=CANVAS['vlans']
         self.vlan_members=members
         captions=[]
@@ -432,7 +429,9 @@ class TopologyCanvas:
         in the canvas."""
         bounds=layout_bounds(self.graph,getattr(self,'drawn_positions',{})) if getattr(self,'graph',None) else None
         self.canvas.update_idletasks()
-        width,height=max(300,self.canvas.winfo_width()-16),max(200,self.canvas.winfo_height()-16)
+        guide=getattr(self,'guide',None)
+        room=guide.room() if guide is not None else 0  # the « what next » card at the bottom: the lab above it
+        width,height=max(300,self.canvas.winfo_width()-16),max(200,self.canvas.winfo_height()-16-room)
         if bounds is None:
             return self.view_origin(0,0)
         x1,y1,x2,y2=bounds

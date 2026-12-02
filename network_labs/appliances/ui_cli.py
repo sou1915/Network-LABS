@@ -80,7 +80,7 @@ class ConsoleWindow:
                                   ('<Home>', lambda e: self.home()), ('<BackSpace>', self.backspace), ('<Key>', self.key)):
             self.text.bind(sequence, handler)
         self.write('\n\n\nPress RETURN to get started!\n\n\n')
-        self.window.after(50, self.poll)
+        self.poll_id = self.window.after(50, self.poll)
         self.text.focus_set()
 
     # ---- the editable line ----
@@ -164,7 +164,7 @@ class ConsoleWindow:
         except queue.Empty:
             pass
         if self.window.winfo_exists():
-            self.window.after(50, self.poll)
+            self.poll_id = self.window.after(50, self.poll)
 
     def opened(self, reply):
         if not reply['ok']:
@@ -294,6 +294,7 @@ class ConsoleWindow:
         except (OSError, ValueError):
             pass
         if self.window.winfo_exists():
+            self.window.after_cancel(self.poll_id)  # its answers' timer goes with it
             self.window.destroy()
         if self.on_close:
             self.on_close(self.node)

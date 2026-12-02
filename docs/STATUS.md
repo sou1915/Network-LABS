@@ -136,6 +136,13 @@ configuration, and real pings once the lab runs) and « Indice », its kernel an
 them. The Network LABS web pages (Network LABS view, Simple design, PC desktop) stay black and white. Copies of products'
 own pages keep theirs.
 
+**Canvas, panel and guide.** Cables run straight between device tiles (parallel ones side by side); port names show for
+the selected device, the cable under the pointer and while cabling (or always, from ⚙); a loaded lab is fitted and
+centred. Device terminals and the packet simulation open as tabs of one panel under the canvas (`appliances/ui_dock.py`),
+never in windows of their own: × closes a tab, the panel folds to its tabs or grows, and the device catalogue steps aside
+while it is open. A « what to do next » card at the canvas's bottom right (`appliances/ui_guide.py`) follows the project
+through add, cable, start and test (asking first for a PC's IP address when it has none) and its link does the step.
+
 **Vendor models.** The workbench library lists 56 manufacturer models from 36 brands
 (`network_labs/appliances/native_models.py`): routers, switches, firewalls, client
 workstations, servers and storage, and network peripherals. A model sets the node's
