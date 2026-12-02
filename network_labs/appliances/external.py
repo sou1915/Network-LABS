@@ -116,26 +116,24 @@ def gateway_of(spec, node, port):
 
 
 def _dnsmasq(manager, outer, address):
-    """The exit's DHCP and DNS: dnsmasq bound to the exit's interface only (never this computer's loopback or LAN)."""
+    """The exit's DHCP and DNS: dnsmasq bound to the exit's interface only (never this computer's loopback or LAN). Its
+    pid, or None when it wrote none (its parent returns once the daemon runs, so a pid file it wrote is there)."""
     from .runtime import RuntimeFailure, run
-    import shutil
-    program = shutil.which('dnsmasq') or '/usr/sbin/dnsmasq'
-    if not Path(program).is_file():
-        raise RuntimeFailure('Sortie Internet : dnsmasq manque sur cet ordinateur (sudo apt install -y dnsmasq-base).')
     gateway = ipaddress.IPv4Interface(address)
     first, last = dhcp_range(address)
     folder = manager.directory
-    run([program, '--conf-file=/dev/null', '--no-hosts', '--bind-dynamic', f'--interface={outer}', '--except-interface=lo',
-         f'--dhcp-range={first},{last},{gateway.network.netmask},12h', f'--dhcp-option=option:router,{gateway.ip}',
-         f'--dhcp-option=option:dns-server,{gateway.ip}', '--dhcp-authoritative', f'--dhcp-leasefile={folder / outer}.leases',
-         f'--pid-file={folder / outer}.pid', *([f'--resolv-file={RESOLV}'] if RESOLV else [])])
-    for _ in range(50):
-        try:
-            return int((folder / f'{outer}.pid').read_text())
-        except (OSError, ValueError):
-            import time
-            time.sleep(.05)
-    raise RuntimeFailure('Sortie Internet : dnsmasq n’a pas démarré.')
+    try:
+        run(['dnsmasq', '--conf-file=/dev/null', '--no-hosts', '--bind-dynamic', f'--interface={outer}', '--except-interface=lo',
+             f'--dhcp-range={first},{last},{gateway.network.netmask},12h', f'--dhcp-option=option:router,{gateway.ip}',
+             f'--dhcp-option=option:dns-server,{gateway.ip}', '--dhcp-authoritative', f'--dhcp-leasefile={folder / outer}.leases',
+             f'--pid-file={folder / outer}.pid', *([f'--resolv-file={RESOLV}'] if RESOLV else [])],
+            log=folder / f'{outer}.dnsmasq.log')
+    except FileNotFoundError:
+        raise RuntimeFailure('Sortie Internet : dnsmasq manque sur cet ordinateur (sudo apt install -y dnsmasq-base).') from None
+    try:
+        return int((folder / f'{outer}.pid').read_text())
+    except (OSError, ValueError):
+        return None
 
 
 def ports(spec):
@@ -216,7 +214,7 @@ def connect(manager, spec):
             if FORWARDING.read_text().strip() != '1':
                 from .runtime import STATE_ROOT
                 (STATE_ROOT / 'external-forwarding').write_text('off before\n')  # the last lab out puts it back
-                FORWARDING.write_text('1\n')
+                run(['sysctl', '-qw', 'net.ipv4.ip_forward=1'])
             rules = [('nat', 'POSTROUTING', ['-s', network, '!', '-d', network, '-j', 'MASQUERADE']),
                      ('filter', 'FORWARD', ['-i', outer, '-j', 'ACCEPT']),
                      ('filter', 'FORWARD', ['-o', outer, '-m', 'conntrack', '--ctstate', 'RELATED,ESTABLISHED', '-j', 'ACCEPT']),
@@ -287,7 +285,7 @@ def disconnect(manager, state):
     from .runtime import STATE_ROOT
     marker = STATE_ROOT / 'external-forwarding'
     if any(r['mode'] == 'nat' for r in state.get('external', [])) and marker.exists() and not _others_go_out(manager.name):
-        FORWARDING.write_text('0\n')  # a lab turned it on: the last one out turns it off
+        run(['sysctl', '-qw', 'net.ipv4.ip_forward=0'])  # a lab turned it on: the last one out turns it off
         marker.unlink()
     return errors
 
