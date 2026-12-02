@@ -10,26 +10,53 @@
       "SRV1": 352
     },
     "boot_ids": {
-      "PC10": "dee647e9-2d09-4f7c-981c-ac66dfa23571",
-      "PC20": "9f273b2c-0f47-42b3-bfb4-80c142747a5d",
-      "SW1": "48854436-e1b8-4700-a07a-a87658fe55a4",
-      "FW1": "75cef907-b83e-4b7f-9ca5-6c13a86e316c",
-      "R2": "0ab776c4-3fbe-48f8-b280-f4055afcd17c",
-      "SRV1": "ba731ef3-a103-435e-863d-bc191e0dd85c"
+      "PC10": "f9e1c7c2-f3e0-4372-8e81-ebaa7069552e",
+      "PC20": "40119bf3-cacc-4b81-a86f-0b893f951ccf",
+      "SW1": "1d4e47de-ffe6-4826-be84-5cafec15b141",
+      "FW1": "f3da7826-ad9c-4571-a1be-a639c993b1ff",
+      "R2": "cc14bd32-8850-469a-b1f9-8d6493bc9858",
+      "SRV1": "21a8e62a-fda1-4014-aede-f9c0b4cd3293"
     },
+    "links": [
+      [
+        "PC10",
+        "SW1"
+      ],
+      [
+        "PC20",
+        "SW1"
+      ],
+      [
+        "SW1",
+        "FW1"
+      ],
+      [
+        "FW1",
+        "R2"
+      ],
+      [
+        "FW1",
+        "SRV1"
+      ]
+    ],
     "policy": {
       "acl": "block",
       "export": "one",
       "dns": "block",
       "vpn": "up"
     },
+    "saved_policy": null,
     "report": {
-      "time": "2026-12-01 20:01:44 UTC",
+      "time": "2026-12-02 03:13:12 UTC",
       "firewall": {
         "pc10": "HTTP 200",
         "pc20": "HTTP 000",
-        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      25    10878 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 DROP       tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
-        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20"
+        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      22    10719 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 DROP       tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
+        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20",
+        "responses": {
+          "PC10": "HTTP 200",
+          "PC20": "curl: (28) Connection timed out after 2003 milliseconds\nHTTP 000"
+        }
       },
       "bgp": {
         "peer": "10.255.0.1",
@@ -37,19 +64,29 @@
         "state": "Established",
         "prefixes": [
           "198.51.100.1/32"
-        ]
+        ],
+        "raw": "{\n \"vrfId\": 0,\n \"vrfName\": \"default\",\n \"tableVersion\": 1,\n \"routerId\": \"10.255.0.2\",\n \"defaultLocPrf\": 100,\n \"localAS\": 65002,\n \"routes\": { \"198.51.100.1/32\": [{\"valid\":true,\"bestpath\":true,\"selectionReason\":\"First path received\",\"pathFrom\":\"external\",\"prefix\":\"198.51.100.1\",\"prefixLen\":32,\"network\":\"198.51.100.1/32\",\"version\":1,\"metric\":0,\"weight\":0,\"peerId\":\"10.255.0.1\",\"path\":\"65001\",\"origin\":\"IGP\",\"nexthops\":[{\"ip\":\"10.255.0.1\",\"hostname\":\"FW1\",\"afi\":\"ipv4\",\"used\":true}]}]\n }  } "
       },
       "dns": {
         "portal": "172.16.0.10",
         "games": "NXDOMAIN",
-        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\n** server can't find games.campus.test: NXDOMAIN\n"
+        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\n** server can't find games.campus.test: NXDOMAIN\n",
+        "portal_raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tportal.campus.test\nAddress: 172.16.0.10\n"
       },
       "vpn": {
         "esp": 4,
         "icmp": 0,
-        "peer": "campus: #1, ESTABLISHED, IKEv2, 378ab1f96c67002f_i 96e97b62b0e5bab9_r*\n  local  'site2' @ 10.255.0.2[500]\n  remote 'site1' @ 10.255.0.1[500]\n  AES_CBC-128/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048\n  established 8s ago, rekeying in 13490s\n  branch: #1, reqid 1, INSTALLED, TUNNEL, ESP:AES_CBC-128/HMAC_SHA2_256_128\n    installed 8s ago, rekeying in 3412s, expires in 3954s\n    in  c113dd3a,    168 bytes,     2 packets,     0s ago\n    out cef76e11,    168 bytes,     2 packets,     0s ago\n    local  172.20.2.9/32\n    remote 172.20.1.9/32",
-        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=33.774 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=7.310 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 7.310/20.542/33.774 ms"
+        "peer": "campus: #1, ESTABLISHED, IKEv2, 1966450e042abfbc_i 64a146d1da0dac31_r*\n  local  'site2' @ 10.255.0.2[500]\n  remote 'site1' @ 10.255.0.1[500]\n  AES_CBC-128/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048\n  established 7s ago, rekeying in 13149s\n  branch: #1, reqid 1, INSTALLED, TUNNEL, ESP:AES_CBC-128/HMAC_SHA2_256_128\n    installed 7s ago, rekeying in 3295s, expires in 3954s\n    in  c40edd8c,    168 bytes,     2 packets,     0s ago\n    out c4c10d3d,    168 bytes,     2 packets,     0s ago\n    local  172.20.2.9/32\n    remote 172.20.1.9/32",
+        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=27.550 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=3.548 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 3.548/15.549/27.550 ms"
       }
+    },
+    "online": {
+      "PC10": true,
+      "PC20": true,
+      "SW1": true,
+      "FW1": true,
+      "R2": true,
+      "SRV1": true
     }
   },
   "changed": {
@@ -63,26 +100,58 @@
       "SRV1": 352
     },
     "boot_ids": {
-      "PC10": "dee647e9-2d09-4f7c-981c-ac66dfa23571",
-      "PC20": "9f273b2c-0f47-42b3-bfb4-80c142747a5d",
-      "SW1": "48854436-e1b8-4700-a07a-a87658fe55a4",
-      "FW1": "75cef907-b83e-4b7f-9ca5-6c13a86e316c",
-      "R2": "0ab776c4-3fbe-48f8-b280-f4055afcd17c",
-      "SRV1": "ba731ef3-a103-435e-863d-bc191e0dd85c"
+      "PC10": "f9e1c7c2-f3e0-4372-8e81-ebaa7069552e",
+      "PC20": "40119bf3-cacc-4b81-a86f-0b893f951ccf",
+      "SW1": "1d4e47de-ffe6-4826-be84-5cafec15b141",
+      "FW1": "f3da7826-ad9c-4571-a1be-a639c993b1ff",
+      "R2": "cc14bd32-8850-469a-b1f9-8d6493bc9858",
+      "SRV1": "21a8e62a-fda1-4014-aede-f9c0b4cd3293"
     },
+    "links": [
+      [
+        "PC10",
+        "SW1"
+      ],
+      [
+        "PC20",
+        "SW1"
+      ],
+      [
+        "SW1",
+        "FW1"
+      ],
+      [
+        "FW1",
+        "R2"
+      ],
+      [
+        "FW1",
+        "SRV1"
+      ]
+    ],
     "policy": {
       "acl": "allow",
       "export": "both",
       "dns": "allow",
       "vpn": "down"
     },
+    "saved_policy": {
+      "acl": "allow",
+      "export": "both",
+      "dns": "allow",
+      "vpn": "down"
+    },
     "report": {
-      "time": "2026-12-01 20:01:50 UTC",
+      "time": "2026-12-02 03:13:17 UTC",
       "firewall": {
         "pc10": "HTTP 200",
         "pc20": "HTTP 200",
-        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      78    42367 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       2      120 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 ACCEPT     tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
-        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20"
+        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      77    42307 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       2      120 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 ACCEPT     tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
+        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20",
+        "responses": {
+          "PC10": "HTTP 200",
+          "PC20": "HTTP 200"
+        }
       },
       "bgp": {
         "peer": "10.255.0.1",
@@ -91,19 +160,29 @@
         "prefixes": [
           "198.51.100.1/32",
           "203.0.113.1/32"
-        ]
+        ],
+        "raw": "{\n \"vrfId\": 0,\n \"vrfName\": \"default\",\n \"tableVersion\": 2,\n \"routerId\": \"10.255.0.2\",\n \"defaultLocPrf\": 100,\n \"localAS\": 65002,\n \"routes\": { \"198.51.100.1/32\": [{\"valid\":true,\"bestpath\":true,\"selectionReason\":\"First path received\",\"pathFrom\":\"external\",\"prefix\":\"198.51.100.1\",\"prefixLen\":32,\"network\":\"198.51.100.1/32\",\"version\":1,\"metric\":0,\"weight\":0,\"peerId\":\"10.255.0.1\",\"path\":\"65001\",\"origin\":\"IGP\",\"nexthops\":[{\"ip\":\"10.255.0.1\",\"hostname\":\"FW1\",\"afi\":\"ipv4\",\"used\":true}]}]\n,\"203.0.113.1/32\": [{\"valid\":true,\"bestpath\":true,\"selectionReason\":\"First path received\",\"pathFrom\":\"external\",\"prefix\":\"203.0.113.1\",\"prefixLen\":32,\"network\":\"203.0.113.1/32\",\"version\":2,\"metric\":0,\"weight\":0,\"peerId\":\"10.255.0.1\",\"path\":\"65001\",\"origin\":\"IGP\",\"nexthops\":[{\"ip\":\"10.255.0.1\",\"hostname\":\"FW1\",\"afi\":\"ipv4\",\"used\":true}]}]\n }  } "
       },
       "dns": {
         "portal": "172.16.0.10",
         "games": "172.16.0.10",
-        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tgames.campus.test\nAddress: 172.16.0.10\n"
+        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tgames.campus.test\nAddress: 172.16.0.10\n",
+        "portal_raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tportal.campus.test\nAddress: 172.16.0.10\n"
       },
       "vpn": {
         "esp": 0,
         "icmp": 4,
         "peer": "",
-        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=5.672 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=2.287 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 2.287/3.979/5.672 ms"
+        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=1.785 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=2.498 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 1.785/2.141/2.498 ms"
       }
+    },
+    "online": {
+      "PC10": true,
+      "PC20": true,
+      "SW1": true,
+      "FW1": true,
+      "R2": true,
+      "SRV1": true
     }
   },
   "restored": {
@@ -117,26 +196,58 @@
       "SRV1": 352
     },
     "boot_ids": {
-      "PC10": "84cb31a5-9374-4cb3-8f91-bbf8dcccac6f",
-      "PC20": "a3681ae1-9f62-4077-ba35-2308c4717775",
-      "SW1": "0de59d53-8150-49f3-b825-209a5c12ada0",
-      "FW1": "760657f8-a01a-4e37-a2b9-0fe9b0a840fe",
-      "R2": "87cc5d46-81e7-467e-accd-b6e879b2431a",
-      "SRV1": "8c73e168-2eb5-44bb-9f49-fbe366b5f05a"
+      "PC10": "7b76149b-c0b0-4dbf-9c0f-faa4d865f5e5",
+      "PC20": "141db713-dc39-4dc6-9bbf-f3413385f41b",
+      "SW1": "dc05ef32-2aad-4b38-8dbd-3fdbe07948f6",
+      "FW1": "1d7c6d61-0800-42ee-a6f9-75016ae82c96",
+      "R2": "e28db330-e884-4ee6-b68a-fae6e73e7bbc",
+      "SRV1": "05d83b6a-9dc7-4c72-aea3-45d094d2f99b"
     },
+    "links": [
+      [
+        "PC10",
+        "SW1"
+      ],
+      [
+        "PC20",
+        "SW1"
+      ],
+      [
+        "SW1",
+        "FW1"
+      ],
+      [
+        "FW1",
+        "R2"
+      ],
+      [
+        "FW1",
+        "SRV1"
+      ]
+    ],
     "policy": {
       "acl": "allow",
       "export": "both",
       "dns": "allow",
       "vpn": "down"
     },
+    "saved_policy": {
+      "acl": "allow",
+      "export": "both",
+      "dns": "allow",
+      "vpn": "down"
+    },
     "report": {
-      "time": "2026-12-01 20:02:43 UTC",
+      "time": "2026-12-02 03:14:12 UTC",
       "firewall": {
         "pc10": "HTTP 200",
         "pc20": "HTTP 200",
-        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      46    21546 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       1       60 ACCEPT     tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
-        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20"
+        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      45    21496 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       1       60 ACCEPT     tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
+        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20",
+        "responses": {
+          "PC10": "HTTP 200",
+          "PC20": "HTTP 200"
+        }
       },
       "bgp": {
         "peer": "10.255.0.1",
@@ -145,19 +256,29 @@
         "prefixes": [
           "198.51.100.1/32",
           "203.0.113.1/32"
-        ]
+        ],
+        "raw": "{\n \"vrfId\": 0,\n \"vrfName\": \"default\",\n \"tableVersion\": 2,\n \"routerId\": \"10.255.0.2\",\n \"defaultLocPrf\": 100,\n \"localAS\": 65002,\n \"routes\": { \"198.51.100.1/32\": [{\"valid\":true,\"bestpath\":true,\"selectionReason\":\"First path received\",\"pathFrom\":\"external\",\"prefix\":\"198.51.100.1\",\"prefixLen\":32,\"network\":\"198.51.100.1/32\",\"version\":1,\"metric\":0,\"weight\":0,\"peerId\":\"10.255.0.1\",\"path\":\"65001\",\"origin\":\"IGP\",\"nexthops\":[{\"ip\":\"10.255.0.1\",\"hostname\":\"FW1\",\"afi\":\"ipv4\",\"used\":true}]}]\n,\"203.0.113.1/32\": [{\"valid\":true,\"bestpath\":true,\"selectionReason\":\"First path received\",\"pathFrom\":\"external\",\"prefix\":\"203.0.113.1\",\"prefixLen\":32,\"network\":\"203.0.113.1/32\",\"version\":2,\"metric\":0,\"weight\":0,\"peerId\":\"10.255.0.1\",\"path\":\"65001\",\"origin\":\"IGP\",\"nexthops\":[{\"ip\":\"10.255.0.1\",\"hostname\":\"FW1\",\"afi\":\"ipv4\",\"used\":true}]}]\n }  } "
       },
       "dns": {
         "portal": "172.16.0.10",
         "games": "172.16.0.10",
-        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tgames.campus.test\nAddress: 172.16.0.10\n"
+        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tgames.campus.test\nAddress: 172.16.0.10\n",
+        "portal_raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tportal.campus.test\nAddress: 172.16.0.10\n"
       },
       "vpn": {
         "esp": 0,
         "icmp": 4,
         "peer": "",
-        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=10.165 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=3.512 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 3.512/6.838/10.165 ms"
+        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=10.687 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=4.505 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 4.505/7.596/10.687 ms"
       }
+    },
+    "online": {
+      "PC10": true,
+      "PC20": true,
+      "SW1": true,
+      "FW1": true,
+      "R2": true,
+      "SRV1": true
     }
   },
   "returned": {
@@ -171,26 +292,58 @@
       "SRV1": 352
     },
     "boot_ids": {
-      "PC10": "84cb31a5-9374-4cb3-8f91-bbf8dcccac6f",
-      "PC20": "a3681ae1-9f62-4077-ba35-2308c4717775",
-      "SW1": "0de59d53-8150-49f3-b825-209a5c12ada0",
-      "FW1": "760657f8-a01a-4e37-a2b9-0fe9b0a840fe",
-      "R2": "87cc5d46-81e7-467e-accd-b6e879b2431a",
-      "SRV1": "8c73e168-2eb5-44bb-9f49-fbe366b5f05a"
+      "PC10": "7b76149b-c0b0-4dbf-9c0f-faa4d865f5e5",
+      "PC20": "141db713-dc39-4dc6-9bbf-f3413385f41b",
+      "SW1": "dc05ef32-2aad-4b38-8dbd-3fdbe07948f6",
+      "FW1": "1d7c6d61-0800-42ee-a6f9-75016ae82c96",
+      "R2": "e28db330-e884-4ee6-b68a-fae6e73e7bbc",
+      "SRV1": "05d83b6a-9dc7-4c72-aea3-45d094d2f99b"
     },
+    "links": [
+      [
+        "PC10",
+        "SW1"
+      ],
+      [
+        "PC20",
+        "SW1"
+      ],
+      [
+        "SW1",
+        "FW1"
+      ],
+      [
+        "FW1",
+        "R2"
+      ],
+      [
+        "FW1",
+        "SRV1"
+      ]
+    ],
     "policy": {
       "acl": "block",
       "export": "one",
       "dns": "block",
       "vpn": "up"
     },
+    "saved_policy": {
+      "acl": "allow",
+      "export": "both",
+      "dns": "allow",
+      "vpn": "down"
+    },
     "report": {
-      "time": "2026-12-01 20:02:50 UTC",
+      "time": "2026-12-02 03:14:19 UTC",
       "firewall": {
         "pc10": "HTTP 200",
         "pc20": "HTTP 000",
-        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      21    10667 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 DROP       tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
-        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20"
+        "counters": "Chain FORWARD (policy DROP 0 packets, 0 bytes)\n    pkts      bytes target     prot opt in     out     source               destination         \n      22    10722 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED\n       1       60 ACCEPT     tcp  --  eth0.10 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443\n       2      120 DROP       tcp  --  eth0.20 eth2    0.0.0.0/0            172.16.0.10          tcp dpt:443",
+        "vlans": "port              vlan-id  \neth0              10 PVID Egress Untagged\neth1              20 PVID Egress Untagged\neth2              10\n                  20",
+        "responses": {
+          "PC10": "HTTP 200",
+          "PC20": "curl: (28) Connection timed out after 2003 milliseconds\nHTTP 000"
+        }
       },
       "bgp": {
         "peer": "10.255.0.1",
@@ -198,19 +351,29 @@
         "state": "Established",
         "prefixes": [
           "198.51.100.1/32"
-        ]
+        ],
+        "raw": "{\n \"vrfId\": 0,\n \"vrfName\": \"default\",\n \"tableVersion\": 3,\n \"routerId\": \"10.255.0.2\",\n \"defaultLocPrf\": 100,\n \"localAS\": 65002,\n \"routes\": { \"198.51.100.1/32\": [{\"valid\":true,\"bestpath\":true,\"selectionReason\":\"First path received\",\"pathFrom\":\"external\",\"prefix\":\"198.51.100.1\",\"prefixLen\":32,\"network\":\"198.51.100.1/32\",\"version\":1,\"metric\":0,\"weight\":0,\"peerId\":\"10.255.0.1\",\"path\":\"65001\",\"origin\":\"IGP\",\"nexthops\":[{\"ip\":\"10.255.0.1\",\"hostname\":\"FW1\",\"afi\":\"ipv4\",\"used\":true}]}]\n }  } "
       },
       "dns": {
         "portal": "172.16.0.10",
         "games": "NXDOMAIN",
-        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\n** server can't find games.campus.test: NXDOMAIN\n"
+        "raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\n** server can't find games.campus.test: NXDOMAIN\n",
+        "portal_raw": "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\nName:\tportal.campus.test\nAddress: 172.16.0.10\n"
       },
       "vpn": {
         "esp": 4,
         "icmp": 0,
-        "peer": "campus: #1, ESTABLISHED, IKEv2, 5730f52807c2ee69_i 64d494316e99996d_r*\n  local  'site2' @ 10.255.0.2[500]\n  remote 'site1' @ 10.255.0.1[500]\n  AES_CBC-128/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048\n  established 6s ago, rekeying in 14113s\n  branch: #1, reqid 1, INSTALLED, TUNNEL, ESP:AES_CBC-128/HMAC_SHA2_256_128\n    installed 6s ago, rekeying in 3282s, expires in 3955s\n    in  cbee3a0b,    168 bytes,     2 packets,     1s ago\n    out ca1446a8,    168 bytes,     2 packets,     1s ago\n    local  172.20.2.9/32\n    remote 172.20.1.9/32",
-        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=29.504 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=4.604 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 4.604/17.054/29.504 ms"
+        "peer": "campus: #1, ESTABLISHED, IKEv2, 3ba022276c0d0cad_i 21caa256f5913f93_r*\n  local  'site2' @ 10.255.0.2[500]\n  remote 'site1' @ 10.255.0.1[500]\n  AES_CBC-128/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048\n  established 6s ago, rekeying in 13772s\n  branch: #1, reqid 1, INSTALLED, TUNNEL, ESP:AES_CBC-128/HMAC_SHA2_256_128\n    installed 6s ago, rekeying in 3264s, expires in 3955s\n    in  ce311209,    168 bytes,     2 packets,     0s ago\n    out c71f3a58,    168 bytes,     2 packets,     0s ago\n    local  172.20.2.9/32\n    remote 172.20.1.9/32",
+        "ping": "PING 172.20.2.9 (172.20.2.9) from 172.20.1.9: 56 data bytes\n64 bytes from 172.20.2.9: seq=0 ttl=64 time=28.546 ms\n64 bytes from 172.20.2.9: seq=1 ttl=64 time=4.434 ms\n\n--- 172.20.2.9 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 4.434/16.490/28.546 ms"
       }
+    },
+    "online": {
+      "PC10": true,
+      "PC20": true,
+      "SW1": true,
+      "FW1": true,
+      "R2": true,
+      "SRV1": true
     }
   }
 }

@@ -7,7 +7,7 @@ import struct
 import tempfile
 import time
 
-from .vms import Fleet, RAM
+from .vms import Fleet, LINKS, RAM
 
 DEFAULT = {'acl': 'block', 'export': 'one', 'dns': 'block', 'vpn': 'up'}
 CHOICES = {'acl': ('block', 'allow'), 'export': ('one', 'both'), 'dns': ('block', 'allow'), 'vpn': ('up', 'down')}
@@ -64,11 +64,13 @@ class Lab:
     def __init__(self, image, work, saved):
         self.fleet = Fleet(image, work)
         self.saved = saved
+        self.saved_policy = None
         self.policy = None
         self.report = None
         try:
             self.boots = {n: g.call('boot')[1] for n, g in self.fleet.nodes.items()}
-            self.change(json.loads(saved.read_text()) if saved.exists() else DEFAULT)
+            self.saved_policy = validate(json.loads(saved.read_text())) if saved.exists() else None
+            self.change(self.saved_policy or DEFAULT)
         except BaseException:
             self.fleet.close()
             raise
@@ -119,7 +121,8 @@ class Lab:
         while True:
             peers = json.loads(self.call('R2', 'peers')[1])['peers']
             peer = peers.get('10.255.0.1', {})
-            table = json.loads(self.call('R2', 'routes')[1]).get('routes', {})
+            routing_output = self.call('R2', 'routes')[1]
+            table = json.loads(routing_output).get('routes', {})
             received = sorted(prefix for prefix, paths in table.items()
                               if any(p.get('peerId') == '10.255.0.1' and p.get('valid') for p in paths))
             want = [PUBLIC] + ([SECOND] if policy['export'] == 'both' else [])
@@ -149,9 +152,11 @@ class Lab:
         return {
             'time': time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime()),
             'firewall': {'pc10': pc10.splitlines()[-1], 'pc20': pc20.splitlines()[-1],
-                         'counters': counters, 'vlans': vlan},
-            'bgp': {'peer': '10.255.0.1', 'remoteAs': peer['remoteAs'], 'state': peer['state'], 'prefixes': received},
-            'dns': {'portal': '172.16.0.10', 'games': 'NXDOMAIN' if grc else '172.16.0.10', 'raw': games},
+                         'counters': counters, 'vlans': vlan, 'responses': {'PC10': pc10, 'PC20': pc20}},
+            'bgp': {'peer': '10.255.0.1', 'remoteAs': peer['remoteAs'], 'state': peer['state'],
+                    'prefixes': received, 'raw': routing_output},
+            'dns': {'portal': '172.16.0.10', 'games': 'NXDOMAIN' if grc else '172.16.0.10',
+                    'raw': games, 'portal_raw': portal},
             'vpn': {'esp': esp, 'icmp': clear, 'peer': sa, 'ping': ping},
         }
 
@@ -161,10 +166,12 @@ class Lab:
         return self.state()
 
     def state(self):
-        return {'engine': self.fleet.engine, 'ram': RAM, 'boot_ids': self.boots,
-                'policy': self.policy, 'report': self.report}
+        return {'engine': self.fleet.engine, 'ram': RAM, 'boot_ids': self.boots, 'links': LINKS,
+                'policy': self.policy, 'saved_policy': self.saved_policy, 'report': self.report,
+                'online': {name: guest.process.poll() is None for name, guest in self.fleet.nodes.items()}}
 
     def save(self):
-        state = self.refresh()
+        self.refresh()
         save_json(self.saved, self.policy)
-        return state
+        self.saved_policy = self.policy.copy()
+        return self.state()

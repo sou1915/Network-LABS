@@ -19,7 +19,9 @@ bash node-features.sh setup
 bash node-features.sh web
 ```
 
-Ouvrir **http://127.0.0.1:8793** après l’affichage de l’adresse. Dans la page, modifier un réglage puis cliquer sur **Appliquer et tester**. **Enregistrer** écrit les réglages vérifiés. Utiliser Ctrl+C pour arrêter les VM puis relancer la commande web pour les restaurer. Les clés de tunnel et le certificat TLS du serveur sont éphémères.
+Ouvrir **http://127.0.0.1:8793** après l’affichage de l’adresse. La carte et le catalogue permettent de sélectionner chacun des six équipements. L’inspecteur présente sa mémoire et ses voisins. Le tableau **Tests de trafic** ouvre la sortie du client, du switch, du pare-feu ou du routeur dans la console. Les résultats portent l’heure du dernier test.
+
+Sélectionner **FW1**, modifier un réglage puis cliquer sur **Appliquer et tester**. Les modifications en attente restent visibles pendant un test ou une mise à jour depuis le CLI. **Annuler** rétablit les réglages actifs. **Enregistrer** écrit les réglages vérifiés. Utiliser Ctrl+C pour arrêter les VM puis relancer la commande web pour les restaurer. Les clés de tunnel et le certificat TLS du serveur sont éphémères.
 
 Le CLI pilote le même atelier en cours d’exécution. Dans un deuxième terminal du dossier du projet, par exemple :
 

@@ -2,13 +2,14 @@
 import argparse
 from contextlib import contextmanager
 import fcntl
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import signal
 import sys
 import shutil
 from pathlib import Path
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 
@@ -47,6 +48,21 @@ def acceptance(image, output):
 
 
 def serve(lab, port):
+    lab_lock = threading.Lock()
+    directory = Path(__file__).parent
+    assets = directory.parents[1] / 'network_labs/appliances/assets'
+    static = {
+        '/': (directory / 'index.html', 'text/html; charset=utf-8'),
+        '/studio.css': (directory / 'studio.css', 'text/css; charset=utf-8'),
+        '/studio.js': (directory / 'studio.js', 'text/javascript; charset=utf-8'),
+        '/inter.ttf': (assets / 'InterVariable.ttf', 'font/ttf'),
+        '/mono.woff2': (assets / 'CascadiaMono-Regular.woff2', 'font/woff2'),
+        '/icons.woff2': (assets / 'fontawesome/webfonts/fa-solid-900.woff2', 'font/woff2'),
+    }
+    for device in ('router', 'switch', 'firewall', 'server', 'host-blue', 'host-red'):
+        name = f'{device}@100.png'
+        static['/devices/' + name] = assets / 'devices' / name, 'image/png'
+
     class Handler(BaseHTTPRequestHandler):
         def respond(self, code, data, media='application/json'):
             payload = json.dumps(data).encode() if media == 'application/json' else data
@@ -67,14 +83,13 @@ def serve(lab, port):
         def do_GET(self):
             if not self.local():
                 self.respond(403, {})
-            elif self.path == '/':
-                self.respond(200, Path(__file__).with_name('index.html').read_bytes(), 'text/html; charset=utf-8')
-            elif self.path.startswith('/devices/') and self.path[9:] in {
-                    name + '@100.png' for name in ('router', 'switch', 'firewall', 'server', 'host-blue', 'host-red')}:
-                assets = Path(__file__).resolve().parents[2] / 'network_labs/appliances/assets/devices'
-                self.respond(200, (assets / self.path[9:]).read_bytes(), 'image/png')
+            elif self.path in static:
+                path, media = static[self.path]
+                self.respond(200, path.read_bytes(), media)
             elif self.path == '/state':
-                self.respond(200, lab.state())
+                with lab_lock:
+                    state = lab.state()
+                self.respond(200, state)
             else:
                 self.respond(404, {})
 
@@ -86,21 +101,28 @@ def serve(lab, port):
                 if not 0 < length <= 2048:
                     raise ValueError('Invalid request size')
                 body = json.loads(self.rfile.read(length))
-                if self.path == '/apply':
-                    if not isinstance(body, dict) or not body.keys() <= CHOICES.keys():
-                        raise ValueError('Unknown policy field')
-                    state = lab.change({**lab.policy, **body})
-                elif self.path == '/verify':
-                    state = lab.refresh()
-                elif self.path == '/save':
-                    state = lab.save()
-                else:
-                    return self.respond(404, {})
+                with lab_lock:
+                    expected = json.loads(self.headers.get('X-Lab-Expected', '{}'))
+                    if not isinstance(expected, dict) or not expected.keys() <= CHOICES.keys():
+                        raise ValueError('Invalid policy precondition')
+                    if any(lab.policy[key] != value for key, value in expected.items()):
+                        return self.respond(409, {'error': 'La configuration a changé sur un autre terminal.',
+                                                  'state': lab.state()})
+                    if self.path == '/apply':
+                        if not isinstance(body, dict) or not body.keys() <= CHOICES.keys():
+                            raise ValueError('Unknown policy field')
+                        state = lab.change({**lab.policy, **body})
+                    elif self.path == '/verify':
+                        state = lab.refresh()
+                    elif self.path == '/save':
+                        state = lab.save()
+                    else:
+                        return self.respond(404, {})
                 self.respond(200, state)
             except (ValueError, RuntimeError, OSError) as err:
                 self.respond(422, {'error': str(err)})
 
-    with HTTPServer(('127.0.0.1', port), Handler) as server:
+    with ThreadingHTTPServer(('127.0.0.1', port), Handler) as server:
         print(f'http://127.0.0.1:{server.server_port}', flush=True)
         server.serve_forever()
 
