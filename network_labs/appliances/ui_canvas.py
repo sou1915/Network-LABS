@@ -429,9 +429,7 @@ class TopologyCanvas:
         in the canvas."""
         bounds=layout_bounds(self.graph,getattr(self,'drawn_positions',{})) if getattr(self,'graph',None) else None
         self.canvas.update_idletasks()
-        guide=getattr(self,'guide',None)
-        room=guide.room() if guide is not None else 0  # the « what next » card at the bottom: the lab above it
-        width,height=max(300,self.canvas.winfo_width()-16),max(200,self.canvas.winfo_height()-16-room)
+        width,height=max(300,self.canvas.winfo_width()-16),max(200,self.canvas.winfo_height()-16)
         if bounds is None:
             return self.view_origin(0,0)
         x1,y1,x2,y2=bounds
@@ -440,7 +438,12 @@ class TopologyCanvas:
             self.zoom=wanted
             self.draw(self.graph,self.states)
         z=self.zoom
-        self.view_origin(((x1+x2)/2)*z-width/2-8,((y1+y2)/2)*z-height/2-8)
+        # The « what next » card at the bottom right: the lab moves up, above it, as far as the canvas leaves room (the
+        # zoom stays what the canvas allows).
+        guide=getattr(self,'guide',None)
+        room=guide.room() if guide is not None else 0
+        lift=min(room/2,max(0.,(height-(y2-y1)*z)/2))
+        self.view_origin(((x1+x2)/2)*z-width/2-8,((y1+y2)/2)*z-height/2-8+lift)
         self.zoom_label.set(f'{round(self.zoom*100)} %')
 
     def view_origin(self,x,y):
