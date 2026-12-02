@@ -150,8 +150,7 @@ class QuickEditing:
             return self.open_console()
         windows = self.__dict__.setdefault('cli_windows', {})
         if name in windows and windows[name].window.winfo_exists():
-            windows[name].window.deiconify()
-            windows[name].window.lift()
+            self.console_dock.select('cli:' + name)
             windows[name].text.focus_set()
             return windows[name]
         from .ui_cli import ConsoleWindow
@@ -165,28 +164,36 @@ class QuickEditing:
                 self.note.set('Activation des terminaux : saisir le mot de passe, puis double-clic à nouveau sur ' + name + '.')
             return None
         close = lambda node: windows.pop(node, None)
+        dock = self.console_dock  # a tab under the canvas, not another window
         if running:
-            windows[name] = ConsoleWindow(self.window, self.view_lab, name, on_close=close,
+            windows[name] = ConsoleWindow(dock.body, self.view_lab, name, on_close=close, docked=True,
                                           status='micro-VM en marche : chaque commande s’applique à l’équipement réel')
         else:
-            windows[name] = ConsoleWindow(self.window, self.view_lab, name, on_close=close, request=self.draft_cli().answer,
-                                          synchronous=True,
+            windows[name] = ConsoleWindow(dock.body, self.view_lab, name, on_close=close, request=self.draft_cli().answer,
+                                          synchronous=True, docked=True,
                                           status='lab arrêté : la configuration va dans le projet (appliquée au ▶ Démarrer) · '
                                                  'show et ping calculés par le modèle')
+        dock.add('cli:' + name, name, windows[name].window, windows[name].close)
+        windows[name].text.focus_set()
         self.record_event('console', 'Terminal : ' + name + ('' if running else ' (projet)'))
+        if getattr(self, 'guide', None) is not None:
+            self.guide.tested_now()
         return windows[name]
 
     def open_simulation(self, source=None, destination=None):
         """Packet Tracer's simulation mode: the ping's frames step by step on the drawing (one window per workbench)."""
         from .ui_simulation import SimulationWindow
         current = getattr(self, 'simulation', None)
+        dock = self.console_dock  # a tab under the canvas: the envelopes move on the drawing above it
         if current is None or not current.window.winfo_exists():
-            self.simulation = current = SimulationWindow(self)
-        current.window.deiconify()
-        current.window.lift()
+            self.simulation = current = SimulationWindow(self, parent=dock.body)
+            dock.add('simulation', 'Simulation', current.window, current.close, icon='✉')
+        dock.select('simulation')
         if source and destination:
             current.load(source, destination)
         self.record_event('simulation', 'Mode simulation')
+        if getattr(self, 'guide', None) is not None:
+            self.guide.tested_now()
         return current
 
     def draft_cli(self):

@@ -179,6 +179,12 @@ class StudioChrome:
             widget.configure(bg=CANVAS['background'])
         card.arrange()
         self.build_canvas_tools(diagram)
+        from .ui_guide import Guide
+        self.guide = Guide(self, diagram)  # what to do next, at the canvas's bottom right
+        self.canvas.configure(closeenough=3)  # a 2 px cable is easy to point at
+        from .ui_dock import Dock
+        self.console_dock = Dock(self)  # terminals and the simulation, as tabs under the canvas
+        self.always_port_names = tk.BooleanVar(value=False)
         self.tabs.bind('<<NotebookTabChanged>>', self.studio_page_changed, add='+')
         self.studio_page_changed()
 
@@ -252,6 +258,10 @@ class StudioChrome:
                 menu.add_separator()
             else:
                 menu.add_command(label=label, command=command)
+        menu.add_separator()
+        menu.add_checkbutton(label='Noms des ports toujours affichés', variable=self.always_port_names,
+                             command=self.show_port_labels)
+        menu.add_checkbutton(label='Guide pas à pas', variable=self.guide.shown, command=self.guide.refresh)
         menu.update_idletasks()
         x, y = self.settings_button.winfo_rootx() + 52, self.settings_button.winfo_rooty() - menu.winfo_reqheight() + 40
         try:
@@ -295,11 +305,19 @@ class StudioChrome:
         self.tabs.select(self.topology_tab)
         live = mode == 'live'
         if live:
-            self.device_dock.grid_remove()
             self.set_edit_mode(None)
+        self.arrange_device_dock()
+        self.toggle_log(live)
+
+    def arrange_device_dock(self):
+        """The device dock under the canvas in « Concevoir », unless terminals or the simulation are open under it: the
+        canvas keeps its height (folding them brings the devices back)."""
+        dock = getattr(self, 'console_dock', None)
+        busy = dock is not None and dock.shown() and dock.size != 'folded'
+        if self.modes.current == 'live' or busy:
+            self.device_dock.grid_remove()
         else:
             self.device_dock.grid()
-        self.toggle_log(live)
 
     def studio_start_stop(self):
         self.launch('stop' if self.studio_running else 'start')
@@ -317,6 +335,8 @@ class StudioChrome:
             self.studio_chip.configure(text=f'○  Arrêté · {total} équipement{plural}', bg='#132131', fg=MUTED)
         self.start_button.configure(text='■  Arrêter le lab' if guests else '▶  Démarrer le lab',
                                     style='Studio.Stop.TButton' if guests else 'Studio.Start.TButton')
+        if getattr(self, 'guide', None) is not None:
+            self.guide.refresh()
 
     def toggle_log(self, shown=None):
         shown = not self.log_shown if shown is None else shown
@@ -325,6 +345,7 @@ class StudioChrome:
             self.window.after_idle(self.fit_reference_layout)
         elif not shown and self.log_shown:
             self.content.forget(self.lower)
+            self.window.after_idle(self.console_dock.fit)
         self.log_shown = shown
         if getattr(self, 'graph', None) and not getattr(self, 'view_moved', False):
             self.window.after(60, self.fit_view)  # the canvas changed height: the whole lab in view again
@@ -438,7 +459,7 @@ class StudioChrome:
         bar.bind('<Motion>', self.tools_motion)
         bar.bind('<Leave>', lambda event: self.tools_motion(None))
         bar.bind('<ButtonRelease-1>', self.tools_released)
-        self.tool_mode.trace_add('write', lambda *args: self.paint_tools())
+        self.tool_mode.trace_add('write', lambda *args: (self.paint_tools(), self.show_port_labels()))  # cabling: every port
         self.zoom_label.trace_add('write', lambda *args: self.paint_tools())
         self.paint_tools()
 

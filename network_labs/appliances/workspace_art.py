@@ -454,7 +454,7 @@ def draw_port_labels(canvas,labels,obstacles,font,color,background='#ffffff',bor
         return sum(max(0,min(x2+2,b[2])-max(x1-2,b[0]))*max(0,min(y2+2,b[3])-max(y1-2,b[1])) for b in occupied)
     for label in labels:
         x,y=label['x'],label['y']
-        tags=('port-label',label['tag'])
+        tags=('port-label',*label.get('tags',(label.get('tag'),)))
         item=canvas.create_text(x,y,text=label['text'],anchor=label['anchor'],fill=color,font=font,tags=tags)
         best=None
         for dx,dy in offsets:
@@ -465,5 +465,5 @@ def draw_port_labels(canvas,labels,obstacles,font,color,background='#ffffff',bor
             if score==0:break
         _,dx,dy,box=best;canvas.coords(item,x+dx,y+dy)
         bg=rounded_box(canvas,box[0]-3,box[1]-2,box[2]+3,box[3]+2,r=4,fill=background,outline=border,
-                       tags=('port-label-bg',label['tag']))
+                       tags=('port-label-bg',*label.get('tags',(label.get('tag'),))))
         canvas.tag_raise(item,bg);occupied.append((box[0]-2,box[1]-1,box[2]+2,box[3]+1))

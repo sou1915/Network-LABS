@@ -69,5 +69,70 @@ class CanvasDragTest(unittest.TestCase):
         self.assertNotEqual(window.manifest()['nodes'][0]['name'], 'changed')  # a copy: the cache cannot be edited by a caller
 
 
+@unittest.skipUnless(os.environ.get('DISPLAY'), 'GUI requires X display')
+class CanvasCablesTest(unittest.TestCase):
+    """Straight cables, port names on demand, captions clear of the devices, and a small lab centred in the view."""
+    def setUp(self):
+        import tkinter as tk
+        from network_labs.__main__ import App
+        from network_labs.appliances import microvm
+        self.root = tk.Tk()
+        self.root.geometry('1400x880')
+        self.window = App(self.root).open_native_lab()
+        self.window.load_spec(microvm.router_on_a_stick_example('/k', '/d'))
+        self.root.update()
+        self.window.fit_view()
+        self.root.update()
+
+    def tearDown(self):
+        self.root.destroy()
+
+    def shown(self, tag):
+        canvas = self.window.canvas
+        return {canvas.itemcget(item, 'text') for item in canvas.find_withtag(tag)
+                if canvas.type(item) == 'text' and canvas.itemcget(item, 'state') != 'hidden'}
+
+    def test_cables_are_straight(self):
+        canvas = self.window.canvas
+        lines = [canvas.coords(item) for item in canvas.find_withtag('link') if canvas.type(item) == 'line']
+        self.assertEqual(len(lines), len(self.window.graph['links']))
+        self.assertTrue(all(len(points) == 4 for points in lines), lines)
+
+    def test_port_names_show_on_demand(self):
+        window = self.window
+        window.choose_node('VM1')
+        self.root.update()
+        self.assertEqual(self.shown('port-label'), {'eth0'})  # the selected PC's own port only
+        window.choose_node('SW1')
+        self.root.update()
+        self.assertEqual(self.shown('port-label'), {'eth0', 'eth1', 'eth2'})
+        window.hover_link(0)  # the cable under the pointer: both its ends
+        a, b = window.graph['links'][0]
+        self.assertTrue({a[1], b[1]} <= self.shown('port-label'))
+        window.hover_link(None)
+        window.choose_node('VM1')
+        window.tool_mode.set('cable')  # cabling: every port
+        self.assertEqual(len(self.shown('port-label')), len({p for link in window.graph['links'] for _, p in link}))
+        window.tool_mode.set('select')
+        self.assertEqual(self.shown('port-label'), {'eth0'})
+        window.always_port_names.set(True)
+        window.show_port_labels()
+        self.assertGreater(len(self.shown('port-label')), 1)
+
+    def test_a_caption_keeps_out_of_the_devices(self):
+        canvas = self.window.canvas
+        caption = next(item for item in canvas.find_withtag('link-caption') if canvas.type(item) == 'text'
+                       and 'Trunk' in canvas.itemcget(item, 'text'))
+        x1, y1, x2, y2 = canvas.bbox(caption)
+        titles = [canvas.bbox(item) for item in canvas.find_withtag('node') if canvas.type(item) == 'text']
+        self.assertFalse(any(x1 < b[2] and x2 > b[0] and y1 < b[3] and y2 > b[1] for b in titles))
+
+    def test_a_small_lab_is_centred(self):
+        canvas = self.window.canvas
+        x1, y1, x2, y2 = canvas.bbox('node')
+        view_x = canvas.canvasx(canvas.winfo_width() / 2)
+        self.assertLess(abs((x1 + x2) / 2 - view_x), 40)
+
+
 if __name__ == '__main__':
     unittest.main()

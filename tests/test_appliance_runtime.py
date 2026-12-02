@@ -171,6 +171,38 @@ class LifecycleTests(unittest.TestCase):
                 manager.stop()
                 kill.assert_not_called()
 
+    def test_stop_accepts_a_host_link_that_went_with_its_namespace(self):
+        """Deleting a namespace removes the veths with an end inside it in the background: a host link seen just
+        before its delete can be gone by then (« Cannot find device »). Only a link still there fails the stop."""
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as folder:
+            manager = Manager('test')
+            manager.directory = Path(folder) / 'test'
+            manager.directory.mkdir()
+            state = {'spec': {}, 'vms': [], 'containers': [], 'namespaces': [], 'host_links': ['nlgonex0', 'nlstuckx0'],
+                     'mounts': []}
+            manager.state = state
+            calls = []
+
+            def run(command, check=True, **kwargs):
+                calls.append(command)
+                gone = command[-1] == 'nlgonex0' and ['ip', 'link', 'delete', 'nlgonex0'] in calls
+                if command[:3] == ['ip', 'link', 'show']:
+                    return SimpleNamespace(returncode=1 if gone else 0, stdout='', stderr='')
+                if command[:3] == ['ip', 'link', 'delete']:
+                    return SimpleNamespace(returncode=1, stdout='', stderr=f'Cannot find device "{command[-1]}"')
+                return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+            def read_state():
+                manager.state = state
+                return state
+            with patch.object(manager, 'read', side_effect=read_state), \
+                    patch('network_labs.appliances.runtime.run', side_effect=run):
+                with self.assertRaises(RuntimeFailure) as raised:
+                    manager.stop()
+            self.assertIn('nlstuckx0', str(raised.exception))  # still there after its delete: a real failure
+            self.assertNotIn('nlgonex0', str(raised.exception))  # gone meanwhile: nothing left to remove
+
     def test_vmm_usage_measures_the_process_or_its_cgroup_and_tolerates_exit(self):
         from network_labs.appliances.runtime import vmm_usage
         own = vmm_usage({'pid': os.getpid()})

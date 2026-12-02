@@ -239,7 +239,8 @@ class WorkbenchGUITests(unittest.TestCase):
                 patch.object(console_server, 'request', side_effect=lambda lab, payload: replies[payload['op']]):
             cli = window.device_double_click('R1') and window.cli_windows['R1']
             self.root.update()
-            self.assertEqual(cli.window.title(), 'R1')
+            self.assertEqual((window.console_dock.current, window.console_dock.title('cli:R1')), ('cli:R1', 'R1'))  # a tab
+            self.assertEqual(cli.window.winfo_toplevel(), window.window.winfo_toplevel())  # inside the workbench
             self.assertIs(window.open_cli('R1'), cli)  # one window per device
             with patch('network_labs.appliances.ui.launch_terminal') as terminal:
                 self.assertTrue(window.open_console())  # the CLI tab's button opens the same window, no xterm

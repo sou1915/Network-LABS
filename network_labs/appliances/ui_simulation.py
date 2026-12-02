@@ -15,29 +15,31 @@ FRAME_MS = 28
 
 
 class SimulationWindow:
-    def __init__(self, workbench, font=None):
+    def __init__(self, workbench, font=None, parent=None):
+        """In its own window, or (parent given) as a tab of the workbench's panel under the canvas (ui_dock)."""
         from .reference_theme import BG, MUTED, PANEL, TEXT
         font = font or getattr(workbench, 'font', 'DejaVu Sans')
         self.workbench, self.font = workbench, font
         self.events, self.steps, self.position, self.playing = [], [], 0, False
-        self.window = tk.Toplevel(workbench.window)
-        self.window.title('Simulation')
-        self.window.geometry('800x580')
-        self.window.minsize(600, 400)
-        self.window.configure(bg=BG)
-        self.window.protocol('WM_DELETE_WINDOW', self.close)
-        band = tk.Frame(self.window, bg='#223344', padx=12, pady=7)
-        band.pack(fill='x')
-        tk.Label(band, text='✉  Simulation', bg='#223344', fg='white', font=(font, 11, 'bold')).pack(side='left')
-        tk.Label(band, text='chaque trame du ping, câble par câble · calculée par le modèle du projet', bg='#223344', fg='#a9bccf',
-                 font=(font, 8)).pack(side='left', padx=12)
-        legend = tk.Frame(band, bg='#223344')
-        legend.pack(side='right')
-        for kind, label in (('ARP', 'ARP'), ('ICMP', 'ICMP'), ('DROP', 'abandon')):
-            tk.Label(legend, text='■', bg='#223344', fg=COLOURS[kind], font=(font, 10)).pack(side='left')
-            tk.Label(legend, text=label, bg='#223344', fg='#d6e2ee', font=(font, 8)).pack(side='left', padx=(1, 8))
-        card = tk.Frame(self.window, bg=PANEL, padx=12, pady=8, highlightthickness=1, highlightbackground='#dfe7f0')
-        card.pack(fill='x', padx=10, pady=(10, 6))
+        docked = parent is not None
+        if docked:
+            self.window = tk.Frame(parent, bg=BG)
+        else:
+            self.window = tk.Toplevel(workbench.window)
+            self.window.title('Simulation')
+            self.window.geometry('800x580')
+            self.window.minsize(600, 400)
+            self.window.configure(bg=BG)
+            self.window.protocol('WM_DELETE_WINDOW', self.close)
+            band = tk.Frame(self.window, bg='#223344', padx=12, pady=7)
+            band.pack(fill='x')
+            tk.Label(band, text='✉  Simulation', bg='#223344', fg='white', font=(font, 11, 'bold')).pack(side='left')
+            tk.Label(band, text='chaque trame du ping, câble par câble · calculée par le modèle du projet', bg='#223344',
+                     fg='#a9bccf', font=(font, 8)).pack(side='left', padx=12)
+            self.legend(band, '#223344', '#d6e2ee')
+        card = tk.Frame(self.window, bg=PANEL, padx=12, pady=6 if docked else 8, highlightthickness=0 if docked else 1,
+                        highlightbackground='#dfe7f0')
+        card.pack(fill='x', padx=10, pady=(4, 2) if docked else (10, 6))
         nodes = [n for n in workbench.graph['nodes'] if n['role'] in ('host', 'router', 'firewall', 'switch')]
         names = [n['name'] for n in nodes]
         tk.Label(card, text='Source', bg=PANEL, fg=MUTED, font=(font, 8, 'bold')).grid(row=0, column=0, sticky='w')
@@ -59,13 +61,16 @@ class SimulationWindow:
         for button in (self.back, self.forward, self.play, self.reset):
             button.pack(side='left', padx=(0, 6), pady=4)
         self.status = tk.StringVar(value='Choisir la source et la destination, puis « Ajouter le ping ».')
+        if docked:
+            self.legend(controls, BG, MUTED)
         tk.Label(controls, textvariable=self.status, bg=BG, fg=MUTED, font=(font, 9), anchor='w').pack(side='left', fill='x', padx=6)
-        body = ttk.PanedWindow(self.window, orient='vertical')
-        body.pack(fill='both', expand=True, padx=10, pady=(4, 10))
+        body = ttk.PanedWindow(self.window, orient='horizontal' if docked else 'vertical')  # docked: little height, much width
+        body.pack(fill='both', expand=True, padx=10, pady=(2, 8) if docked else (4, 10))
         table = tk.Frame(body, bg=PANEL, highlightthickness=1, highlightbackground='#dfe7f0')
         self.list = ttk.Treeview(table, columns=('step', 'last', 'at', 'type'), show='headings', height=9, selectmode='browse',
                                  style='Native.Treeview')
-        for column, title, width in (('step', 'Pas', 50), ('last', 'Depuis', 150), ('at', 'Vers', 150), ('type', 'Type', 220)):
+        widths = (40, 80, 80, 190) if docked else (50, 150, 150, 220)  # docked: the list beside the details
+        for (column, title), width in zip((('step', 'Pas'), ('last', 'Depuis'), ('at', 'Vers'), ('type', 'Type')), widths):
             self.list.heading(column, text=title, anchor='w')
             self.list.column(column, width=width, anchor='w')
         for kind, colour in COLOURS.items():
@@ -79,11 +84,20 @@ class SimulationWindow:
         body.add(table, weight=3)
         self.details = tk.Text(body, height=8, font=('DejaVu Sans Mono', 9), wrap='word', relief='flat', bg=PANEL, fg=TEXT,
                                padx=10, pady=8, highlightthickness=1, highlightbackground='#dfe7f0')
+        if docked:
+            self.details.configure(width=48)  # the list keeps the room its columns need
         self.details.tag_configure('title', font=(font, 10, 'bold'))
         self.details.insert('1.0', 'Les en-têtes de la trame choisie (Ethernet, ARP ou IP et ICMP) et ce que fait l’équipement '
                                    's’affichent ici.')
         body.add(self.details, weight=2)
         self.update_buttons()
+
+    def legend(self, parent, background, ink):
+        legend = tk.Frame(parent, bg=background)
+        legend.pack(side='right')
+        for kind, label in (('ARP', 'ARP'), ('ICMP', 'ICMP'), ('DROP', 'abandon')):
+            tk.Label(legend, text='■', bg=background, fg=COLOURS[kind], font=(self.font, 10)).pack(side='left')
+            tk.Label(legend, text=label, bg=background, fg=ink, font=(self.font, 8)).pack(side='left', padx=(1, 8))
 
     def targets(self):
         """The destination list: each device with its IPv4 addresses (« WEB · 198.51.100.10 »)."""
@@ -298,4 +312,5 @@ class SimulationWindow:
     def close(self):
         self.playing = False
         self.clear_envelopes()
-        self.window.destroy()
+        if self.window.winfo_exists():
+            self.window.destroy()

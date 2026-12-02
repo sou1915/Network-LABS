@@ -1,8 +1,9 @@
+import math
 """The workbench's topology canvas: drawing the devices and cables, selection, zoom and pan. A mixin of ui.ApplianceWindow."""
 from .soft_widgets import rounded_box
 from .reference_theme import MUTED
 from .native_models import port_label
-from .workspace_art import port_offset, access_vlans, auto_layout, layout_bounds, networks, firewall_hosts, link_caption, draw_port_labels
+from .workspace_art import access_vlans, auto_layout, layout_bounds, networks, firewall_hosts, link_caption, draw_port_labels
 from .workspace_art import vlan_groups
 from .design import CANVAS, TILE
 from . import studio_art
@@ -14,8 +15,8 @@ class TopologyCanvas:
         if self.closed or not getattr(self,'graph',None):
             return
         self.draw(self.graph,self.states)
-        if self.zoom==1. and not getattr(self,'view_moved',False):
-            self.view_origin(0,0)
+        if not getattr(self,'view_moved',False):
+            self.fit_view()  # the whole lab in view, centred
 
     def resize_graph(self,event=None):
         if hasattr(self,'graph'):
@@ -63,10 +64,7 @@ class TopologyCanvas:
             # A blank project says how to begin, as an empty Packet Tracer workspace invites a first device.
             where='le dock, en bas'
             self.canvas.create_text(width/2,height/2-24,text='Cliquer ou glisser un équipement depuis '+where,
-                                    fill=MUTED,font=(self.font,13,'bold'),tags=('hint',))
-            cable='l’outil câble de la barre d’outils'  # the toolbar's second tool
-            self.canvas.create_text(width/2,height/2+6,text='puis '+cable+' : deux clics · ▶ Démarrer · double-clic : '
-                                    'le terminal de l’équipement',fill=MUTED,font=(self.font,10),tags=('hint',))
+                                    fill=MUTED,font=(self.font,13,'bold'),tags=('hint',))  # the next steps: ui_guide
         palette=CANVAS['vlans']
         self.vlan_members=members
         captions=[]
@@ -117,88 +115,50 @@ class TopologyCanvas:
         parallel={}  # several cables between the same two devices (a redundant link): drawn side by side
         for a,b in graph['links']:
             parallel.setdefault(frozenset((a[0],b[0])),[]).append((a,b))
-        router_links={}
-        for a,b in graph['links']:
-            if graph_nodes[a[0]]['role']==graph_nodes[b[0]]['role']=='router':
-                router_links[a[0]]=router_links.get(a[0],0)+1
-                router_links[b[0]]=router_links.get(b[0],0)+1
-        # Where a cable meets a device: the classic chassis is wide; a studio tile is a 56 px square.
-        reach,drop,beside,spread=32,30,34,.45
+        # Straight cables, as Packet Tracer draws them: from the edge of one tile to the edge of the other (cables routed
+        # at right angles shared their runs and could not be told apart); cables between the same two devices side by side.
+        # A port's name shows on demand (show_port_labels): for the selected device, the cable under the pointer, while
+        # cabling, or always (⚙). Its subnet sits in the cable's middle.
+        half=31  # a 56 px tile and its ring
+        # Each device's box (its tile and its title, above a chassis or below a host): a cable's caption keeps out of them.
+        boxes=[(x-48,y-40,x+48,y+68) if graph_nodes[n]['role']=='host' else (x-70,y-68,x+70,y+40) for n,(x,y) in positions.items()]
+        def free(cx,cy,w,h=16):
+            return not any(cx+w/2>b[0] and cx-w/2<b[2] and cy+h/2>b[1] and cy-h/2<b[3] for b in boxes)
         for index,(a,b) in enumerate(graph['links']):
             x,y=positions[a[0]]
             xx,yy=positions[b[0]]
-            # Staggered routers (different rows, apart sideways): an L from one to the other's side.
-            side=(abs(y-yy)>=45 and abs(x-xx)>=120 and graph_nodes[a[0]]['role']==graph_nodes[b[0]]['role']=='router'
-                  and max(router_links.get(a[0],0),router_links.get(b[0],0))<=2)  # a chain, not a hub with its branches
-            if abs(y-yy)<45:
-                group=parallel[frozenset((a[0],b[0]))]
-                shift=(group.index((a,b))-(len(group)-1)/2)*12
-                sign=1 if xx>x else -1
-                ax,ay,bx,by=x+sign*reach,y+shift,xx-sign*reach,yy+shift
-                points=(ax,ay,bx,by)
-            elif side:
-                # An L: down from the upper device's port, then into the lower device's side, clear of its title.
-                if y<yy:
-                    ax,ay=x+port_offset(graph_nodes[a[0]],a[1])*spread,y+drop
-                    bx,by=xx-(beside if xx>x else -beside),yy
-                    points,mid=(ax,ay,ax,by,bx,by),ax
-                else:
-                    bx,by=xx+port_offset(graph_nodes[b[0]],b[1])*spread,yy+drop
-                    ax,ay=x-(beside if x>xx else -beside),y
-                    points,mid=(ax,ay,bx,ay,bx,by),bx
-            else:
-                sign=1 if yy>y else -1
-                ax,ay,bx,by=x,y+sign*drop,xx,yy-sign*drop
-                # Ports leave the chassis spread across its width, so cables and their captions stay apart.
-                if graph_nodes[a[0]]['role']!='host':
-                    ax+=port_offset(graph_nodes[a[0]],a[1])*spread
-                if graph_nodes[b[0]]['role']!='host':
-                    bx+=port_offset(graph_nodes[b[0]],b[1])*spread
-                mid=min(ay,by)+8+(index%3)*8
-                points=(ax,ay,ax,mid,bx,mid,bx,by)
-            self.link_shapes[index]=self.canvas.create_line(*points,fill=CANVAS['link'],width=2,joinstyle='round',
-                                                            capstyle='round',tags=('link','link:'+str(index)))
-            self.canvas.tag_bind('link:'+str(index),'<Button-3>',lambda event,aa=a,bb=b:self.remove_cable(aa,bb))
-            for endpoint,peer,px,py in ((a,b,ax,ay),(b,a,bx,by)):
+            group=parallel[frozenset((a[0],b[0]))]
+            shift=(group.index((a,b))-(len(group)-1)/2)*12
+            length=math.hypot(xx-x,yy-y) or 1.
+            ux,uy=(xx-x)/length,(yy-y)/length
+            reach=half/max(abs(ux),abs(uy),.001)  # to the square tile's edge, whatever the cable's angle
+            ax,ay=x+ux*reach-uy*shift,y+uy*reach+ux*shift
+            bx,by=xx-ux*reach-uy*shift,yy-uy*reach+ux*shift
+            tag='link:'+str(index)
+            self.link_shapes[index]=self.canvas.create_line(ax,ay,bx,by,fill=CANVAS['link'],width=2,capstyle='round',
+                                                            activefill=CANVAS['link_hover'],activewidth=3,tags=('link',tag))
+            self.canvas.tag_bind(tag,'<Button-3>',lambda event,aa=a,bb=b:self.remove_cable(aa,bb))
+            self.canvas.tag_bind(tag,'<Enter>',lambda event,i=index:self.hover_link(i))
+            self.canvas.tag_bind(tag,'<Leave>',lambda event:self.hover_link(None))
+            for endpoint,px,py,sign in ((a,ax,ay,1),(b,bx,by,-1)):
                 light=tuple(endpoint)
                 if light in blocked or light in shut:  # amber: blocked by spanning tree; red: shutdown
                     colour='#e8a317' if light in blocked else '#d64541'
-                    self.canvas.create_oval(px-4,py-4,px+4,py+4,fill=colour,outline=CANVAS['light_ring'],
-                                            tags=('port-light','link:'+str(index)))
+                    self.canvas.create_oval(px-4,py-4,px+4,py+4,fill=colour,outline=CANVAS['light_ring'],tags=('port-light',tag))
                 else:
-                    self.canvas.create_oval(px-2,py-2,px+2,py+2,fill=CANVAS['link_end'],outline='',
-                                            tags=('link-end','link:'+str(index)))
-                nx,ny=positions[endpoint[0]]
-                other_y=positions[peer[0]][1]
-                ordinal=list(graph_nodes[endpoint[0]]['interfaces']).index(endpoint[1])
-                tx,ty,anchor=px+5,py-8,'w'
-                if side and abs(py-ny)<5:
-                    outward=1 if px>nx else -1  # entering the lower device's side
-                    tx,ty,anchor=px+outward*4,py-9,'w' if outward>0 else 'e'
-                elif side:
-                    tx,ty,anchor=px+5,py+8,'w'
-                elif graph_nodes[endpoint[0]]['role']!='host':
-                    if other_y<ny-45:
-                        tx,ty,anchor=nx-36,ny-19,'e'
-                    else:
-                        tx,ty=px+5,ny+drop+5+(ordinal%4)*10
-                shown=port_label(graph_nodes[endpoint[0]],endpoint[1])
-                port_labels.append(dict(x=tx,y=ty,text=shown,anchor=anchor,tag='link:'+str(index)))
+                    self.canvas.create_oval(px-2,py-2,px+2,py+2,fill=CANVAS['link_end'],outline='',tags=('link-end',tag))
+                # The port's name a little way along its cable, beside it.
+                tx,ty=px+sign*ux*16-uy*10,py+sign*uy*16+ux*10
+                port_labels.append(dict(x=tx,y=ty,text=port_label(graph_nodes[endpoint[0]],endpoint[1]),anchor='center',
+                                        tags=(tag,'port-names:'+str(index),'ports-of:'+endpoint[0])))
             caption=link_caption(a,b,config)
             if caption:
-                if abs(y-yy)<45:
-                    self.link_caption((ax+bx)/2,(ay+by)/2-12,caption,'center',tag='link:'+str(index))
-                elif side:
-                    lower=xx if y<yy else x  # the caption faces the lower device, away from the upper one's other cables
-                    self.link_caption(mid+(6 if lower>mid else -6),(min(ay,by)+max(ay,by))/2+6,caption,'w' if lower>mid else 'e',
-                                      tag='link:'+str(index))
-                elif abs(ax-bx)<40:
-                    # A cable going almost straight down: label its vertical run, clear of both devices.
-                    self.link_caption(bx+6,(mid+by)/2,caption,'w',tag='link:'+str(index))
-                else:
-                    # On the lower device's own vertical run: the upper device's port labels keep their room.
-                    lower_x,lower_y=(bx,by) if by>ay else (ax,ay)
-                    self.link_caption(lower_x+6,(mid+lower_y)/2,caption,'w',tag='link:'+str(index))
+                # On the cable, where no device's title covers it; else just beside the cable, on whichever side is free.
+                w=6*len(caption)+16
+                spots=[(share,0) for share in (.5,.4,.6,.3,.7)]+[(share,side*(w/2+10)) for share in (.5,.35,.65) for side in (1,-1)]
+                cx,cy=next(((ax+(bx-ax)*s-uy*o,ay+(by-ay)*s+ux*o) for s,o in spots if free(ax+(bx-ax)*s-uy*o,ay+(by-ay)*s+ux*o,w)),
+                           ((ax+bx)/2,(ay+by)/2))
+                self.link_caption(cx,cy,caption,'center',tag=tag)
         for x1,y1,x2,bg,ink,vid,subnets in captions:
             rounded_box(self.canvas,x1+3,y1+3,x2-3,y1+41,r=9,fill=bg,outline='')
             self.canvas.create_text((x1+x2)/2,y1+14,text=f'VLAN {vid}',fill=ink,font=(self.font,8,'bold'),tags=('vlan-label',))
@@ -253,6 +213,7 @@ class TopologyCanvas:
             obstacles.append((x-32 if host else x-50,y-29,x+32 if host else x+50,y+24))
         chip=CANVAS['chip'] or ('#ffffff','#e0e9f2',MUTED)
         draw_port_labels(self.canvas,port_labels,obstacles,(self.font,7),chip[2],chip[0],chip[1])
+        self.show_port_labels()
         if graph['links']:
             self.canvas.tag_lower('glow','link')  # cables run over the tiles' glow, under the tiles
         self.canvas.tag_raise('zone-label')
@@ -285,7 +246,11 @@ class TopologyCanvas:
             self.canvas.scale('all',0,0,self.zoom,self.zoom)
         right=max((x for x,y in [*positions.values(),*clouds]),default=0)
         bottom=max((y for x,y in [*positions.values(),*clouds]),default=0)
-        region=(-100,-100,max(width,(right+90)*self.zoom)+100,max(height,(bottom+90)*self.zoom)+100)
+        # Room on every side to centre a small lab in the view (fit_view), and to scroll a large one.
+        left=min(x for x,y in [*positions.values(),*clouds]) if positions else 0
+        top=min(y for x,y in [*positions.values(),*clouds]) if positions else 0
+        region=(min(-100,left*self.zoom-width),min(-100,top*self.zoom-height),max(width,(right+90)*self.zoom)+width,
+                max(height,(bottom+90)*self.zoom)+height)
         if tuple(float(v) for v in self.canvas.cget('scrollregion').split())!=tuple(float(v) for v in region):
             self.canvas.configure(scrollregion=region)  # only when it changes: setting it repaints the canvas and its scrollbars
         self.zoom_label.set(f'{round(self.zoom*100)} %')
@@ -344,6 +309,26 @@ class TopologyCanvas:
         patch=rounded_box(self.canvas,min(x1,bx1)-5,y1-1,max(x2,bx2)+5,by2+1,r=6,fill=CANVAS['background'],outline='',tags=tags)
         self.canvas.tag_lower(patch,title)
 
+    def show_port_labels(self):
+        """Ports' names: all of them while cabling or when ⚙ says always; otherwise the selected device's and those of the
+        cable under the pointer, as Packet Tracer shows them on demand."""
+        canvas=self.canvas
+        every=getattr(self,'always_port_names',None) is not None and self.always_port_names.get() or \
+            getattr(self,'tool_mode',None) is not None and self.tool_mode.get()=='cable'
+        for tag in ('port-label','port-label-bg'):
+            canvas.itemconfigure(tag,state='normal' if every else 'hidden')
+        if every:
+            return
+        selected=self.nodes.selection() if hasattr(self,'nodes') else ()
+        if selected:
+            canvas.itemconfigure('ports-of:'+selected[0],state='normal')
+        if getattr(self,'hovered_link',None) is not None:
+            canvas.itemconfigure('port-names:'+str(self.hovered_link),state='normal')
+
+    def hover_link(self,index):
+        self.hovered_link=index
+        self.show_port_labels()
+
     def link_caption(self,x,y,text,anchor,tag=None):
         """A cable's caption (its subnet, « trunk »…): plain text in the classic design, a small pill in the studio one. TAG:
         the cable's (« link:N »), so a drag can hide it."""
@@ -368,6 +353,7 @@ class TopologyCanvas:
         else:
             for key,shape in self.node_shapes.items():
                 self.canvas.itemconfigure(shape,outline=CANVAS['selection'] if key==name else '',width=2 if key==name else 1)
+            self.show_port_labels()
 
     def select_node(self,event=None):
         if event is not None and getattr(self,'select_events_to_skip',0):
@@ -382,6 +368,7 @@ class TopologyCanvas:
                 self.library.selection_set(name)
             for key,shape in self.node_shapes.items():
                 self.canvas.itemconfigure(shape,outline=CANVAS['selection'] if key==name else '',width=2 if key==name else 1)
+            self.show_port_labels()
         self.inspect_button.state(['!disabled'] if node and node['runtime']=='oci' and not self.pending else ['disabled'])
         running=node and self.states.get(node['name'],{}).get('status')=='running' and not self.pending
         # A micro-VM's terminal is its node console (typed requests to the agent, no shell); an OCI node's is a Linux shell.
@@ -411,7 +398,7 @@ class TopologyCanvas:
         self.config_apply.state(['!disabled'] if node and not self.pending and self.config_baseline is not None else ['disabled'])
 
     def set_zoom(self,value,x=None,y=None):
-        value=max(.65,min(1.75,value))
+        value=max(.45,min(1.75,value))
         if abs(value-self.zoom)<.001:
             return
         x=self.canvas.winfo_width()/2 if x is None else x
@@ -438,19 +425,25 @@ class TopologyCanvas:
         self.fit_view()
 
     def fit_view(self):
-        """Zoom out (never below 65 %) until every device shows, then centre the drawing in the canvas."""
+        """Zoom out (never below 45 %: smaller, the names are unreadable) until every device shows, then centre the drawing
+        in the canvas."""
         bounds=layout_bounds(self.graph,getattr(self,'drawn_positions',{})) if getattr(self,'graph',None) else None
         self.canvas.update_idletasks()
         width,height=max(300,self.canvas.winfo_width()-16),max(200,self.canvas.winfo_height()-16)
         if bounds is None:
             return self.view_origin(0,0)
         x1,y1,x2,y2=bounds
-        wanted=max(.65,min(1.,width/max(1,x2-x1),height/max(1,y2-y1)))
+        wanted=max(.45,min(1.,width/max(1,x2-x1),height/max(1,y2-y1)))
         if abs(wanted-self.zoom)>.001:
             self.zoom=wanted
             self.draw(self.graph,self.states)
         z=self.zoom
-        self.view_origin(((x1+x2)/2)*z-width/2,max(y1*z-8,((y1+y2)/2)*z-height/2))
+        # The « what next » card at the bottom right: the lab moves up, above it, as far as the canvas leaves room (the
+        # zoom stays what the canvas allows).
+        guide=getattr(self,'guide',None)
+        room=guide.room() if guide is not None else 0
+        lift=min(room/2,max(0.,(height-(y2-y1)*z)/2))
+        self.view_origin(((x1+x2)/2)*z-width/2-8,((y1+y2)/2)*z-height/2-8+lift)
         self.zoom_label.set(f'{round(self.zoom*100)} %')
 
     def view_origin(self,x,y):

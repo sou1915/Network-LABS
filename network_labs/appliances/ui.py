@@ -348,7 +348,12 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
     def fit_reference_layout(self):
         self.layout_id=None
         if not self.closed and self.content.winfo_height()>350:
-            if len(self.content.panes())>1:  # the log stays hidden until asked
+            dock=getattr(self,'console_dock',None)
+            if dock is not None and dock.shown():  # terminals under the canvas: they set the sashes
+                dock.fit()
+                if len(self.content.panes())>2:
+                    self.lower.sashpos(0,int(self.content.winfo_width()*.55))
+            elif len(self.content.panes())>1:  # the log stays hidden until asked
                 self.content.sashpos(0,max(250,self.content.winfo_height()-210))
                 self.lower.sashpos(0,int(self.content.winfo_width()*.55))
             # The device panel holds a section rail and a form: give it about 30% of the width (420-560 px)

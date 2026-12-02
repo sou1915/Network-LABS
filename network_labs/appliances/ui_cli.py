@@ -18,7 +18,8 @@ PAGE = 24
 
 
 class ConsoleWindow:
-    def __init__(self, parent, lab, node, font='DejaVu Sans Mono', request=None, on_close=None, status='', synchronous=False):
+    def __init__(self, parent, lab, node, font='DejaVu Sans Mono', request=None, on_close=None, status='', synchronous=False,
+                 docked=False):
         self.lab, self.node = lab, node
         self.request = request or (lambda payload: console_server.request(lab, payload))
         self.session = uuid.uuid4().hex
@@ -32,23 +33,35 @@ class ConsoleWindow:
         self.opened_once = False
         self.on_close = on_close
         self.synchronous = synchronous  # the project's CLI answers at once, in Tk's thread (it may redraw the plan)
-        self.window = tk.Toplevel(parent)
-        self.window.title(f'{node}')
-        self.window.geometry('820x540')
-        self.window.minsize(480, 280)
-        self.window.configure(bg=BACKGROUND)
-        self.window.protocol('WM_DELETE_WINDOW', self.close)
+        if docked:  # a tab of the workbench's panel under the canvas (ui_dock)
+            self.window = tk.Frame(parent, bg=BACKGROUND)
+        else:
+            self.window = tk.Toplevel(parent)
+            self.window.title(f'{node}')
+            self.window.geometry('820x540')
+            self.window.minsize(480, 280)
+            self.window.configure(bg=BACKGROUND)
+            self.window.protocol('WM_DELETE_WINDOW', self.close)
         frame = tk.Frame(self.window, bg=BACKGROUND)
         frame.pack(fill='both', expand=True)
         # A header band: the device and its terminal, then whether lines go to the running device or to the project.
-        band = tk.Frame(frame, bg='#223344', padx=10, pady=5)
-        band.pack(fill='x')
+        # Docked: a quiet line under the panel's tab, which already names the device.
         live = status.startswith('micro-VM en marche')
-        tk.Label(band, text=f'⌨  {node}', bg='#223344', fg='white', font=('DejaVu Sans', 10, 'bold')).pack(side='left')
-        tk.Label(band, text='● équipement en marche' if live else '○ lab arrêté · projet', bg='#2e9d5b' if live else '#3a4d61',
-                 fg='white', font=('DejaVu Sans', 8, 'bold'), padx=8, pady=1).pack(side='left', padx=10)
+        shade, ink = ('#ffffff', '#56728a') if docked else ('#223344', '#a9bccf')
+        band = tk.Frame(frame, bg=shade, padx=10, pady=4 if docked else 5)
+        band.pack(fill='x')
+        if not docked:
+            tk.Label(band, text=f'⌨  {node}', bg=shade, fg='white', font=('DejaVu Sans', 10, 'bold')).pack(side='left')
+        if live:
+            chip = ('#1f7bbf' if docked else '#2e9d5b', '#ffffff')
+        else:
+            chip = ('#eef6fd', '#2f5f86') if docked else ('#3a4d61', '#ffffff')
+        tk.Label(band, text='● équipement en marche' if live else '○ lab arrêté · projet', bg=chip[0], fg=chip[1],
+                 font=('DejaVu Sans', 8, 'bold'), padx=8, pady=1).pack(side='left', padx=(0 if docked else 10, 10))
         detail = status.split(' : ', 1)[1] if ' : ' in status else status
-        tk.Label(band, text=detail, bg='#223344', fg='#a9bccf', font=('DejaVu Sans', 8), anchor='w').pack(side='left', fill='x')
+        tk.Label(band, text=detail, bg=shade, fg=ink, font=('DejaVu Sans', 8), anchor='w').pack(side='left', fill='x')
+        if docked:
+            tk.Frame(frame, bg='#dcebf7', height=1).pack(fill='x')
         self.text = tk.Text(frame, bg=BACKGROUND, fg=FOREGROUND, insertbackground=FOREGROUND, font=(font, 10), relief='flat',
                             wrap='char', padx=6, pady=4, undo=False)
         scroll = tk.Scrollbar(frame, command=self.text.yview)
@@ -67,7 +80,7 @@ class ConsoleWindow:
                                   ('<Home>', lambda e: self.home()), ('<BackSpace>', self.backspace), ('<Key>', self.key)):
             self.text.bind(sequence, handler)
         self.write('\n\n\nPress RETURN to get started!\n\n\n')
-        self.window.after(50, self.poll)
+        self.poll_id = self.window.after(50, self.poll)
         self.text.focus_set()
 
     # ---- the editable line ----
@@ -151,7 +164,7 @@ class ConsoleWindow:
         except queue.Empty:
             pass
         if self.window.winfo_exists():
-            self.window.after(50, self.poll)
+            self.poll_id = self.window.after(50, self.poll)
 
     def opened(self, reply):
         if not reply['ok']:
@@ -280,6 +293,8 @@ class ConsoleWindow:
             self.request({'op': 'close', 'session': self.session, 'node': self.node})
         except (OSError, ValueError):
             pass
-        self.window.destroy()
+        if self.window.winfo_exists():
+            self.window.after_cancel(self.poll_id)  # its answers' timer goes with it
+            self.window.destroy()
         if self.on_close:
             self.on_close(self.node)

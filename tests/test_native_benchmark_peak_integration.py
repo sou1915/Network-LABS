@@ -46,7 +46,11 @@ class NativeBenchmarkPeakTests(unittest.TestCase):
 
     def check(self,spec,report):
         self.assertEqual(report['version'],2);self.assertTrue(report['cleanup_complete'])
-        self.assertTrue(report['all_nodes_running_after_load']);self.assertTrue(report['load']['all_packets_received'])
+        self.assertTrue(report['all_nodes_running_after_load'])
+        # A failure names each flow that came back short, with the end of its ping output (which echoes went missing).
+        short = [(f['source'], f['returncode'], f['transmitted'], f['received'], f['output'][-600:])
+                 for f in report['load']['flows'] if f['returncode'] != 0 or f['transmitted'] != f['received']]
+        self.assertTrue(report['load']['all_packets_received'], short)
         self.assertFalse(report['lab_cgroup_context']['existed_before_start'])
         self.assertIsNotNone(report['lab_cgroup_after_load']['memory_peak_bytes'],'This dedicated job requires kernel memory.peak support')
         self.assertTrue(report['assessment']['lab_cgroup_current_run_kernel_peak_under_target'])
