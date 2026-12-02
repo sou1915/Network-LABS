@@ -102,6 +102,28 @@ class EditingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Aucune sortie'):
             topology_edit.remove_external(bridged, 'R2', 'eth0')
 
+    def test_a_pc_on_the_internet_exit_takes_dhcp_and_the_exit_as_dns(self):
+        from network_labs.appliances.guest_services import resolver
+        from network_labs.appliances.network_model import Model
+        from network_labs.appliances.ui_quick import blank_project
+        spec = topology_edit.add_microvm_node(blank_project(), name='PC1', role='host', kernel='/k', disk='/d', ports=1,
+                                              model='windows-11', addresses='192.168.1.10/24')
+        spec['nodes'][0]['gateway'] = '192.168.1.1'
+        spec = topology_edit.set_external(validate(spec), 'PC1', 'eth0', 'nat', '10.250.0.1/24')
+        pc = spec['nodes'][0]
+        self.assertEqual((pc['interfaces'], pc['dhcp_clients'], pc.get('gateway')), ({'eth0': ''}, ['eth0'], None))
+        lease, router = Model(spec).leases[('PC1', 'eth0')]
+        self.assertEqual((str(lease), str(router)), ('10.250.0.100/24', '10.250.0.1'))  # the exit's first address, as a box
+        self.assertEqual(resolver(spec, pc), '10.250.0.1')
+        pc['resolvers'] = ['1.1.1.1']
+        self.assertEqual(resolver(spec, pc), '1.1.1.1')  # a DNS server set by hand wins over the lease's, as on Windows
+
+    def test_dhcp_ranges_keep_clear_of_the_gateway(self):
+        cases = {'10.250.0.1/24': ('10.250.0.100', '10.250.0.199'), '10.250.0.150/24': ('10.250.0.151', '10.250.0.250'),
+                 '192.168.5.1/28': ('192.168.5.8', '192.168.5.14'), '10.0.0.1/16': ('10.0.0.100', '10.0.0.199')}
+        for gateway, expected in cases.items():
+            self.assertEqual(tuple(str(a) for a in external.dhcp_range(gateway)), expected, gateway)
+
     def test_the_workbench_draws_exits_from_the_public_topology(self):
         lab = topology_edit.set_external(chain(), 'R2', 'eth2', 'nat', '10.250.0.1/24')
         graph = ui_bridge.public_topology(lab)

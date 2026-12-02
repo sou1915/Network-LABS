@@ -165,10 +165,12 @@ par un clic droit sur la bibliothèque ou « Édition › Ajouter (options avanc
 Un port libre d'un équipement peut être relié à l'ordinateur qui fait tourner le lab : sélectionner l'équipement,
 « 🌐 Vers l'extérieur (Internet, VM) », choisir le port puis le mode. Un nuage apparaît à côté, câblé à ce port.
 
-- **Internet (NAT)** : l'ordinateur prend l'adresse passerelle (`10.250.0.1/24` par défaut) et masque ce qui vient de
-  ce réseau, comme une box. Donner au port une autre adresse du réseau (`10.250.0.2/24`) et la passerelle
-  `10.250.0.1`, puis `ping 8.8.8.8` depuis le lab. Un réseau derrière un routeur du lab sort si ce routeur fait du NAT
-  (`ip nat inside` / `ip nat outside`). Pour les noms, un serveur DNS public (`ip name-server 1.1.1.1`).
+- **Internet (NAT)** : l'ordinateur prend l'adresse passerelle (`10.250.0.1/24` par défaut), masque ce qui vient de
+  ce réseau et y sert DHCP (adresses .100 à .199) et DNS (transmis au résolveur de l'ordinateur), comme une box. Un PC
+  relié au nuage passe en DHCP tout seul ; lab démarré, `ping 8.8.8.8`, `tracert google.com`, `nslookup google.com`,
+  `pathping 1.1.1.1` et `curl http://example.com` vont sur le vrai Internet. Un routeur : une autre adresse du réseau
+  (`10.250.0.2/24`) et la route par défaut vers `10.250.0.1` ; un réseau derrière lui sort s'il fait du NAT
+  (`ip nat inside` / `ip nat outside`).
 - **Pont** : le port rejoint un pont Linux de l'ordinateur (`nlbr0`, créé au démarrage du lab). Une VM de
   virt-manager ou GNOME Boxes réglée sur ce pont (« Bridge device » `nlbr0`) est alors sur le même réseau que le port ;
   le pont `virbr0` de libvirt relie le lab au réseau par défaut de libvirt.
@@ -185,6 +187,15 @@ qemu-img convert -O qcow2 disque.vmdk disque.qcow2
 NAT déjà utilisé sur l'ordinateur ; à l'arrêt, il retire ses règles et son interface, remet le transfert IP comme il
 était, et retire le pont qu'il a créé quand plus rien ne s'en sert. En ligne de commande :
 `network-labs-lab microvm-example --external`.
+
+Les commandes réseau des PC lisent la vraie micro-VM : `ping` (`-n` jusqu'à 8, `-c` sous Linux jusqu'à 20), `tracert` / `traceroute` (adresse
+ou nom), `pathping` (un vrai tracé, puis de vrais échos à chaque saut ; `-q N`), `nslookup`, `netstat` (`-a`, `-n`,
+`-o`, `-r`, `-e`, `-s` ; Linux `-tuln`, `-rn`, `-i` : les tables du noyau de la micro-VM), `route print` / `route -n`,
+`ipconfig /all`, `/renew`, `/release`, et `netsh interface ipv4 show config|addresses|dnsservers|route`,
+`netsh interface ipv4 set address name="Ethernet" source=dhcp|static …` et `set|add dnsservers …`, appliqués à la
+micro-VM en marche. Un PC Windows répond comme Windows (en français), un PC Linux comme Linux. Lab arrêté, ce qui
+n'existe que dans la micro-VM (connexions, compteurs, bail DHCP) le dit ; `netstat -r` et `route print` viennent du
+projet.
 
 ### Taper les commandes : terminal et catalogue de commandes
 

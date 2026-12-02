@@ -241,8 +241,9 @@ class TopologyEditing:
             if mode.get()=='nat':
                 caption.configure(text='Adresse de l’ordinateur')
                 gateway=value.get().split('/')[0]
-                help_text.set(f'Donner au port une autre adresse de ce réseau, et la passerelle {gateway}. Un réseau derrière '
-                              'un routeur du lab sort si ce routeur fait du NAT, comme derrière une box.')
+                help_text.set(f'Cet ordinateur sert DHCP et DNS sur ce réseau, comme une box : un PC y prend son adresse tout '
+                              f'seul (ping 8.8.8.8, tracert, nslookup google.com, lab démarré). Un routeur : une autre adresse du '
+                              f'réseau et la route par défaut vers {gateway} ; derrière lui, le réseau sort s’il fait du NAT.')
             else:
                 caption.configure(text='Nom du pont')
                 help_text.set('Une VM virt-manager ou GNOME Boxes branchée sur ce pont rejoint le lab. VirtualBox et VMware ne '

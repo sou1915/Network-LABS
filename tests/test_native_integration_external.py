@@ -47,7 +47,7 @@ class ExternalTests(RealContainerCase):
                 # The outside namespace has no route to 10.250.7.0/24: only the masqueraded echo gets an answer.
                 reply = ping('198.18.7.2')
                 self.assertEqual(reply.returncode, 0, reply.stdout + reply.stderr)
-                self.assertEqual(len(ours()), 3)
+                self.assertEqual(len(ours()), 5)  # masquerading, forwarding both ways, DHCP and DNS in
             finally:
                 with manager.locked():
                     if manager.directory.exists():
@@ -57,6 +57,55 @@ class ExternalTests(RealContainerCase):
             self.assertEqual(ours(), [])
             self.assertEqual(FORWARDING.read_text(), forwarding)
             self.assertFalse(any(Path('/sys/class/net').glob('nl*x0')))
+
+    def test_nat_exit_hands_out_an_address_and_resolves_through_this_computer(self):
+        """As behind a home router: the PC takes a lease from the exit (dnsmasq on this computer), and its DNS server, the
+        exit, forwards to this computer's resolver (here, a stand-in for the Internet's DNS)."""
+        import time
+        from unittest.mock import patch
+        from network_labs.appliances import external
+        tag = str(os.getpid() % 100000)
+        internet = 'nlinetd' + tag
+        with tempfile.TemporaryDirectory() as folder:
+            rootfs = static_busybox_rootfs(shutil.which('busybox'), Path(folder) / 'rootfs')
+            host = outside(internet, '198.18.8.2/24', peer='198.18.8.1/24')
+            pidfile = Path(folder) / 'upstream.pid'
+            run(['ip', 'netns', 'exec', internet, 'dnsmasq', '--conf-file=/dev/null', '--no-resolv', '--no-hosts',
+                 '--listen-address=198.18.8.2', '--bind-interfaces', '--host-record=example.test,198.18.8.2', f'--pid-file={pidfile}'])
+            Path(folder).chmod(0o755)  # dnsmasq reads its resolvers as its own user
+            resolv = Path(folder) / 'resolv.conf'
+            resolv.write_text('nameserver 198.18.8.2\n')
+            resolv.chmod(0o644)
+            spec = lab('external-dhcp-' + tag, rootfs, '', None,
+                       {'name': 'Internet', 'node': 'PC1', 'port': 'eth0', 'mode': 'nat', 'address': '10.250.8.1/24'})
+            spec['nodes'][0]['dhcp_clients'] = ['eth0']
+            manager = Manager(spec['name'])
+            try:
+                with patch.object(external, 'RESOLV', str(resolv)), manager.locked():
+                    manager.start(spec)
+                deadline, address = time.monotonic() + 20, ''
+                while time.monotonic() < deadline and 'inet ' not in address:
+                    address = manager.ns(0, 'ip', '-4', 'addr', 'show', 'dev', 'eth0').stdout
+                    time.sleep(.2)
+                self.assertRegex(address, r'inet 10\.250\.8\.1\d\d/24')  # .100 to .199: the exit's range
+                with manager.locked():
+                    state = manager.read()
+                self.assertEqual(len(external.leases(state)), 1)
+                served = state['external'][0]['dnsmasq']
+                self.assertTrue(external._is_dnsmasq(served))
+                answer = manager.ns(0, 'busybox', 'nslookup', '-type=a', 'example.test', '10.250.8.1', check=False, timeout=10)
+                self.assertEqual(answer.returncode, 0, answer.stdout + answer.stderr)
+                self.assertIn('198.18.8.2', answer.stdout.split('Name:')[-1])
+            finally:
+                with manager.locked():
+                    if manager.directory.exists():
+                        manager.stop()
+                if pidfile.exists():
+                    run(['kill', pidfile.read_text().strip()], check=False)
+                run(['ip', 'netns', 'delete', internet], check=False)
+                run(['ip', 'link', 'delete', host], check=False)
+            self.assertEqual(ours(), [])
+            self.assertFalse(external._is_dnsmasq(served))  # the exit's DHCP and DNS stopped with the lab
 
     def test_a_subnet_already_used_on_the_computer_is_refused_before_anything_starts(self):
         tag = str(os.getpid() % 100000)

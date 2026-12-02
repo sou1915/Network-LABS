@@ -92,7 +92,10 @@ def dhcp_range(address):
     if gateway.network.prefixlen <= 24:
         start, end = gateway.network.network_address + 100, gateway.network.network_address + 199
         if start <= gateway.ip <= end:  # a gateway inside .100-.199: the hundred addresses after it (or before it)
-            start, end = (gateway.ip + 1, min(gateway.ip + 100, hosts[-1])) if gateway.ip < hosts[-1] else (gateway.ip - 100, gateway.ip - 1)
+            if gateway.ip < hosts[-1]:
+                start, end = gateway.ip + 1, min(gateway.ip + 100, hosts[-1])
+            else:
+                start, end = gateway.ip - 100, gateway.ip - 1
         return start, end
     return hosts[len(hosts) // 2], hosts[-1]
 

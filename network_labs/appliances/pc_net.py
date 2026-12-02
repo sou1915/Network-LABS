@@ -264,17 +264,17 @@ def netsh_config(addresses_text, routes_text, dhcp_ports, dns_servers, port=None
             continue
         dhcp = item['name'] in dhcp_ports
         lines += ['', f'Configuration pour l’interface « {_windows_name(item["name"])} »',
-                  f'    {"DHCP activé :":<38}{"Oui" if dhcp else "Non"}']
+                  f'    {"DHCP activé :":<40}{"Oui" if dhcp else "Non"}']
         for address in item['addresses']:
-            lines += [f'    {"Adresse IP :":<38}{address.ip}',
-                      f'    {"Préfixe de sous-réseau :":<38}{address.network} (masque {address.netmask})']
+            lines += [f'    {"Adresse IP :":<40}{address.ip}',
+                      f'    {"Préfixe de sous-réseau :":<40}{address.network} (masque {address.netmask})']
         gateways = [g for n, g, p, _ in _routes(routes_text) if p == item['name'] and g and n.prefixlen == 0]
         if gateways:
-            lines += [f'    {"Passerelle par défaut :":<38}{gateways[0]}', f'    {"Métrique de passerelle :":<38}0']
-        lines.append(f'    {"Métrique de l’interface :":<38}25')
+            lines += [f'    {"Passerelle par défaut :":<40}{gateways[0]}', f'    {"Métrique de passerelle :":<40}0']
+        lines.append(f'    {"Métrique de l’interface :":<40}25')
         label = 'Serveurs DNS configurés via DHCP :' if dhcp and not static_dns else 'Serveurs DNS configurés statiquement :'
-        lines.append(f'    {label:<38}' + ('\n' + ' ' * 42).join(dns_servers or ['Aucun']))
-        lines.append(f'    {"Enregistrer avec le suffixe :":<38}Principale uniquement')
+        lines.append(f'    {label:<40}' + ('\n' + ' ' * 44).join(dns_servers or ['Aucun']))
+        lines.append(f'    {"Enregistrer avec le suffixe :":<40}Principale uniquement')
     return '\n'.join(lines) if lines else 'Le nom de l’interface spécifié n’est pas valide.'
 
 
