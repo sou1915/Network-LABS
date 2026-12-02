@@ -1,6 +1,7 @@
 name: Release
 # Publishes the version pyproject.toml names, from main: the tag vX.Y.Z, a GitHub release with the text of
-# docs/RELEASE_NOTES_X.Y.md, and the Python package (wheel and source). Actions › Release › Run workflow, on main.
+# docs/RELEASE_NOTES_X.Y.md (its relative links made absolute at the tag: a release page has no folder), and the
+# Python package (wheel and source). Actions › Release › Run workflow, on main.
 # It refuses while the guest kernel is not pinned in setup.py: without it a fresh install has no VLAN labs.
 on:
   workflow_dispatch:
@@ -35,5 +36,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           NOTES: ${{ steps.version.outputs.notes }}
         run: |
+          python3 tools/release_notes.py "$NOTES" "$GITHUB_REPOSITORY" "v$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Network LABS $VERSION" --notes-file "$NOTES"
+            --title "Network LABS $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
