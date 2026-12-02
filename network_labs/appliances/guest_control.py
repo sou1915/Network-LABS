@@ -218,8 +218,8 @@ def _firewall_command(operation, state, rule):
         raise ValueError('Guest firewall rule: action accept/drop and protocol any/tcp/udp/icmp.')
     fields = [rule['action']]
     for key in ('in', 'out'):
-        if key in rule and rule[key] not in GUEST_PORTS:
-            raise ValueError('Guest firewall interface must be eth0..eth15.')
+        if key in rule and not (guest_interface(rule[key]) and rule[key].startswith('eth')):
+            raise ValueError('Guest firewall interface requires eth0..eth15 or a tagged subinterface.')
         fields.append(rule.get(key, '-'))
     fields.append(protocol)
     for key in ('source', 'destination'):
@@ -245,8 +245,8 @@ def _nat_fields(state, rule):
         raise ValueError('Guest SNAT and DNAT need to; masquerade chooses its own address.')
     fields = [kind]
     for key in ('in', 'out'):
-        if key in rule and rule[key] not in GUEST_PORTS:
-            raise ValueError('Guest NAT interface must be eth0..eth15.')
+        if key in rule and not (guest_interface(rule[key]) and rule[key].startswith('eth')):
+            raise ValueError('Guest NAT interface requires eth0..eth15 or a tagged subinterface.')
         fields.append(rule.get(key, '-'))
     fields.append(protocol)
     for key in ('source', 'destination'):

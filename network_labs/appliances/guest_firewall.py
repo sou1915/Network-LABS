@@ -18,9 +18,10 @@ def validate(node):
         # iptables matches the input port only before routing and the output port only after it.
         if entry['type'] != 'dnat' and 'in' in entry:
             raise ValueError('Micro-VM firewall: source NAT and masquerade match the outbound port only; remove in.')
+    ports = set(node['interfaces']) | {name for name, sub in node.get('subinterfaces', {}).items() if sub['vlan'] is not None}
     for entry in [*policy['rules'], *policy['nat']]:
         for field in ('in', 'out'):
-            if field in entry and entry[field] not in node['interfaces']:
+            if field in entry and entry[field] not in ports:
                 raise ValueError('Unknown firewall interface: ' + str(entry[field]))
 
 

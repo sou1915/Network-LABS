@@ -82,8 +82,8 @@ the direct launch.
 
 ## Micro-VM guests — not yet
 
-- Firewall rules on subinterfaces (guest firewall rules name physical ports only). Static routes through a subinterface
-  are unit-tested only.
+- Static routes through a subinterface are unit-tested only. (Firewall and NAT rules on a tagged subinterface, eth0.20,
+  are accepted since Codex's campus work: the agent, guest_control and guest_firewall take them.)
 - Rapid PVST+/MST (classic STP runs), DHCP snooping, DAI and IP Source Guard on switch guests (port security, BPDU
   guard and LACP run).
 - OSPF areas other than 0, OSPF on subinterfaces or switch guests, iBGP and route policies beyond announced networks,

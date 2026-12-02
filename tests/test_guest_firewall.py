@@ -166,6 +166,22 @@ class GuestFirewallTests(unittest.TestCase):
              self.assertRaisesRegex(ValueError, 'differ'):
             guest_startup.check_forwarding('/socket', node); guest_firewall.check('/socket', node)
 
+    def test_tagged_firewall_ports(self):
+        name = 'eth15.4094'
+        rule = {'action': 'drop', 'in': name, 'out': 'eth0.10'}
+        nat = {'type': 'masquerade', 'out': name}
+        self.assertEqual(_firewall_command('firewall-rule', None, rule), 'FW_RULE drop eth15.4094 eth0.10 any - - -')
+        self.assertIn(' - eth15.4094 ', _firewall_command('firewall-nat-rule', None, nat))
+        node = {'interfaces': {}, 'firewall': {'rules': [rule], 'nat': [nat]},
+                'subinterfaces': {name: {'vlan': 4094}, 'eth0.10': {'vlan': 10}}}
+        guest_firewall.validate(node)
+        del node['subinterfaces'][name]
+        with self.assertRaisesRegex(ValueError, 'Unknown firewall interface'):
+            guest_firewall.validate(node)
+        for bad in ('eth0.0', 'eth0.4095', 'eth1.01', 'eth16.1', 'br0.10', 'bond1', 'eth1.1 xyz'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                _firewall_command('firewall-rule', None, dict(rule, out=bad))
+
     def test_typed_wire_and_rejections(self):
         self.assertEqual(_firewall_command('firewall-rule', None, {'action': 'accept', 'in': 'eth0', 'out': 'eth1', 'protocol': 'tcp', 'source': '192.0.2.0/24', 'dport': 443}),
                          'FW_RULE accept eth0 eth1 tcp 192.0.2.0/24 - 443')

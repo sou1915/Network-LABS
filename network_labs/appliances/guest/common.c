@@ -24,6 +24,7 @@ static int valid_interface(const char *value) {
     if (!vid[0] || vid[0] == '0' || strlen(vid) > 4 || strspn(vid, "0123456789") != strlen(vid)) return 0;
     long number = atol(vid); return number >= 1 && number <= 4094;
 }
+static int valid_firewall_port(const char *value) { return !strncmp(value, "eth", 3) && valid_interface(value); }
 /* A port at 1 Gb/s full duplex: a virtio port reports neither, and 802.3ad bonding runs LACP on full-duplex ports only
  * (an unknown duplex leaves each member individual). Through the ethtool ioctl, as « ethtool -s PORT speed 1000 duplex
  * full autoneg off » does. */
