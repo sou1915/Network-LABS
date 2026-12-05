@@ -21,6 +21,8 @@ def validate_node(node):
         raise ValueError('Initial SLAAC client requires one physical OCI host interface without static IPv6 or routes.')
     if advertisers and (node['runtime'] != 'oci' or node['role'] != 'router' or not node['ipv6_forwarding'] or any(p not in node['ipv6'] for p in advertisers)):
         raise ValueError('RA requires an IPv6-forwarding OCI router with numbered physical /64 interfaces.')
+    if not isinstance(node.get('shutdown', []), list):  # checked before the LAN fields: the same message
+        raise ValueError('shutdown: array of known interfaces.')
     if any(p in node.get('shutdown', []) for p in clients + advertisers):
         raise ValueError('SLAAC and RA interfaces must be administratively UP.')
 

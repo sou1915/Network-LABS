@@ -169,7 +169,7 @@ def validate_server(node):
         from .ios_relay import toward
         server['interface'] = toward(node, server['network']) or server.get('interface')
     interface = server.get('interface')
-    if interface not in all_interfaces or not all_interfaces[interface] or node['role'] == 'switch':
+    if not isinstance(interface, str) or interface not in all_interfaces or not all_interfaces[interface] or node['role'] == 'switch':
         raise ValueError('DHCP server requires a numbered interface on a host/router/firewall.')
     network = ipaddress.IPv4Interface(all_interfaces[interface])
     if 'network' in server and not isinstance(server['network'], str):

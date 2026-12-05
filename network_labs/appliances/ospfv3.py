@@ -76,7 +76,12 @@ def validate_dns_lab(spec):
             raise ValueError('OSPFv3/DNS routers require every numbered port in OSPF and one or two active physical transits.')
         active[node['name']]=ports
     endpoints={(name,port) for name,ports in active.items() for port in ports}
-    pairs=[tuple(tuple(end) for end in link) for link in spec['links']
+    links=spec.get('links',[])  # checked before the links themselves: the same message
+    if not isinstance(links,list) or any(not isinstance(link,list) or any(not isinstance(end,list) or
+                                                                          any(not isinstance(part,str) for part in end) for end in link)
+                                         for link in links):
+        raise ValueError('links must be an array of [[node, port], [node, port]] pairs.')
+    pairs=[tuple(tuple(end) for end in link) for link in links
            if all(tuple(end) in endpoints for end in link)]
     count=len(active[routers[0]['name']])
     if (routers[0]['ospfv3']['router_id']==routers[1]['ospfv3']['router_id'] or

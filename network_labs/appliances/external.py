@@ -52,7 +52,7 @@ def validate(data):
             raise ValueError('external: name already used in the lab: ' + name)
         names.add(name)
         node, port = entry.get('node'), entry.get('port')
-        if node not in nodes or port not in nodes[node]['interfaces']:
+        if not isinstance(node, str) or not isinstance(port, str) or node not in nodes or port not in nodes[node]['interfaces']:
             raise ValueError(f'external {name}: unknown port {node} {port}.')
         if (node, port) in cabled or (node, port) in taken:
             raise ValueError(f'external {name}: {node} {port} already has a cable.')

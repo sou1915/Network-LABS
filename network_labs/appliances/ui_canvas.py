@@ -345,6 +345,8 @@ class TopologyCanvas:
         """NAME selected: its outline on the canvas and, with PANEL, the device panel filled for it (once: the
         <<TreeviewSelect>> Tk sends later for this selection is skipped). Without PANEL (a drop after a drag: the panel
         already shows NAME), the outline only."""
+        if not self.nodes.exists(name):
+            return  # no longer in the drawing (another project was loaded meanwhile)
         self.select_events_to_skip=getattr(self,'select_events_to_skip',0)+1
         self.nodes.selection_set(name)
         self.nodes.see(name)

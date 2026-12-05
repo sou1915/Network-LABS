@@ -26,6 +26,49 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(result['reserve_mib'], 512)
         self.assertTrue(all(n['exec'] for n in result['nodes']))
 
+    def test_a_list_where_a_name_belongs_is_a_clear_error(self):
+        """A hand-edited project with a list for a subinterface's parent, a node's model or an exit's node: a ValueError
+        the workbench shows, not « unhashable type: 'list' » from deep inside the checks."""
+        from network_labs.appliances import microvm
+        stick = microvm.router_on_a_stick_example('/k', '/d')
+        next(n for n in stick['nodes'] if n.get('subinterfaces'))['subinterfaces']['eth0.10']['parent'] = []
+        bgp = microvm.bgp_example('/k', '/d')
+        bgp['nodes'][0]['model'] = []
+        external = microvm.external_example('/k', '/d')
+        external['external'][0]['node'] = []
+        for spec in (stick, bgp, external):
+            with self.subTest(spec=spec['name']), self.assertRaises(ValueError):
+                validate(spec)
+
+    def test_a_field_of_the_wrong_type_is_a_clear_error(self):
+        """Fields of the wrong type that a mutation fuzz of every example project (507,416 variants) found crashing deep in
+        the checks (TypeError, KeyError, AttributeError): each is now refused with a ValueError the workbench shows."""
+        from network_labs.appliances import examples, microvm
+        cases = [(examples.arp_inspection_lab, ('nodes', 0, 'dhcp_clients', 0), []),
+                 (examples.arp_inspection_lab, ('nodes', 1, 'interface_aliases', 'fa0/1'), []),
+                 (examples.arp_inspection_lab, ('nodes', 2, 'dhcp_server', 'interface'), []),
+                 (examples.dhcp_multi_lab, ('nodes', 3, 'routes', 0, 'interface'), []),
+                 (examples.dhcpv6_lab, ('nodes', 0, 'shutdown'), None),
+                 (examples.dhcpv6_lab, ('nodes', 1, 'router_advertisements'), None),
+                 (examples.dhcpv6_lab, ('nodes', 1, 'shutdown'), 5),
+                 (examples.enterprise, ('nodes', 17, 'firewall', 'rules', 0, 'in'), []),
+                 (examples.ipv6_dns_ospfv3_failover_lab, ('links',), None),
+                 (examples.ipv6_dns_ospfv3_failover_lab, ('links',), [1]),
+                 (examples.ipv6_dns_ospfv3_failover_lab, ('links', 0, 0, 0), []),
+                 (lambda rootfs: microvm.ospf_example('/k', '/d'), ('nodes', 0, 'ospf', 'interfaces'), -1)]
+        for build, path, value in cases:
+            spec = build('/rootfs')
+            parent = spec
+            for key in path[:-1]:
+                parent = parent[key]
+            parent[path[-1]] = value
+            with self.subTest(path='/'.join(map(str, path)), value=value), self.assertRaises(ValueError):
+                validate(spec)
+        spec = examples.ipv6_dns_ospfv3_failover_lab('/rootfs')
+        del spec['links']
+        with self.assertRaisesRegex(ValueError, 'OSPFv3/DNS'):  # no links: the routers are not paired (was KeyError 'links')
+            validate(spec)
+
     def test_reject_unknown_runtime_budget_typos_and_bad_links(self):
         changes = [lambda s: s['nodes'][0].update(runtime='libkrun'),
                    lambda s: s.update(budget_mib=512),

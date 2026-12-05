@@ -36,7 +36,7 @@ def validate_firewall(node):
                 raise ValueError('Duplicate firewall entry: ' + name)
             names.add(name)
             for field in ('in', 'out'):
-                if field in entry and (entry[field] not in available or
+                if field in entry and (not isinstance(entry[field], str) or entry[field] not in available or
                                       (entry[field] in node['subinterfaces'] and node['subinterfaces'][entry[field]]['vlan'] is None)):
                     raise ValueError('Unknown firewall interface: ' + str(entry[field]))
             for field in ('source', 'destination'):
