@@ -129,7 +129,10 @@ class ConsoleTest(unittest.TestCase):
     def test_host_shell_uses_the_guest_and_its_ping(self):
         console, _ = self.console(lab(), 'VM2')
         self.assertEqual(console.prompt(), 'root@VM2:~# ')
-        self.assertIn('4 packets transmitted, 4 packets received, 0% packet loss', console.line('ping 198.51.100.20'))
+        pinged = console.line('ping 198.51.100.20').splitlines()  # the guest's own TTL and time on each reply, as BusyBox
+        self.assertEqual(pinged[1], '64 bytes from 198.51.100.20: seq=0 ttl=63 time=0.400 ms')
+        self.assertEqual(pinged[-2:], ['4 packets transmitted, 4 packets received, 0% packet loss',
+                                       'round-trip min/avg/max = 0.400/0.400/0.400 ms'])
         with mock.patch.object(guest_console.Console, 'query', return_value=ADDRESSES):
             self.assertIn('inet 192.0.2.1/24', console.line('ip a'))
         with self.assertRaisesRegex(ValueError, 'non disponible'):

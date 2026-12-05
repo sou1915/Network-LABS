@@ -9,6 +9,7 @@ here touches a micro-VM; the CLI window says so.
 import contextlib
 import copy
 import ipaddress
+import re
 
 from . import network_model, vendor_config
 
@@ -93,8 +94,12 @@ class DraftLab:
                 'eigrp': _eigrp(spec, model, node)}
 
     def ping_node(self, name, destination, count=5):
-        ok, why = network_model.Model(self.get_spec()).ping(name, str(ipaddress.IPv4Address(destination)))
-        replies = [{'ok': ok, 'ttl': 64 if ok else None, 'time_ms': 1.0 if ok else None, 'sequence': i} for i in range(count)]
+        model, destination = network_model.Model(self.get_spec()), str(ipaddress.IPv4Address(destination))
+        ok, why = model.ping(name, destination)
+        found = model.trace(name, destination) if ok else {'reached': False}
+        # The reply leaves its sender with a TTL of 64, as the guests' Linux sends it; each router on the way back takes one.
+        ttl = 64 - (len(found['hops']) - 1 if found['reached'] else 0)
+        replies = [{'ok': ok, 'ttl': ttl if ok else None, 'time_ms': 1.0 if ok else None, 'sequence': i} for i in range(count)]
         return {'node': name, 'destination': destination, 'replies': replies, 'why': why}
 
     def trace_node(self, name, destination):
@@ -108,11 +113,24 @@ class DraftLab:
             return ''  # ARP and MAC tables fill with traffic: a stopped lab has sent none; its spanning tree is computed
         observation = self.observe_node(name)
         if operation == 'addresses':
-            lines = ['1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536', '    inet 127.0.0.1/8 scope host lo']
+            from .runtime import guest_mac
+            node = next(n for n in self.get_spec()['nodes'] if n['name'] == name)
+            ports = sorted((p for p in node['interfaces'] if re.fullmatch(r'eth\d+', p)), key=lambda p: int(p[3:]))
+            lines = ['1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536', '    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00',
+                     '    inet 127.0.0.1/8 scope host lo']
             for index, interface in enumerate(observation['interfaces'], 2):
-                flags = 'BROADCAST,MULTICAST,UP,LOWER_UP' if interface['up'] else 'BROADCAST,MULTICAST'
-                lines.append(f'{index}: {interface["port"]}: <{flags}> mtu 1500')
-                lines += [f'    inet {address} scope global {interface["port"]}' for address in interface['addresses']]
+                port, flags = interface['port'], 'BROADCAST,MULTICAST,UP,LOWER_UP' if interface['up'] else 'BROADCAST,MULTICAST'
+                parent = port.split('.')[0]
+                lines.append(f'{index}: {port}' + (f'@{parent}' if parent != port else '') + f': <{flags}> mtu 1500')
+                if ports:  # the port's own MAC, a subinterface's its port's, a bridge's (switch) its lowest port's
+                    owner = parent if parent in ports else ports[0]
+                    mac = (node.get('interface_macs') or {}).get(owner) or guest_mac(name, owner)  # a container node's is set
+                    lines.append(f'    link/ether {mac} brd ff:ff:ff:ff:ff:ff')
+                for address in interface['addresses']:
+                    # eth0's address comes from the kernel's ip= option, which sets the broadcast; « ip addr add » sets none.
+                    static = port == 'eth0' and address == node['interfaces'].get('eth0')
+                    brd = f' brd {ipaddress.IPv4Interface(address).network.broadcast_address}' if static else ''
+                    lines.append(f'    inet {address}{brd} scope global {port}')
             return '\n'.join(lines) + '\n'
         lines = []
         for route in observation['routes']:
