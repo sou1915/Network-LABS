@@ -105,8 +105,16 @@ def backend(action,target,node=None,destination=None):
         with Manager(lab).locked() as manager:
             topology=public_topology(manager.read()['spec'])
         return {'ok':True,'action':action,'lab':lab,'topology':topology,'data':redact(data)}
+    resumed=False
     with Manager(lab).locked() as manager:
-        if action=='start':manager.start(spec)
+        if action=='start':
+            if manager.directory.exists():  # recorded by an earlier session: closed without ■ Arrêter, or a stop that failed
+                if manager.running_nodes():
+                    resumed=True  # still running: shown as it is (■ Arrêter, then ▶ Démarrer, applies the project's changes)
+                else:
+                    manager.stop()  # nothing runs any more: what it left is cleared, then the lab starts afresh
+            if not resumed:
+                manager.start(spec)
         if action=='firewall':
             # The saved project's policy for that node replaces the running one (rollback on failure).
             declared=next((n for n in spec['nodes'] if n['name']==node and n.get('firewall') is not None),None)
@@ -136,6 +144,8 @@ def backend(action,target,node=None,destination=None):
             from .verify import verify
             data=verify(manager,node,destination,count=2,bidirectional=True)
         else:data=manager.status()
+        if resumed:
+            data['resumed']=True
     return {'ok':True,'action':action,'lab':lab,'topology':topology,'data':redact(data)}
 
 

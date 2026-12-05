@@ -616,6 +616,9 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             self.observation.set(f"{data['name']} · {data['phase']} · état observé à {time.strftime('%H:%M:%S')}")
             if response.get('consoles'):
                 self.note.set('Lab démarré · double-clic sur un équipement : son terminal, dans l’atelier, sans autre mot de passe.')
+            if data.get('resumed'):
+                self.note.set('Ce lab tournait déjà (démarré lors d’une session précédente) : le voici. Pour lui appliquer '
+                              'les changements du projet : ■ Arrêter le lab, puis ▶ Démarrer.')
         elif action=='stop':
             if data.get('stopped')!=request['lab']:
                 raise ValueError('Arrêt non confirmé.')

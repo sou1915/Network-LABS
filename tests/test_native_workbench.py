@@ -60,6 +60,33 @@ class BridgeTests(unittest.TestCase):
         self.assertNotIn('rootfs',json.dumps(result['topology']));self.assertNotIn('secret-not-for-topology',json.dumps(result))
         manager.start.assert_not_called();manager.stop.assert_not_called()
 
+    def test_start_resumes_a_running_lab_or_clears_one_that_stopped(self):
+        """A lab recorded by an earlier session (app closed without ■ Arrêter, or a stop that failed) no longer blocks
+        ▶ Démarrer with « Lab state already exists »: still running, it is shown as it is; nothing running, what it left is
+        cleared and the lab starts afresh."""
+        spec=example('/rootfs')
+        spec['name']='gui-lab'
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot=Path(folder)/'manifest.json'
+            snapshot.write_text(json.dumps(spec))
+            for recorded,running,started,stopped,resumed in ((False,[],True,False,False),(True,[],True,True,False),
+                                                             (True,['PC1'],False,False,True)):
+                with self.subTest(recorded=recorded,running=running):
+                    manager=Mock()
+                    manager.locked.return_value=nullcontext(manager)
+                    manager.read.return_value={'spec':spec}
+                    manager.directory.exists.return_value=recorded
+                    manager.running_nodes.return_value=running
+                    manager.status.return_value={'name':'gui-lab','phase':'running','nodes':[]}
+                    with patch('network_labs.appliances.runtime.Manager',return_value=manager):
+                        result=bridge.backend('start',str(snapshot))
+                    self.assertTrue(result['ok'])
+                    self.assertEqual((manager.start.called,manager.stop.called),(started,stopped))
+                    self.assertEqual(result['data'].get('resumed',False),resumed)
+                    if stopped:  # cleared first, then started
+                        self.assertLess([c[0] for c in manager.method_calls].index('stop'),
+                                        [c[0] for c in manager.method_calls].index('start'))
+
     def test_bad_topology_is_rejected_before_replacing_view(self):
         graph=bridge.public_topology(example('/rootfs'));self.assertIs(bridge.validate_topology(graph),graph)
         for fault in ({'nodes':[]},{'links':[[['missing','eth0'],['PC1','eth0']]]},{'nodes':[{'name':'PC1','role':'host','runtime':'oci','interfaces':{},'rootfs':'private'}]}):

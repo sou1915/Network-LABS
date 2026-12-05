@@ -826,6 +826,21 @@ class Manager:
         return subprocess.call(['crun', '--root', str(self.directory / 'crun'), 'exec',
                                 *(['--tty'] if tty else []), name, *command])
 
+    def running_nodes(self):
+        """The nodes of this recorded lab whose container or VMM still runs (none: only its records and leftovers)."""
+        state = self.read()
+        running = []
+        for node in state['spec']['nodes']:
+            if node['runtime'] == 'oci':
+                result = self.crun('state', node['name'], check=False)
+                alive = result.returncode == 0 and json.loads(result.stdout or '{}').get('status') != 'stopped'
+            else:
+                vm = next((v for v in state['vms'] if v['name'] == node['name']), None)
+                alive = bool(vm and vm['starttime'] and process_identity(vm['pid']) == vm['starttime'])
+            if alive:
+                running.append(node['name'])
+        return running
+
     def status(self):
         state = self.read(); nodes = []
         for node in state['spec']['nodes']:
