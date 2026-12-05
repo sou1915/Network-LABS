@@ -385,6 +385,57 @@ class WorkbenchGUITests(unittest.TestCase):
                 self.assertGreaterEqual(modes.winfo_x(), title.winfo_x() + title.winfo_width(), size)
                 self.assertLessEqual(modes.winfo_x() + modes.winfo_width(), chip.winfo_x(), size)
         self.assertAlmostEqual(modes.winfo_x() + modes.winfo_width() / 2, modes.master.winfo_width() / 2, delta=1)
+        lab = example('/tmp/rootfs')
+        lab['name'] = 'atelier-reseau-campus-batiment-b'  # 32 characters, the longest name a lab takes
+        window.load_spec(lab)
+        window.window.geometry('960x600')
+        self.root.update()
+        self.assertTrue(title.cget('text').endswith('…'), title.cget('text'))  # the name gives way to the switch
+        shown = []
+        with patch.object(window.tips, 'later', lambda widget, text, x, y: shown.append(text)):
+            title.event_generate('<Enter>')
+        self.assertEqual(shown, [window.project_title.get()])  # under the pointer, the whole name
+        self.assertGreaterEqual(modes.winfo_x(), title.winfo_x() + title.winfo_width())
+        self.assertLessEqual(modes.winfo_x() + modes.winfo_width(), chip.winfo_x())
+        window.window.geometry('1600x900')
+        self.root.update()
+        self.assertEqual(title.cget('text'), window.project_title.get())  # room enough: the whole name
+
+    def test_a_narrow_window_keeps_the_hint_the_next_step_card_and_the_simulation_buttons_in_sight(self):
+        """960 pixels wide (a 1024×768 screen): the blank canvas's hint wraps in the middle of what is seen, the next-step
+        card stays beside the drawing tools, and the docked simulation keeps « Ajouter le ping » and its step buttons."""
+        from network_labs.appliances.ui_quick import blank_project
+        window, canvas = self.window, self.window.canvas
+        window.load_spec(blank_project())
+        for size, narrow in (('960x600', True), ('1366x740', False)):
+            with self.subTest(size=size):
+                window.window.geometry(size)
+                self.root.update()
+                window.draw(window.graph, window.states)  # as the canvas's own resize does
+                window.guide.refresh()
+                self.root.update()
+                x1, y1, x2, y2 = canvas.bbox('hint')
+                left = canvas.canvasx(0)
+                self.assertTrue(0 <= x1 - left and x2 - left <= canvas.winfo_width(), (x1 - left, x2 - left, canvas.winfo_width()))
+                card, tools = window.guide.card, window.tool_bar
+                self.assertEqual(card.winfo_manager(), 'place')
+                self.assertGreaterEqual(card.winfo_x(), tools.winfo_x() + tools.winfo_width())  # beside the tools, not over
+                self.assertLessEqual(card.winfo_x() + card.winfo_width(), card.master.winfo_width())
+        window.window.geometry('960x600')
+        window.open_simulation()
+        self.root.update()
+        simulation = window.simulation
+        add = next(w for w in simulation.destination.master.winfo_children() if str(w.cget('text') if 'text' in w.keys() else '')
+                   .endswith('Ajouter le ping'))
+        self.assertLessEqual(add.winfo_x() + add.winfo_width(), add.master.winfo_width())  # in sight
+        self.assertTrue(simulation.narrow)
+        self.assertEqual(str(simulation.back.cget('text')), '◀')  # the step buttons by their symbol
+        controls = simulation.reset.master
+        self.assertLessEqual(simulation.reset.winfo_x() + simulation.reset.winfo_width(), controls.winfo_width())
+        window.window.geometry('1600x900')
+        self.root.update()
+        self.assertFalse(simulation.narrow)
+        self.assertEqual(str(simulation.back.cget('text')), '◀  Retour')
 
     def test_the_port_table_lists_as_many_ports_as_the_panel_holds(self):
         """A 16-port switch: far more than the six rows the table used to stop at, and the panel's note stays below."""

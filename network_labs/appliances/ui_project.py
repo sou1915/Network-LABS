@@ -18,7 +18,7 @@ class ProjectFiles:
             dock.close_all()
         # Output and observations of the previous lab do not describe this one.
         self.vendor_observation=None
-        self.write_output('',{},'Diagnostic réseau · lecture seule')
+        self.write_output('',{},'Diagnostic réseau')
         self.editor.delete('1.0','end')
         self.editor.insert('1.0',json.dumps(spec,indent=2))
         self.config_key=None

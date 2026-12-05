@@ -222,7 +222,7 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         self.editor_tab=ttk.Frame(self.tabs)
         diagnostics=self.tools_tab=ttk.Frame(self.tabs)
         self.output_tab=ttk.Frame(self.dock)
-        self.dock.add(self.output_tab,text='Diagnostic réseau · lecture seule')
+        self.dock.add(self.output_tab,text='Diagnostic réseau')
         self.missions_tab=tk.Frame(self.tabs,bg=BG)
         self.raw_tab=ttk.Frame(self.dock)
         self.dock.add(self.raw_tab,text='Détails JSON')
@@ -472,7 +472,7 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             self.toggle_log(True)  # an operation's result: the log opens on it
         raw=json.dumps(value,ensure_ascii=False,indent=2)
         display=raw
-        self.dock.tab(self.output_tab,text='Diagnostic réseau · lecture seule')
+        self.dock.tab(self.output_tab,text='Diagnostic réseau')
         if isinstance(value,dict) and isinstance(value.get('directions'),list):
             if value['directions']:
                 first=value['directions'][0]
