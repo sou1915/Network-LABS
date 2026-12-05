@@ -1,4 +1,5 @@
 """The command catalogue lists only what works: every example goes through the terminal's own parser."""
+import re
 import unittest
 
 from network_labs.appliances import command_catalogue as catalogue
@@ -49,7 +50,7 @@ class CatalogueTest(unittest.TestCase):
             for entry in catalogue.entries(node):
                 if entry['mode'] in EXEC_MODES and 'ping' in entry['syntax']:
                     with self.subTest(syntax=syntax, line=entry['example'][0]):
-                        target = entry['example'][0].split()[-1]
+                        target = re.sub(r'( (count|repeat) \d+| rapid)+$', '', entry['example'][0]).split()[-1]  # options after it
                         if target[0].isalpha():  # « ping NOM »: the name is translated first (service_commands), never taken for an address
                             self.assertIsNone(vendor_show.ping_destination(node, entry['example'][0]))
                         else:

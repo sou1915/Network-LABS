@@ -148,11 +148,9 @@ def validate(data):
                         or len(node['vlans']) > 32):
                     raise ValueError('Firecracker switch: 2..16 unnumbered ports, at most 32 VLANs; no port addresses, '
                                      'gateway or guest_network (management: one SVI, ip default-gateway).')
-                for port in node['switchports'].values():
-                    if port['mode'] == 'trunk':
-                        allowed = node['vlans'] if port['allowed'] == 'all' else port['allowed']
-                        if port['native_vlan'] not in node['vlans'] or set(allowed) - set(node['vlans']):
-                            raise ValueError('Firecracker switch trunk: native and allowed VLANs must be declared in vlans.')
+                for port in node['switchports'].values():  # an allowed VLAN not declared yet is carried once it is
+                    if port['mode'] == 'trunk' and port['native_vlan'] not in node['vlans']:
+                        raise ValueError('Firecracker switch trunk: the native VLAN must be declared in vlans.')
                 if node.get('firewall') is not None:
                     raise ValueError('A firewall policy requires role firewall.')
                 node['interfaces'] = dict(sorted(interfaces.items(), key=lambda item: port_order(item[0])))

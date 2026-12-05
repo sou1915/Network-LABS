@@ -111,8 +111,7 @@ class CatalogueWindow:
         if entry is None:
             return
         self.heading.set(f'{entry["syntax"]} — {entry["help"]}')
-        modes = command_catalogue.MODES.get(self.syntax, {})
-        self.where.set(f'Mode {entry["mode"]} : {modes.get(entry["mode"], "")}')
+        self.where.set(f'Mode {entry["mode"]} : {command_catalogue.mode_hint(self.node, entry["mode"])}')
         self._example('\n'.join(entry['example']))
         self.copied.set('')
 

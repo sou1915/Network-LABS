@@ -146,7 +146,7 @@ class RouterGuestTests(unittest.TestCase):
                         results['show'] = {'R1# show ip route': show(r1, manager.observe_node('R1'), 'show ip route'),
                                            'R2> show route': show(r2, manager.observe_node('R2'), 'show route')}
                         table = results['show']['R1# show ip route']
-                        self.assertIn('S        198.51.100.0/24 [1/0] via 203.0.113.2, GigabitEthernet0/0/1', table)
+                        self.assertIn('S     198.51.100.0/24 [1/0] via 203.0.113.2', table)
                         self.assertIn('C        192.0.2.0/24 is directly connected, GigabitEthernet0/0/0', table)
                         self.assertIn('192.0.2.0/24       *[Static/5]', results['show']['R2> show route'])
                         direct = probe('VM2', '192.0.2.1', True, attempts=3)

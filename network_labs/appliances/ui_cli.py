@@ -2,7 +2,9 @@
 
 « Press RETURN to get started! », then the device's prompt. « ? » answers at once and gives the typed line back,
 Tab completes the word, ↑/↓ (or Ctrl+P/Ctrl+N) recall earlier lines, Ctrl+Z ends configuration, and long output
-stops at « --More-- » (space: a page, Return: a line, any other key: stop). Lines go to the lab's console server
+stops at « --More-- » (space: a page, Return: a line, any other key: stop). A pasted block (Ctrl+V, or the middle
+button) is typed line after line, each sent once the previous one is answered, as a configuration pasted into a real
+console; past output and the prompt are never edited. « cls » / « clear » empty the screen. Lines go to the lab's console server
 (console_server.py, started with the lab); requests run in a thread and Tk is only touched here.
 """
 import queue
@@ -31,6 +33,7 @@ class ConsoleWindow:
         self.paging = None  # lines still to show after « --More-- »
         self.hidden = ''  # what is typed at « Password: », never shown
         self.opened_once = False
+        self.pasted = []  # the lines of a paste still to send, one after the previous one's answer (as typed)
         self.on_close = on_close
         self.synchronous = synchronous  # the project's CLI answers at once, in Tk's thread (it may redraw the plan)
         if docked:  # a tab of the workbench's panel under the canvas (ui_dock)
@@ -77,7 +80,9 @@ class ConsoleWindow:
                                   ('<Down>', lambda e: self.recall(1)), ('<Control-p>', lambda e: self.recall(-1)),
                                   ('<Control-n>', lambda e: self.recall(1)), ('<Control-z>', self.control_z),
                                   ('<Control-a>', lambda e: self.home()), ('<Control-e>', lambda e: self.end()),
-                                  ('<Home>', lambda e: self.home()), ('<BackSpace>', self.backspace), ('<Key>', self.key)):
+                                  ('<Home>', lambda e: self.home()), ('<BackSpace>', self.backspace), ('<Key>', self.key),
+                                  ('<<Paste>>', self.paste), ('<<PasteSelection>>', lambda e: self.paste(e, selection=True)),
+                                  ('<<Cut>>', self.cut)):
             self.text.bind(sequence, handler)
         self.write('\n\n\nPress RETURN to get started!\n\n\n')
         self.poll_id = self.window.after(50, self.poll)
@@ -98,11 +103,19 @@ class ConsoleWindow:
         """At « Password: » nothing typed is shown, as on IOS."""
         return self.prompt.startswith('Password')
 
+    def protect(self):
+        """A selection that reaches into past output or the prompt is let go: Backspace, Delete, typing or Cut would
+        otherwise delete it with the selection (only the line being typed can be edited)."""
+        if self.text.tag_ranges('sel') and self.text.compare('sel.first', '<', 'input'):
+            self.text.tag_remove('sel', '1.0', 'end')
+
     def key(self, event):
         if self.paging is not None:
             return self.page(event.keysym)
         if self.busy:
             return 'break'
+        if (event.char and event.char.isprintable()) or event.keysym in ('Delete', 'BackSpace'):
+            self.protect()  # not for Ctrl+C: copying past output keeps its selection
         if self.secret() and event.char and event.char.isprintable():
             self.hidden += event.char
             return 'break'
@@ -113,6 +126,7 @@ class ConsoleWindow:
         return None
 
     def backspace(self, event=None):
+        self.protect()
         if self.secret():
             self.hidden = self.hidden[:-1]
             return 'break'
@@ -133,6 +147,57 @@ class ConsoleWindow:
         self.text.mark_set('input', 'end-1c')
         self.text.mark_set('insert', 'end-1c')
         self.text.see('end')
+
+    def cut(self, event=None):
+        """Cut: the selection is copied; it is removed only from the line being typed."""
+        if self.text.tag_ranges('sel') and self.text.compare('sel.first', '<', 'input'):
+            self.text.event_generate('<<Copy>>')
+            return 'break'
+        return None
+
+    def paste(self, event=None, selection=False):
+        """Pasted text (Ctrl+V, or the middle button: the selection) goes to the line being typed, never under the
+        pointer; each line it holds is sent in turn, after the previous one's answer, as if typed. What follows the last
+        line break stays on the line, unsent."""
+        try:
+            text = self.text.selection_get(selection='PRIMARY') if selection else self.text.clipboard_get()
+        except tk.TclError:
+            return 'break'
+        if self.busy or self.paging is not None or self.pasted:
+            return 'break'
+        lines = text.replace('\r\n', '\n').replace('\r', '\n').replace('\t', ' ').split('\n')
+        self.protect()
+        if not self.started:  # « Press RETURN to get started! »: the console opens, then the lines follow
+            self.pasted = lines  # the last part, without a line break, is only typed
+            self.submit()
+            return 'break'
+        if self.secret():
+            self.hidden += lines[0]
+        else:
+            self.text.mark_set('insert', 'end-1c')
+            self.text.insert('end', lines[0])
+            self.text.see('end')
+        if len(lines) > 1:
+            self.pasted = lines[1:]
+            self.submit()
+        return 'break'
+
+    def next_pasted(self):
+        """The next line of a paste, once the previous one is answered (the last part, without a line break, is only typed)."""
+        if not self.pasted or self.busy or self.paging is not None or not self.started or not self.window.winfo_exists():
+            return
+        line = self.pasted.pop(0)
+        if not self.pasted:
+            if self.secret():
+                self.hidden += line
+            elif line:
+                self.set_typed(self.typed() + line)
+            return
+        if self.secret():
+            self.hidden = line
+        else:
+            self.set_typed(line)
+        self.submit()
 
     # ---- requests (thread) and replies (Tk) ----
 
@@ -174,8 +239,10 @@ class ConsoleWindow:
         self.prompt = reply['prompt'].rstrip() if reply['prompt'].endswith('# ') or reply['prompt'].endswith('> ') \
             else reply['prompt']
         if reply.get('greeting'):
-            self.write(reply['greeting'] + '\n')  # the banner motd, « User Access Verification »
+            self.write(reply['greeting'] + '\n')  # the banner motd, « User Access Verification », Windows' first lines
         self.write(self.prompt)
+        if self.pasted:
+            self.window.after(1, self.next_pasted)
 
     def answered(self, reply, keep=''):
         if not reply['ok']:
@@ -184,16 +251,20 @@ class ConsoleWindow:
         if reply.get('closed'):
             name = re.match(r'[^\s(>#:]+', self.prompt)  # the hostname the prompt showed (hostname may have changed it)
             name = name[0] if name and not self.prompt.startswith('Password') else self.node
-            self.started, self.prompt = False, ''
+            self.started, self.prompt, self.pasted = False, '', []
             return self.write(f'\n{name} con0 is now available\n\n\n\n\n\nPress RETURN to get started.\n\n\n')
         prompt = reply['prompt']
         self.prompt = prompt[:-1] if prompt.endswith(('# ', '> ')) else prompt
+        if reply.get('reply') == '\f':  # cls / clear: an empty screen, then the prompt
+            self.text.delete('1.0', 'end')
+            self.text.mark_set('input', 'end-1c')
+            return self.prompt_line(keep)
         lines = reply['reply'].split('\n') if reply.get('reply') else []
         self.show(lines, keep)
 
     def show(self, lines, keep=''):
         """Output, a page at a time, then the prompt (and the line kept after « ? »)."""
-        if len(lines) > PAGE:
+        if len(lines) > PAGE and not self.pasted:  # a paste runs on without « --More -- »
             for line in lines[:PAGE]:
                 self.write(line + '\n', 'error' if line.startswith('%') else None)
             self.paging = (lines[PAGE:], keep)
@@ -206,6 +277,8 @@ class ConsoleWindow:
         """The prompt, then the editable line (holding KEEP, the line typed before « ? »)."""
         self.write(self.prompt)
         self.set_typed(keep)
+        if self.pasted and not keep:
+            self.window.after(1, self.next_pasted)
 
     def page(self, key):
         """At « --More-- »: space shows a page, Return one line, any other key stops (as on IOS)."""

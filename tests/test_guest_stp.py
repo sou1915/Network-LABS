@@ -135,7 +135,7 @@ class GuestStpTest(unittest.TestCase):
         self.box['spec'] = lab(loop=False)
         self.type('SW1', ['en', 'conf t', 'spanning-tree vlan 1 priority 4096', 'end'])
         self.assertEqual((self.node('SW1')['spanning_tree']['mode'], self.node('SW2')['spanning_tree']['mode']), ('stp', 'off'))
-        self.assertEqual(self.type('SW2', ['en', 'show spanning-tree'])[-1], 'No spanning tree instance exists.')
+        self.assertTrue(self.type('SW2', ['en', 'show spanning-tree'])[-1].startswith('No spanning tree instance exists.\n% Network LABS'))
         broken = copy.deepcopy(self.box['spec'])  # a loop needs it on every switch
         broken['links'].append([['SW1', 'eth1'], ['SW2', 'eth1']])
         with self.assertRaises(ValueError):

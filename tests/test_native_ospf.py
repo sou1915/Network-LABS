@@ -26,10 +26,13 @@ class OSPFTests(unittest.TestCase):
 
     def test_svi_ospf_rejects_wrong_interface_role_and_combined_network_edits(self):
         from network_labs.appliances.examples import ospf_svi_lab
-        for update in ({'forwarding': False}, {'shutdown': ['vlan20']}, {'switch_backend': 'ovs'}):
+        for update in ({'forwarding': False}, {'switch_backend': 'ovs'}):
             candidate = ospf_svi_lab('/rootfs'); candidate['nodes'][1].update(update)
             with self.subTest(update=update), self.assertRaises(ValueError):
                 validate(candidate)
+        candidate = ospf_svi_lab('/rootfs')
+        candidate['nodes'][1]['shutdown'] = ['vlan20']
+        validate(candidate)  # a shut SVI stays in OSPF, down, as on IOS
         for interface in ('eth0', 'br0', 'vlan99'):
             candidate = ospf_svi_lab('/rootfs')
             candidate['nodes'][1]['ospf']['interfaces'] = {interface: {}}
@@ -57,15 +60,23 @@ class OSPFTests(unittest.TestCase):
         changes = [dict(router_id=123), dict(router_id='224.0.0.1'), dict(router_id='1.1.1.1; include "evil";'),
                    dict(area=1), dict(hello=0), dict(dead=1), dict(hello=5, dead=4), dict(interfaces={}),
                    dict(interfaces={'eth9': {}}), dict(interfaces={'eth0': {'cost': True}}),
-                   dict(interfaces={'eth0': {'passive': 'yes'}}), dict(interfaces={'eth0': {'passive': True}})]
+                   dict(interfaces={'eth0': {'passive': 'yes'}}),
+                   dict(interfaces={'eth0': {'passive': True}}, networks=['10.0.12.0/30'])]
         for change in changes:
             spec = ospf_lab('/rootfs'); spec['nodes'][2]['ospf'].update(change)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate(spec)
-        for change in (dict(forwarding=False), dict(shutdown=['eth0']), dict(startup=[['/bin/true']])):
+        for change in (dict(forwarding=False), dict(startup=[['/bin/true']])):
             spec = ospf_lab('/rootfs'); spec['nodes'][2].update(change)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate(spec)
+        spec = ospf_lab('/rootfs')
+        spec['nodes'][2]['shutdown'] = ['eth0']
+        validate(spec)  # a shut port stays in OSPF (down); the other ports keep their adjacencies
+        spec = ospf_lab('/rootfs')
+        spec['nodes'][2]['ospf']['interfaces']['eth2']['passive'] = False
+        spec['nodes'][2]['ospf']['interfaces'].update(eth0={'passive': True}, eth1={'passive': True})
+        validate(spec)  # passive-interface on two ports, a third still forms neighbours
         spec = ospf_lab('/rootfs'); spec['nodes'][3]['ospf']['router_id'] = '1.1.1.1'
         with self.assertRaisesRegex(ValueError, 'unique'):
             validate(spec)

@@ -67,4 +67,4 @@ class BgpGuestTests(unittest.TestCase):
             self.assertFalse(any(r['status'] == 'ok' for r in grades['broken']['results'] if r['kind'] == 'réel'), grades['broken'])
             self.assertTrue(grades['live']['solved'], grades['live'])
             self.assertIn('Established', shows['R3> display bgp peer'])
-            self.assertIn('B        198.51.100.0/24', shows['R1> show ip route'])
+            self.assertIn('B     198.51.100.0/24', shows['R1> show ip route'])

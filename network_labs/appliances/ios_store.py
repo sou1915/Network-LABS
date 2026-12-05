@@ -436,7 +436,8 @@ def render_global(node):
     """Stored global lines in IOS's order, without the ones IOS prints near the end."""
     current = config(node)
     encrypt = any(l.lower() == 'service password-encryption' for l in current['global'])
-    tail = ('banner ', 'ntp ', 'logging ', 'snmp-server ', 'ip nat ', 'crypto key ', 'ip route ')  # ip route: with the others
+    tail = ('banner ', 'ntp ', 'logging ', 'snmp-server ', 'ip nat ', 'crypto key ', 'ip route ',  # ip route: with the others
+            'ip default-gateway ')  # after the interfaces, as a Catalyst prints it
     order = ('service ', 'enable ', 'username ', 'no ip domain-lookup', 'ip domain-name', 'ip host ', 'ip name-server', 'ip dns ',
              'ip ssh', 'clock ', 'spanning-tree ',
              'vtp ', 'no cdp', 'lldp', 'ip default-gateway', 'ipv6 ')

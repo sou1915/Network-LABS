@@ -103,9 +103,9 @@ class EtherChannelTest(unittest.TestCase):
         self.type('SW1', SW1 + ['en', 'conf t', 'vlan 10', 'int fa0/2', 'switchport trunk allowed vlan 1,10', 'end'])
         self.assertEqual(self.node('SW1')['switchports']['bond1']['allowed'], [1, 10])
         config = self.type('SW1', ['en', 'sh run'])[-1]
-        self.assertIn('interface Port-channel1\n switchport mode trunk', config)
-        self.assertIn('interface FastEthernet0/2\n switchport mode trunk', config)
-        self.assertIn(' switchport trunk allowed vlan 1,10\n channel-group 1 mode active', config)
+        self.assertIn('interface Port-channel1\n switchport trunk allowed vlan 1,10\n switchport mode trunk\n!', config)
+        member = 'interface FastEthernet0/2\n switchport trunk allowed vlan 1,10\n switchport mode trunk\n channel-group 1 mode active'
+        self.assertIn(member, config)
 
     def test_leaving_and_removing_the_bundle(self):
         self.type('SW1', SW1 + ['en', 'conf t', 'int fa0/2', 'no channel-group', 'end'])

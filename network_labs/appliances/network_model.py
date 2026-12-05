@@ -46,7 +46,8 @@ def _frames(node, port):
         switchport = (node.get('switchports') or {}).get(bundle_of(node, port), {'mode': 'access', 'vlan': 1})  # a member: its bundle's
         if switchport['mode'] == 'access':
             return {None: ('switch', node['name'], switchport['vlan'])}
-        allowed = node.get('vlans', []) if switchport['allowed'] == 'all' else switchport['allowed']
+        from .guest_startup import trunk_vlans
+        allowed = trunk_vlans(node, switchport)
         frames = {tag: ('switch', node['name'], tag) for tag in allowed if tag != switchport['native_vlan']}
         frames[None] = ('switch', node['name'], switchport['native_vlan'])
         return frames

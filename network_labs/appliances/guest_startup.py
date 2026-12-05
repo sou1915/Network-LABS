@@ -142,6 +142,13 @@ def leases(socket, interface):
     return rows
 
 
+def trunk_vlans(node, switchport):
+    """The VLANs a trunk carries: those it allows that exist on the switch. IOS takes an allowed list naming VLANs not
+    created yet; their frames cross once the VLAN exists."""
+    declared = node.get('vlans') or [1]
+    return list(declared) if switchport['allowed'] == 'all' else [vid for vid in switchport['allowed'] if vid in declared]
+
+
 def vlan_plan(node):
     """The bridge VLAN entries a switch guest must hold, as {(port, vid, 'pvid' | 'tagged')}; None for one untagged VLAN 1.
 
@@ -157,7 +164,7 @@ def vlan_plan(node):
         if port['mode'] == 'access':
             plan.add((name, port['vlan'], 'pvid'))
             continue
-        allowed = node['vlans'] if port['allowed'] == 'all' else port['allowed']
+        allowed = trunk_vlans(node, port)
         plan.add((name, port['native_vlan'], 'pvid'))
         plan.update((name, vid, 'tagged') for vid in allowed if vid != port['native_vlan'])
     return plan

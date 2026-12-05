@@ -101,6 +101,8 @@ _IOS_L3 = [
 ]
 _IOS_OSPF = [
     ('OSPF', 'exec', 'show ip ospf neighbor', 'Les voisins OSPF et l’état des adjacences (FULL).', ['show ip ospf neighbor'], 'R'),
+    ('OSPF', 'exec', 'show ip ospf interface brief', 'Les ports où OSPF tourne : coût, état (P2P, DR, BDR, DOWN), '
+     'voisins pleins/total.', ['show ip ospf interface brief'], 'R'),
     ('OSPF', 'config', 'router ospf N', 'Démarrer OSPF (zone 0) ; mode config-router. Retirer d’abord les routes statiques : '
      'OSPF apprend les routes.', ['router ospf 1', 'network {net1} {wild1} area 0'], 'R'),
     ('OSPF', 'config-router', 'router-id A.B.C.D', 'Identifiant OSPF du routeur.',
@@ -404,11 +406,29 @@ CATALOGUES = {
     'junos': [
         ('Modes', 'operational', 'configure', 'Entrer en configuration (admin@R1#).', ['configure'], ALL),
         ('Modes', 'configuration', 'commit', 'Appliquer les lignes au nœud en marche.', ['commit'], ALL),
-        ('Modes', 'configuration', 'exit', 'Quitter la configuration (les lignes non validées sont abandonnées).', ['exit'], ALL),
-        ('Vérification', 'operational', 'show configuration', 'La configuration courante (lignes set).', ['show configuration'], ALL),
+        ('Modes', 'configuration', 'commit check', 'Vérifier la configuration candidate sans l’appliquer.', ['commit check'], ALL),
+        ('Modes', 'configuration', 'show', 'La configuration candidate, en accolades (show | display set : en lignes set).',
+         ['show'], ALL),
+        ('Modes', 'configuration', 'show | compare', 'Ce que le prochain commit change (+ ajouté, - retiré).', ['show | compare'],
+         ALL),
+        ('Modes', 'configuration', 'edit HIÉRARCHIE', 'Se placer dans une hiérarchie : les set suivants en partent.',
+         ['edit protocols ospf'], ALL),
+        ('Modes', 'configuration', 'up | top', 'Remonter d’un niveau, ou tout en haut ([edit]).', ['top'], ALL),
+        ('Modes', 'configuration', 'rollback 0', 'Abandonner les changements pas encore validés.', ['rollback 0'], ALL),
+        ('Modes', 'configuration', 'run COMMANDE', 'Une commande opérationnelle sans quitter la configuration.', ['run show route'],
+         ALL),
+        ('Modes', 'configuration', 'exit', 'Remonter au niveau d’avant, puis quitter (les lignes non validées sont abandonnées).',
+         ['exit'], ALL),
+        ('Vérification', 'operational', 'show configuration', 'La configuration validée, en accolades (| display set : en lignes set).',
+         ['show configuration'], ALL),
+        ('Vérification', 'operational', 'show version', 'Le nom, le modèle et la version de Junos.', ['show version'], ALL),
         ('Vérification', 'operational', 'show interfaces terse', 'Les ports, leur adresse et leur état.', ['show interfaces terse'], ALL),
         ('Vérification', 'operational', 'show route', 'La table de routage réelle.', ['show route'], ALL),
+        ('Vérification', 'operational', 'show route | match TEXTE', 'Filtrer une sortie : match, except, find, last N, count.',
+         ['show route | match {gw}'], ALL),
         ('Vérification', 'operational', 'ping A.B.C.D', 'Envoyer des échos ICMP.', ['ping {gw}'], ALL),
+        ('Vérification', 'operational', 'ping A.B.C.D count N', 'N échos (1 à 100).', ['ping {gw} count 3'], ALL),
+        ('Vérification', 'operational', 'ping A.B.C.D rapid', 'Un ! par écho reçu, un . par écho perdu.', ['ping {gw} rapid'], ALL),
         ('Système', 'configuration', 'set system host-name NOM', 'Nom (il doit rester celui du lab).',
          ['set system host-name {name}'], ALL),
         ('Interfaces', 'configuration', 'set interfaces PORT unit 0 family inet address A.B.C.D/N', 'Adresse IPv4 du port.',
@@ -571,9 +591,43 @@ CATALOGUES = {
         ('Services', 'shell', 'ls -l /tftpboot', 'Les fichiers du service TFTP du serveur (cat /tftpboot/NOM pour en lire un).',
          ['ls -l /tftpboot'], 'H'),
         ('Système', 'shell', 'hostname', 'Le nom du nœud.', ['hostname'], 'H'),
+        ('Système', 'shell', 'clear', 'Effacer l’écran du terminal.', ['clear'], 'H'),
         ('Système', 'shell', 'exit', 'Fermer le terminal.', ['exit'], 'H'),
     ],
 }
+# A Windows PC or server (its model): the Command Prompt's commands, in place of the Linux shell's.
+WINDOWS = [
+    ('Vérification', 'shell', 'ipconfig', 'Adresse IPv4, masque et passerelle de chaque carte réseau.', ['ipconfig'], 'H'),
+    ('Vérification', 'shell', 'ipconfig /all', 'Avec l’adresse physique (MAC), le DHCP et le nom du PC.', ['ipconfig /all'], 'H'),
+    ('Vérification', 'shell', 'ping A.B.C.D', 'Envoyer 4 échos ICMP (ping -n N A.B.C.D : N échos).', ['ping {gw}'], 'H'),
+    ('Vérification', 'shell', 'tracert A.B.C.D', 'Le chemin jusqu’à la destination, routeur par routeur.', ['tracert {gw}'], 'H'),
+    ('Vérification', 'shell', 'pathping A.B.C.D', 'Le chemin, puis la perte de paquets à chaque saut.', ['pathping {gw}'], 'H'),
+    ('Vérification', 'shell', 'arp -a', 'La table ARP du PC (voisins et leur adresse physique).', ['arp -a'], 'H'),
+    ('Vérification', 'shell', 'route print', 'La table de routage du PC.', ['route print'], 'H'),
+    ('Vérification', 'shell', 'netstat -an', 'Les connexions et les ports en écoute (lab démarré).', ['netstat -an'], 'H'),
+    ('Adressage', 'shell', 'netsh interface ip set address "Ethernet" static A.B.C.D MASQUE PASSERELLE',
+     'Une adresse fixe, son masque et la passerelle de la carte.',
+     ['netsh interface ip set address "Ethernet" static 192.0.2.10 255.255.255.0 {peer0}'], 'H'),
+    ('Adressage', 'shell', 'netsh interface ip set address "Ethernet" dhcp', 'L’adresse donnée par un serveur DHCP.',
+     ['netsh interface ip set address "Ethernet" dhcp'], 'H'),
+    ('Adressage', 'shell', 'netsh interface ip set dns "Ethernet" static A.B.C.D', 'Le serveur DNS de la carte.',
+     ['netsh interface ip set dns "Ethernet" static {peer0}'], 'H'),
+    ('Adressage', 'shell', 'netsh interface ip show config', 'La configuration IP de chaque carte.', ['netsh interface ip show config'],
+     'H'),
+    ('Adressage', 'shell', 'ipconfig /release', 'Rendre l’adresse obtenue par DHCP.', ['ipconfig /release'], 'H'),
+    ('Adressage', 'shell', 'ipconfig /renew', 'Demander une adresse au serveur DHCP.', ['ipconfig /renew'], 'H'),
+    ('Accès distant', 'shell', 'telnet A.B.C.D', 'Se connecter en Telnet à un routeur ou un switch (exit pour revenir).',
+     ['telnet {gw}'], 'H'),
+    ('Accès distant', 'shell', 'ssh -l NOM A.B.C.D', 'Se connecter en SSH (le compte username du routeur).', ['ssh -l admin {gw}'], 'H'),
+    ('Services', 'shell', 'nslookup NOM [SERVEUR]', 'Demander l’adresse d’un nom au serveur DNS du PC (ou à SERVEUR).',
+     ['nslookup www.lab.local'], 'H'),
+    ('Services', 'shell', 'ping NOM', 'Ping vers un nom (résolu par le serveur DNS du PC).', ['ping www.lab.local'], 'H'),
+    ('Services', 'shell', 'curl http://ADRESSE/PAGE', 'Afficher une page d’un serveur web (nom ou adresse).', ['curl http://{gw}/'], 'H'),
+    ('Système', 'shell', 'hostname', 'Le nom du PC.', ['hostname'], 'H'),
+    ('Système', 'shell', 'ver', 'La version de Windows.', ['ver'], 'H'),
+    ('Système', 'shell', 'cls', 'Effacer l’écran.', ['cls'], 'H'),
+    ('Système', 'shell', 'exit', 'Fermer l’invite de commandes.', ['exit'], 'H'),
+]
 
 # The prompt suffix and catalogue mode each context-entering line gives, per dialect (line order matters).
 CONTEXTS = {
@@ -611,8 +665,9 @@ def entries(node):
     letter = _role_letter(node)
     from .svi import layer3
     layer2 = node.get('role') == 'switch' and node.get('runtime') == 'firecracker' and not layer3(node)
+    from .service_commands import windows
     found = []
-    for topic, mode, text, explanation, example, roles in CATALOGUES[syntax]:
+    for topic, mode, text, explanation, example, roles in (WINDOWS if syntax == 'shell' and windows(node) else CATALOGUES[syntax]):
         if syntax != 'shell' and letter not in roles:
             continue
         if layer2 and (text in LAYER3_ONLY or topic == 'Routage inter-VLAN'):
@@ -639,6 +694,24 @@ def placeholders(node, shown):
     values['peer0'] = str(lan[0])
     values['h0a'], values['h0b'] = str(lan[min(99, len(lan) - 1)]), str(lan[min(149, len(lan) - 1)])
     return values
+
+
+def mode_hint(node, mode, name=None):
+    """How MODE is reached, with this node's own prompt (MODES writes it for an example R1, FW1 or VM1): NAME, or the
+    node's hostname; « C:\\> » for a Windows PC's Command Prompt."""
+    syntax = syntax_of(node)
+    from .service_commands import windows
+    if syntax == 'shell' and windows(node):
+        return 'au démarrage (C:\\>)'
+    if name is None:
+        name = ios_store.hostname(node) if syntax in ('ios', 'eos') else node.get('name', 'R1')
+    return own_prompts(MODES.get(syntax, {}).get(mode, ''), name)
+
+
+def own_prompts(text, name):
+    """TEXT with the example prompts (« R1# », « R1(config)# », « admin@FW1> », « FW1 # », « root@VM1:~# », « <R1> »)
+    written for NAME; the example names elsewhere (« sur R2 ») stay."""
+    return re.sub(r'\b(R1|FW1|VM1)(?=[#>(:\]]| [#>])', lambda match: name, text)
 
 
 def topics(node):
@@ -777,6 +850,7 @@ def check_known_shows():
         if syntax == 'shell':
             continue
         for command in show_commands(syntax):
+            command = command.split(' | ')[0]  # a Junos pipe filters what the command prints
             if command not in vendor_show.COMMANDS[syntax] and command not in running:
                 missing.append((syntax, command))
     return missing
@@ -802,6 +876,27 @@ KEYWORD_HELP = {'ip': 'Configuration IPv4', 'ospf': 'Paramètres OSPF', 'dhcp': 
                 'vlan': 'VLAN', 'interface-brief': '', 'running-config': 'Configuration courante',
                 'configure': 'Entrer en configuration', 'terminal': 'Depuis ce terminal', 'ping': 'Écho ICMP',
                 'traceroute': 'Chemin jusqu’à une destination', 'standby': 'Groupe HSRP (passerelle de secours)'}
+
+
+# What a word after « show » displays, where the command it starts goes on (« show ip ? », « show ip ospf ? »); a word
+# that ends a command takes that command's own help.
+SHOW_HELP = {'show ip': 'Informations IP : routes, interfaces, protocoles', 'show ip bgp': 'La table BGP',
+             'show ip dhcp': 'Le serveur DHCP', 'show ip eigrp': 'Informations EIGRP', 'show ip interface': 'L’état IP des interfaces',
+             'show ip nat': 'Informations NAT', 'show ip ospf': 'Informations OSPF', 'show ip ospf interface': 'Les interfaces OSPF',
+             'show ip route': 'La table de routage IP', 'show ip route connected': 'Les réseaux directement connectés',
+             'show ip route static': 'Les routes statiques', 'show ip route rip': 'Les routes RIP',
+             'show ip route eigrp': 'Les routes EIGRP', 'show ip route ospf': 'Les routes OSPF', 'show ip route bgp': 'Les routes BGP',
+             'show mac': 'Informations MAC', 'show cdp': 'Informations CDP', 'show etherchannel': 'Informations EtherChannel',
+             'show ntp': 'Informations NTP', 'show port-security interface': 'Un port sécurisé',
+             'show interfaces trunk': 'Les ports trunk : VLAN natif et VLAN autorisés', 'show standby': 'Les groupes HSRP',
+             'show vrrp': 'Les groupes VRRP', 'show running-config': 'La configuration courante',
+             'show vlan': 'Les VLAN et leurs ports', 'show spanning-tree': 'L’arbre recouvrant (spanning tree)'}
+# IOS takes these in privileged EXEC (R1#) only: at R1> they are « Invalid input » and « ? » leaves them out.
+PRIVILEGED = ('configure', 'show running-config', 'show startup-config', 'copy', 'erase', 'write', 'reload', 'debug', 'undebug')
+
+
+def privileged_only(syntax):
+    return any(syntax == word or syntax.startswith(word + ' ') for word in PRIVILEGED)
 
 
 def _tokens(syntax):
@@ -917,24 +1012,34 @@ def _next_keywords(tokens, words):
     return found
 
 
-def ios_help(node, mode, typed):
+def ios_help(node, mode, typed, privileged=True):
     """What « ? » shows on IOS: after a space, the next words with what they do (and <cr> when the command can end);
-    right after a word, the keywords that complete it."""
+    right after a word, the keywords that complete it. In user EXEC (R1>, not PRIVILEGED) the privileged commands
+    are left out."""
     words = typed.split()
+    known = [e for e in _ios_entries(node, mode, own=True) if privileged or not privileged_only(e['syntax'])]
     if typed and not typed.endswith(' '):
         partial, words = words[-1].lower(), expand(node, ' '.join(words[:-1]), mode).split()  # « sh ip ro? »: abbreviations too
-        options = sorted({o for e in _ios_entries(node, mode, own=True) for v in _variants(e['syntax'])
+        options = sorted({o for e in known for v in _variants(e['syntax'])
                           for o in _next_keywords(_tokens(v), words)
                           if o.startswith(partial)})
         return '  '.join(options) if options else '% Unrecognized command'
     words = expand(node, ' '.join(words), mode).split()  # « sh mac address-table ? » as « show mac address-table ? »
     rows, complete = {}, False
-    for entry, tokens in [(e, _tokens(v)) for e in _ios_entries(node, mode, own=True) for v in _variants(e['syntax'])]:
+    for entry, tokens in [(e, _tokens(v)) for e in known for v in _variants(e['syntax'])]:
         status, _ = _match(tokens, words)
         if status == 'ok' and words:
             complete = True
         for word in _next_keywords(tokens, words):
-            rows.setdefault(word, KEYWORD_HELP.get(word) or entry['help'])
+            path = ' '.join([*words, word]).lower()
+            if words[:1] != ['show']:
+                rows.setdefault(word, KEYWORD_HELP.get(word) or entry['help'])
+            elif path in SHOW_HELP:  # « show ip ? »: what each word displays, not what it configures
+                rows[word] = SHOW_HELP[path]
+            elif len(tokens) == len(words) + 1:  # the word ends this command: its own help
+                rows[word] = entry['help']
+            else:
+                rows.setdefault(word, entry['help'])
         if status in ('incomplete', 'ok'):
             index = _position(tokens, words)
             if index is not None and index < len(tokens) and _keyword(tokens[index].strip('[]')) is None:

@@ -126,7 +126,8 @@ class Server:
         console = self.session(key, fresh=request['op'] == 'open')
         if request['op'] == 'open':
             from .vendor_config import TITLES
-            title = TITLES.get(console.syntax, 'shell BusyBox de la micro-VM')
+            title = 'Invite de commandes Windows' if getattr(console, 'windows', False) else \
+                TITLES.get(console.syntax, 'shell BusyBox de la micro-VM')
             greeting = console.greeting() if hasattr(console, 'greeting') else ''
             return {'ok': True, 'prompt': console.prompt(), 'greeting': greeting,
                     'banner': f'{node} · {title}. « ? » : les commandes du mode · « help SUJET » · Tab : compléter.'}

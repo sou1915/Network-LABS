@@ -1,4 +1,5 @@
-"""Real OSPF between three router guests (BIRD in each guest): the mission fails, then the IOS fix converges and VM2 reaches VM3."""
+"""Real OSPF between three router guests (BIRD in each guest): the mission fails, then the IOS fix converges and VM2 reaches VM3.
+The fix also types a static route on R1, as CCNA labs do beside OSPF: both live in the guest, and only the static one is saved."""
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,9 @@ from network_labs.appliances.runtime import Manager
 from tests.test_native_microvm_missions import wait_ready
 
 MISSION = 'ospf-multi-constructeurs'
-SOLUTION = 'router ospf 1\n network 192.0.2.0 0.0.0.255 area 0\n network 203.0.113.0 0.0.0.3 area 0\n passive-interface gi0/0/0'
+SOLUTION = ('router ospf 1\n network 192.0.2.0 0.0.0.255 area 0\n network 203.0.113.0 0.0.0.3 area 0\n passive-interface gi0/0/0\n'
+            'ip route 10.250.0.0 255.255.0.0 203.0.113.2')
+STATIC = {'network': '10.250.0.0/16', 'gateway': '203.0.113.2'}
 
 
 @unittest.skipUnless(os.environ.get('NETWORK_LABS_MICROVM_TESTS') == '1', 'Opt-in real KVM test')
@@ -70,9 +73,10 @@ class OspfGuestTests(unittest.TestCase):
                                 manager.state = None
                                 save_observed(manager)
                                 restored = load_startup(spec['name'])
-                                # OSPF's routes are learned again on every boot: none is saved as a static route.
+                                # OSPF's routes are learned again on every boot: none is saved as a static route; R1's own
+                                # static route, typed beside OSPF, is.
                                 saved = [n.get('guest_network', {}).get('routes', []) for n in restored['nodes'][:3]]
-                                self.assertEqual(saved, [[], [], []])
+                                self.assertEqual(saved, [[STATIC], [], []])
                                 self.assertEqual(restored['nodes'][0]['ospf'], spec['nodes'][0]['ospf'])
                         finally:
                             if manager.directory.exists():
@@ -85,4 +89,5 @@ class OspfGuestTests(unittest.TestCase):
             self.assertTrue(results['fixed']['solved'], results['fixed'])
             self.assertTrue(results['live']['solved'], results['live'])
             self.assertIn('FULL', shows['R1> show ip ospf neighbor'])
-            self.assertIn('O        198.51.100.0/24', shows['R1> show ip route'])
+            self.assertIn('O     198.51.100.0/24', shows['R1> show ip route'])
+            self.assertRegex(shows['R1> show ip route'], r'S\s+10\.250\.0\.0/16 \[1/0\] via 203\.0\.113\.2')  # beside OSPF's
