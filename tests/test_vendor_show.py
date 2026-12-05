@@ -88,6 +88,17 @@ class FormatTest(unittest.TestCase):
                 node = validate(lab)['nodes'][0]
                 self.assertIn(expected, vendor_show.show(node, observed(node), command))
 
+    def test_junos_terse_shows_a_shut_port_down_in_admin(self):
+        lab = router_chain_example(KERNEL, DISK)
+        lab['nodes'][0].update(model='juniper-mx204', shutdown=['eth1'])
+        node = validate(lab)['nodes'][0]
+        replies = {'addresses': ADDRESSES.replace('eth1: <BROADCAST,MULTICAST,UP,LOWER_UP>', 'eth1: <BROADCAST,MULTICAST>'),
+                   'routes': ROUTES}
+        text = vendor_show.show(node, observed(node, replies), 'show interfaces terse')
+        self.assertTrue(text.startswith('Interface               Admin Link Proto    Local                 Remote\n'), text)
+        self.assertRegex(text, r'\nxe-0/0/0 +up +up\n')
+        self.assertRegex(text, r'\nxe-0/0/1 +down +down\nxe-0/0/1\.0 +up +down +inet +203\.0\.113\.1/30$')
+
     def test_vrp_writes_its_ports_in_full_except_in_display_vlan(self):
         _, node = router('huawei-ar6120')
         node['shutdown'] = ['eth1']

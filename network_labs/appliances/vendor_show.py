@@ -396,10 +396,12 @@ def _forti_routes(node, observation, name):
 
 
 def _junos_terse(node, observation, name):
-    lines = [f'{"Interface":<24}{"Admin":<6}{"Link":<5}{"Proto":<9}Local']
+    """« show interfaces terse »: a port shut from the GUI is down in Admin too (its unit stays up, as on Junos)."""
+    lines = [f'{"Interface":<24}{"Admin":<6}{"Link":<5}{"Proto":<9}{"Local":<22}Remote']
     for interface in observation['interfaces']:
         state = 'up' if interface['up'] else 'down'
-        lines.append(f'{name(interface["port"]):<24}{"up":<6}{state}')
+        admin = 'down' if interface['port'] in (node.get('shutdown') or []) else 'up'
+        lines.append(f'{name(interface["port"]):<24}{admin:<6}{state}')
         for address in interface['addresses']:
             lines.append(f'{name(interface["port"]) + ".0":<24}{"up":<6}{state:<5}{"inet":<9}{address}')
     return '\n'.join(lines)
