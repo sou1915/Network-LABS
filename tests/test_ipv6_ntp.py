@@ -14,6 +14,7 @@ from network_labs.appliances.runtime import oci_config
 from network_labs.appliances.spec import validate
 from network_labs.appliances.__main__ import main
 from test_native_ntp_socket import HEADER
+from host_ipv6 import IPV6, NO_IPV6
 
 
 class IPv6NTPTests(unittest.TestCase):
@@ -31,6 +32,7 @@ class IPv6NTPTests(unittest.TestCase):
             self.assertEqual(main(['example','--ipv6-ntp','--rootfs','/rootfs']),0)
         self.assertEqual(json.loads(output.getvalue()),spec)
 
+    @unittest.skipUnless(IPV6, NO_IPV6)
     def test_ipv6_udp_table_decodes_native_word_order_and_real_socket(self):
         packed=socket.inet_pton(socket.AF_INET6,'2001:db8:20::20')
         code=''.join(f'{struct.unpack("=I",packed[i:i+4])[0]:08X}' for i in range(0,16,4))

@@ -17,6 +17,7 @@ from network_labs.appliances.spec import validate
 from network_labs.appliances.__main__ import main
 from network_labs.appliances.service_findings import findings
 from test_native_service_probe import manager_with_probes
+from host_ipv6 import IPV6, NO_IPV6
 
 
 @contextmanager
@@ -59,6 +60,7 @@ def dns6(mode='answer'):
 
 
 class IPv6ProbeTests(unittest.TestCase):
+    @unittest.skipUnless(IPV6, NO_IPV6)
     def test_real_ipv6_aaaa_segmented_tcp_and_matched_tc_only_retry(self):
         for transport in ('tcp','auto'):
             with dns6() as seen:
@@ -73,6 +75,7 @@ class IPv6ProbeTests(unittest.TestCase):
                 self.assertEqual(result['status'],'unknown',result);self.assertNotIn('addresses',result)
                 self.assertEqual(result['fallback'],mode!='wrong-question')
 
+    @unittest.skipUnless(IPV6, NO_IPV6)
     def test_real_http_ipv6_literal_has_bracketed_host_header(self):
         errors=[];headers=[]
         with socket.socket(socket.AF_INET6,socket.SOCK_STREAM) as server:

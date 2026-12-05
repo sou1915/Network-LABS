@@ -13,6 +13,7 @@ from network_labs.appliances.tftp_worker import read as wire_read
 from network_labs.appliances.tftp import read, render
 from network_labs.appliances.__main__ import main
 from test_native_verify import manager_for, completed
+from host_ipv6 import IPV6, NO_IPV6
 
 
 def exchange(data, *, error=None, inject_other_tid=False, repeat_final=False, family='ipv4'):
@@ -63,6 +64,7 @@ def exchange(data, *, error=None, inject_other_tid=False, repeat_final=False, fa
 
 
 class NativeTftpTests(unittest.TestCase):
+    @unittest.skipUnless(IPV6, NO_IPV6)
     def test_ipv6_tuple_pinning_duplicate_final_and_binary_hash(self):
         payload=b'\x00\xffIPv6'*140
         result,_=exchange(payload,family='ipv6',inject_other_tid=True,repeat_final=True)
