@@ -325,7 +325,10 @@ brief`, `show ip route`, `show vlan brief` (switches; abbreviations such as `sh 
 FortiOS `get system interface`, `get router info routing-table all`; Junos `show interfaces terse`,
 `show route`; RouterOS `/interface print`, `/ip address print`, `/ip route print`; EOS `show ip
 interface brief`, `show ip route`, `show vlan`; VRP `display ip interface brief`, `display ip
-routing-table`, `display vlan`; OSPF neighbours on router guests running OSPF (see above); PAN-OS `show interface all`, `show routing route`. One sudo-confirmed
+routing-table`, `display vlan`; OSPF neighbours on router guests running OSPF (see above); PAN-OS `show interface all`, `show routing route`.
+Route tables list what OSPF, BGP or RIP learned beside connected and static routes (RouterOS `ADo`, `ADb`, `ADr`) and go by
+network, as the devices print them; EOS puts the default route under « Gateway of last resort: », FortiOS prints its
+« Routing table for VRF=0 » line and each static route's priority and weight. One sudo-confirmed
 `show` request reads the node (micro-VM agent read-only requests, or `ip -j` in a container); later
 commands format that observation locally until **Relire**. Vendor `ping` (`ping`, `execute ping`, `/ping`,
 `ping host`) sends five real one-second echo requests from the running node (guest agent or the

@@ -60,12 +60,16 @@ class FormatTest(unittest.TestCase):
         expectations = {'juniper-mx204': ('show route', '198.51.100.0/24    *[Static/5]'),
                         'mikrotik-ccr': ('/ip route print', 'A S  198.51.100.0/24'),
                         'mikrotik-chr': ('/ip address print', '192.0.2.1/24'),
-                        'juniper-vsrx': ('show interfaces terse', 'ge-0/0/1.0')}
+                        'juniper-vsrx': ('show interfaces terse', 'ge-0/0/1.0'),
+                        'fortigate': ('get router info routing-table all',  # FortiOS 7: the VRF, then by network
+                                      'Routing table for VRF=0\nC       192.0.2.0/24 is directly connected, port1\n'
+                                      'S       198.51.100.0/24 [10/0] via 203.0.113.2, port2, [1/0]\n'
+                                      'C       203.0.113.0/30 is directly connected, port2')}
         for model, (command, expected) in expectations.items():
             with self.subTest(model=model):
                 lab = router_chain_example(KERNEL, DISK)
                 lab['nodes'][0]['model'] = model
-                if model == 'juniper-vsrx':
+                if model in ('juniper-vsrx', 'fortigate'):
                     lab['nodes'][0].update(role='firewall', firewall={'default': 'drop', 'stateful': True, 'rules': [], 'nat': []})
                 node = validate(lab)['nodes'][0]
                 self.assertIn(expected, vendor_show.show(node, observed(node), command))

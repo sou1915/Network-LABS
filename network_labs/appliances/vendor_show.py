@@ -370,14 +370,29 @@ def _forti_interfaces(node, observation, name):
     return '\n'.join(lines)
 
 
+FORTI_CODES = '\n'.join([
+    'Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP',
+    '       O - OSPF, IA - OSPF inter area',
+    '       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2',
+    '       E1 - OSPF external type 1, E2 - OSPF external type 2',
+    '       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area',
+    '       * - candidate default'])
+
+
+def _by_network(entries):
+    """Routes in the order a routing table lists them: by network address, then by mask."""
+    return sorted(entries, key=lambda entry: (int(ipaddress.IPv4Network(entry[1]).network_address),
+                                              ipaddress.IPv4Network(entry[1]).prefixlen))
+
+
 def _forti_routes(node, observation, name):
-    lines = ['Codes: K - kernel, C - connected, S - static', '']
-    for route in _static(observation):
-        code = 'S*' if route['network'] == '0.0.0.0/0' else 'S '
-        lines.append(f'{code}      {route["network"]} [10/0] via {route["gateway"]}, {name(route["port"])}')
-    for network, _, port in _connected(observation):
-        lines.append(f'C       {network} is directly connected, {name(port)}')
-    return '\n'.join(lines)
+    """« get router info routing-table all »: FortiOS 7's legend, its VRF line and the routes by network (a static route
+    ends with its priority and weight)."""
+    entries = [('S*' if r['network'] == '0.0.0.0/0' else 'S', r['network'], f'[10/0] via {r["gateway"]}, {name(r["port"])}, [1/0]')
+               for r in _static(observation)]
+    entries += [('C', network, f'is directly connected, {name(port)}') for network, _, port in _connected(observation)]
+    return '\n'.join([FORTI_CODES, '', 'Routing table for VRF=0'] + [f'{code:<8}{network} {rest}' for code, network, rest in
+                                                                   _by_network(entries)])
 
 
 def _junos_terse(node, observation, name):
@@ -426,11 +441,15 @@ def _ros_addresses(node, observation, name):
 
 
 def _ros_routes(node, observation, name):
-    lines = ['Flags: X - disabled, A - active, D - dynamic, C - connect, S - static',
+    """« /ip route print »: every active route by destination, the ones OSPF and BGP learned too (ADo, ADb)."""
+    lines = ['Flags: X - disabled, A - active, D - dynamic, C - connect, S - static, r - rip, b - bgp, o - ospf, m - mme, '
+             'B - blackhole, U - unreachable, P - prohibit',
              f' #      {"DST-ADDRESS":<19}{"PREF-SRC":<16}{"GATEWAY":<19}DISTANCE']
     rows = [('ADC', network, address, name(port), 0) for network, address, port in _connected(observation)]
     rows += [('A S', r['network'], '', r['gateway'], 1) for r in _static(observation)]
-    for index, (flags, network, source, gateway, distance) in enumerate(rows):
+    for flags, distance, found in (('ADr', 120, _rip), ('ADo', 110, _ospf), ('ADb', 20, _bgp)):
+        rows += [(flags, r['network'], '', r['gateway'], distance) for r in found(observation)]
+    for index, (flags, network, source, gateway, distance) in enumerate(_by_network(rows)):
         lines.append(f'{index:>2} {flags:<4} {network:<19}{source:<16}{gateway:<19}{distance:>8}')
     return '\n'.join(lines)
 
@@ -446,20 +465,30 @@ def _eos_brief(node, observation, name):
     return '\n'.join(lines)
 
 
+EOS_CODES = '\n'.join([
+    'Codes: C - connected, S - static, K - kernel,',
+    '       O - OSPF, IA - OSPF inter area, E1 - OSPF external type 1,',
+    '       E2 - OSPF external type 2, N1 - OSPF NSSA external type 1,',
+    '       N2 - OSPF NSSA external type2, B - Other BGP Routes,',
+    '       B I - iBGP, B E - eBGP, R - RIP, I L1 - IS-IS level 1,',
+    '       I L2 - IS-IS level 2, O3 - OSPFv3, A B - BGP Aggregate,',
+    '       A O - OSPF Summary, NG - Nexthop Group Static Route,',
+    '       V - VXLAN Control Service, M - Martian,',
+    '       DH - DHCP client installed default route,',
+    '       DP - Dynamic Policy Route, L - VRF Leaked'])
+
+
 def _eos_route(node, observation, name):
-    lines = ['VRF: default', 'Codes: C - connected, S - static, O - OSPF, B E - BGP external', '']
-    default = next((r for r in observation['routes'] if r['network'] == '0.0.0.0/0'), None)
-    lines += [f'Gateway of last resort is {default["gateway"]} to network 0.0.0.0/0' if default
-              else 'Gateway of last resort is not set', '']
-    for route in _static(observation):
-        lines.append(f' S        {route["network"]} [1/0] via {route["gateway"]}, {name(route["port"])}')
-    for route in _ospf(observation):
-        lines.append(f' O        {route["network"]} [110/{_metric(route)}] via {route["gateway"]}, {name(route["port"])}')
-    for route in _bgp(observation):
-        lines.append(f' B E      {route["network"]} [200/0] via {route["gateway"]}, {name(route["port"])}')
-    for network, _, port in _connected(observation):
-        lines.append(f' C        {network} is directly connected, {name(port)}')
-    return '\n'.join(lines)
+    """« show ip route »: the default route under « Gateway of last resort: », the others by network, as EOS 4.2x."""
+    entries = [('S', r['network'], f'[1/0] via {r["gateway"]}, {name(r["port"])}') for r in _static(observation)]
+    entries += [('O', r['network'], f'[110/{_metric(r)}] via {r["gateway"]}, {name(r["port"])}') for r in _ospf(observation)]
+    entries += [('B E', r['network'], f'[200/0] via {r["gateway"]}, {name(r["port"])}') for r in _bgp(observation)]
+    entries += [('C', network, f'is directly connected, {name(port)}') for network, _, port in _connected(observation)]
+    rows = [(network, f' {code:<9}{network} {rest}') for code, network, rest in _by_network(entries)]
+    default = [row for network, row in rows if network == '0.0.0.0/0']
+    lines = ['VRF: default', EOS_CODES, '']
+    lines += ['Gateway of last resort:', *default, ''] if default else ['Gateway of last resort is not set', '']
+    return '\n'.join(lines + [row for network, row in rows if network != '0.0.0.0/0'])
 
 
 def _vlan_members(observation, name):
