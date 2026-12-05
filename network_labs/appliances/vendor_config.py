@@ -77,6 +77,16 @@ def ios_name(label):
     return IOS_NAMES.get(match[1], match[1]) + match[2] if match and match[1] in IOS_NAMES else label
 
 
+VRP_NAMES = {'GE': 'GigabitEthernet', 'XGE': 'XGigabitEthernet', 'Eth': 'Ethernet'}
+
+
+def vrp_name(label):
+    """A Huawei port as VRP writes it in its configuration, view prompts and most tables: GE0/0/1 -> GigabitEthernet0/0/1
+    (display vlan keeps GE0/0/1; other names unchanged)."""
+    match = re.fullmatch(r'([A-Za-z]+)(\d[\d/.:]*)', label)
+    return VRP_NAMES[match[1]] + match[2] if match and match[1] in VRP_NAMES else label
+
+
 SHORT_NAMES = {'GigabitEthernet': 'Gi', 'FastEthernet': 'Fa', 'TenGigabitEthernet': 'Te', 'Ethernet': 'Et', 'Port-channel': 'Po'}
 
 

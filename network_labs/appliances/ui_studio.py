@@ -292,7 +292,8 @@ class StudioChrome:
         tk.Frame(bar, bg=LINE, height=1).pack(side='bottom', fill='x')
         inner = tk.Frame(bar, bg=PANEL)
         inner.pack(fill='both', expand=True, padx=(20, 14), pady=10)
-        tk.Label(inner, textvariable=self.project_title, bg=PANEL, fg=COLOURS['TITLE'], font=(self.font, 12, 'bold')).pack(side='left')
+        self.studio_title = tk.Label(inner, textvariable=self.project_title, bg=PANEL, fg=COLOURS['TITLE'], font=(self.font, 12, 'bold'))
+        self.studio_title.pack(side='left')
         self.studio_page = tk.StringVar(value='/  Topologie')  # the page, for the rail's tips; the rail shows it
         style = ttk.Style(self.root)
         for name, element in (('Studio.Start.TButton', 'Soft.start'), ('Studio.Stop.TButton', 'Soft.stop')):
@@ -309,7 +310,20 @@ class StudioChrome:
         self.modes = Choice(inner, (('design', 'Concevoir'), ('simulate', 'Simuler'), ('live', 'Lab en direct')), self.choose_mode,
                             font=self.font, height=36)
         self.modes.place(relx=.5, rely=.5, anchor='center')
+        for widget in (inner, self.studio_title, self.studio_chip):  # the name, the state and the window change width
+            widget.bind('<Configure>', lambda event: self.place_modes(), add='+')
         return bar
+
+    def place_modes(self):
+        """The mode switch in the middle of the bar; in the middle of the room between the project's name and the lab's
+        state when the middle would run over one of them (a window 1024 pixels wide)."""
+        half = self.modes.winfo_reqwidth() / 2
+        left = self.studio_title.winfo_x() + self.studio_title.winfo_width() + 12
+        right = self.studio_chip.winfo_x() - 12
+        middle = self.modes.master.winfo_width() / 2
+        if middle - half < left or middle + half > right:
+            middle = (left + right) / 2
+        self.modes.place_configure(relx=0, x=round(middle))
 
     def choose_mode(self, mode):
         """Concevoir: the canvas and the device dock. Simuler: the packet simulation, a tab under the canvas. Lab en

@@ -17,8 +17,7 @@ CLEAR = '\f'  # a reply that empties the terminal's screen (cls on Windows, clea
 # What « ver » and the Command Prompt's first lines say, per Windows model.
 WINDOWS_VERSIONS = {'windows-11': '10.0.22631.4460', 'windows-10': '10.0.19045.5131', 'windows-server': '10.0.20348.2849'}
 
-# VRP's names in a view's prompt: a port's full name (its tables say GE0/0/1), its logical interfaces as it writes them.
-VRP_PORTS = {'GE': 'GigabitEthernet', 'XGE': 'XGigabitEthernet', 'Eth': 'Ethernet'}
+# VRP's names in a view's prompt: a port's full name (vendor_config.vrp_name), its logical interfaces as it writes them.
 VRP_LOGICAL = {'vlanif': 'Vlanif', 'loopback': 'LoopBack', 'eth-trunk': 'Eth-Trunk', 'tunnel': 'Tunnel', 'null': 'NULL'}
 
 
@@ -30,12 +29,10 @@ def vrp_view_name(node, typed):
         label = port_names(node)[vendor_config._port(node, typed)]
     except (ValueError, KeyError):
         label = None
-    match = re.fullmatch(r'([A-Za-z-]+?)(\d[\d/.:]*)', label or typed)
-    if match is None:
-        return typed
     if label:
-        return VRP_PORTS.get(match[1], match[1]) + match[2]
-    return VRP_LOGICAL.get(match[1].lower(), match[1]) + match[2]
+        return vendor_config.vrp_name(label)
+    match = re.fullmatch(r'([A-Za-z-]+?)(\d[\d/.:]*)', typed)
+    return VRP_LOGICAL.get(match[1].lower(), match[1]) + match[2] if match else typed
 
 
 class Console(JunosConsole):

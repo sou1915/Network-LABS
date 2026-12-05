@@ -373,6 +373,37 @@ class WorkbenchGUITests(unittest.TestCase):
                     self.assertFalse(x1 < cx2 and x2 > cx1 and y1 < cy2 and y2 > cy1, (canvas.gettags(item), size))
                     self.assertTrue(0 <= x1 and x2 <= canvas.winfo_width() and 0 <= y1 and y2 <= canvas.winfo_height())
 
+    def test_the_mode_switch_never_covers_the_project_name_or_the_lab_state(self):
+        """On a 1024×768 screen the window is 960 pixels wide: the switch moves into the room between the name and the
+        state; with room enough it stays in the middle of the bar."""
+        window = self.window
+        for size in ('960x600', '1024x600', '1366x740'):
+            with self.subTest(size=size):
+                window.window.geometry(size)
+                self.root.update()
+                modes, title, chip = window.modes, window.studio_title, window.studio_chip
+                self.assertGreaterEqual(modes.winfo_x(), title.winfo_x() + title.winfo_width(), size)
+                self.assertLessEqual(modes.winfo_x() + modes.winfo_width(), chip.winfo_x(), size)
+        self.assertAlmostEqual(modes.winfo_x() + modes.winfo_width() / 2, modes.master.winfo_width() / 2, delta=1)
+
+    def test_the_port_table_lists_as_many_ports_as_the_panel_holds(self):
+        """A 16-port switch: far more than the six rows the table used to stop at, and the panel's note stays below."""
+        from network_labs.appliances import progress
+        from network_labs.appliances.ui_quick import blank_project
+        window = self.window
+        window.window.geometry('1366x740')
+        window.load_spec(blank_project())
+        paths = {'missions': {}, 'paths': {'kernel': '/assets/vmlinux', 'disk': '/assets/guest.ext4'}, 'seen': []}
+        with patch.object(progress, 'load', return_value=paths):
+            window.quick_add('switch', 'huawei-s5700')
+        self.root.update()
+        table, note = window.overview_ports, window.note_label
+        self.assertEqual(len(table.get_children()), 16)
+        row = int(self.root.tk.call('ttk::style', 'lookup', 'Native.Treeview', '-rowheight') or 20)
+        self.assertGreaterEqual(table.winfo_height(), 12 * row)
+        self.assertTrue(note.winfo_ismapped())
+        self.assertLessEqual(table.winfo_y() + table.winfo_height(), note.winfo_y())
+
     def test_another_project_closes_the_previous_projects_terminals_and_the_cli_button_opens_the_docked_cli(self):
         from network_labs.appliances import progress, ui
         from network_labs.appliances.ui_quick import blank_project

@@ -178,12 +178,15 @@ def _vlans(node, listing):
 
 # ---- formatting ----
 
-def _names(node):
+def _names(node, full=True):
     names = port_names(node)
     if dialect(node) == 'ios':
         from .vendor_config import ios_name
         names = {port: ios_name(label) for port, label in names.items()}  # IOS writes its ports in full
         names.update({svi: ios_name(svi) for svi in node.get('svis') or {}})  # vlan1 -> Vlan1
+    elif dialect(node) == 'vrp' and full:  # GigabitEthernet0/0/1; display vlan keeps GE0/0/1
+        from .vendor_config import vrp_name
+        names = {port: vrp_name(label) for port, label in names.items()}
 
     def name(port):
         parent, dot, vid = (port or '').partition('.')
@@ -480,11 +483,18 @@ def _eos_vlan(node, observation, name):
 
 
 def _vrp_brief(node, observation, name):
-    lines = ['*down: administratively down', f'{"Interface":<26}{"IP Address/Mask":<20}{"Physical":<10}Protocol']
+    """With VRP's legend and counts; a port shut by « shutdown » reads *down."""
+    up = sum(1 for interface in observation['interfaces'] if interface['up'])
+    down = len(observation['interfaces']) - up
+    lines = ['*down: administratively down', '^down: standby', '(l): loopback', '(s): spoofing']
+    lines += [f'The number of interface that is {state} in {layer} is {count}'
+              for layer in ('Physical', 'Protocol') for state, count in (('UP', up), ('DOWN', down))]
+    lines += ['', f'{"Interface":<34}{"IP Address/Mask":<21}{"Physical":<11}Protocol']
     for interface in observation['interfaces']:
         address = interface['addresses'][0] if interface['addresses'] else 'unassigned'
         state = 'up' if interface['up'] else 'down'
-        lines.append(f'{name(interface["port"]):<26}{address:<20}{state:<10}{state}')
+        physical = '*down' if interface['port'] in (node.get('shutdown') or []) else state
+        lines.append(f'{name(interface["port"]):<34}{address:<21}{physical:<11}{state}')
     return '\n'.join(lines)
 
 
@@ -504,12 +514,30 @@ def _vrp_route(node, observation, name):
 
 
 def _vrp_vlan(node, observation, name):
-    members, tagged = _vlan_members(observation, name)
-    lines = ['U: Up;  D: Down;  TG: Tagged;  UT: Untagged', f'{"VID":<5}{"Type":<10}Ports', '-' * 60]
-    for vid in sorted(members):
-        ports = [f'UT:{port}(U)' for port in members[vid]]
-        ports += [f'TG:{name(p)}(U)' for p in sorted(tagged) if any(e['port'] == p and e['vlan'] == vid for e in observation['vlans'])]
-        lines.append(f'{vid:<5}{"common":<10}' + '  '.join(ports))
+    """As an S-series switch prints it: each VLAN's untagged ports, then its tagged ones, four to a line, (U) or (D) as the
+    port is (a trunk's PVID VLAN is untagged on it); display vlan abbreviates the ports: GE0/0/1."""
+    name = _names(node, full=False)
+    up = {interface['port']: interface['up'] for interface in observation['interfaces']}
+    order = list(node['interfaces'])
+    vlans = {vid: ([], []) for vid in {1, *(node.get('vlans') or [])}}
+    for entry in sorted(observation['vlans'], key=lambda entry: order.index(entry['port'])):
+        vlans.setdefault(entry['vlan'], ([], []))[0 if entry['untagged'] else 1].append(entry['port'])
+    rule = '-' * 80
+    lines = [f'The total number of vlans is : {len(vlans)}', rule,
+             'U: Up;         D: Down;         TG: Tagged;         UT: Untagged;',
+             'MP: Vlan-mapping;               ST: Vlan-stacking;', '#: ProtocolTransparent-vlan;    *: Management-vlan;', rule, '',
+             'VID  Type    Ports', rule]
+    for vid in sorted(vlans):
+        head = f'{vid:<5}{"common":<8}'
+        for tag, ports in zip(('UT:', 'TG:'), vlans[vid]):
+            cells = [f'{name(port) + ("(U)" if up.get(port) else "(D)"):<16}' for port in ports]
+            for start in range(0, len(cells), 4):
+                lines.append((head + (tag if start == 0 else '   ') + ''.join(cells[start:start + 4])).rstrip())
+                head = ' ' * 13
+        if head != ' ' * 13:  # a VLAN without ports
+            lines.append(head.rstrip())
+    lines += ['', 'VID  Status  Property      MAC-LRN Statistics Description', rule]
+    lines += [f'{vid:<5}{"enable":<8}{"default":<14}{"enable":<8}{"disable":<11}VLAN {vid:04d}' for vid in sorted(vlans)]
     return '\n'.join(lines)
 
 

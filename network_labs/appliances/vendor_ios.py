@@ -9,7 +9,7 @@ from .native_models import port_names
 from .vendor_config import (
     _acl_address, _bgp_finish, _bgp_neighbor, _bgp_network, _bgp_policy, _delete_route, _ios_pools, _is_ipv4,
     _mask_of_wildcard, _network, _ospf_area, _ospf_enabled, _ospf_finish, _ospf_network, _ospf_policy, _port,
-    _prefix, _set_address, _upsert_route, _wildcard, ios_name, routes)
+    _prefix, _set_address, _upsert_route, _wildcard, ios_name, routes, vrp_name)
 
 
 def _switchport_lines(switchport):
@@ -133,23 +133,26 @@ def _render_ios(node, eos=False):
 
 
 def _render_vrp(node):
-    shown = port_names(node)
-    lines = ['# Network LABS · sous-ensemble VRP', '# le nœud exécute Linux, pas Huawei VRP', f'sysname {node["name"]}', '#']
+    """As display current-configuration prints it: ports in full (GigabitEthernet0/0/1), the global settings indented."""
+    shown = {port: vrp_name(label) for port, label in port_names(node).items()}
+    lines = ['# Network LABS · sous-ensemble VRP', '# le nœud exécute Linux, pas Huawei VRP', '#', f' sysname {node["name"]}', '#']
     vlans = [vid for vid in node.get('vlans', []) if vid != 1]
     if vlans:
-        lines += ['vlan batch ' + ' '.join(map(str, vlans)), '#']
+        lines += [' vlan batch ' + ' '.join(map(str, vlans)), '#']
     for port, address in node['interfaces'].items():
         lines.append('interface ' + shown[port])
         described, extra = ios_store.render_interface(node, port)
         lines += [' ' + line for line in described]
         switchport = node.get('switchports', {}).get(port)
         if node['role'] == 'switch':
-            if switchport and switchport['mode'] == 'trunk':
+            if switchport and switchport['mode'] == 'trunk':  # VLAN 1, the default, is not printed
                 allowed = switchport['allowed']
-                lines += [' port link-type trunk', f' port trunk pvid vlan {switchport["native_vlan"]}',
-                          ' port trunk allow-pass vlan ' + ('all' if allowed == 'all' else ' '.join(map(str, allowed)))]
+                lines += [' port link-type trunk'] + ([f' port trunk pvid vlan {switchport["native_vlan"]}']
+                                                      if switchport['native_vlan'] != 1 else [])
+                lines.append(' port trunk allow-pass vlan ' + ('all' if allowed == 'all' else ' '.join(map(str, allowed))))
             else:
-                lines += [' port link-type access', f' port default vlan {switchport["vlan"] if switchport else 1}']
+                vlan = switchport['vlan'] if switchport else 1
+                lines += [' port link-type access'] + ([f' port default vlan {vlan}'] if vlan != 1 else [])
         elif address:
             interface = ipaddress.IPv4Interface(address)
             lines.append(f' ip address {interface.ip} {interface.netmask}')
@@ -178,7 +181,7 @@ def _render_vrp(node):
     for network, gateway in routes(node):
         net = ipaddress.IPv4Network(network)
         lines.append(f'ip route-static {net.network_address} {net.netmask} {gateway}')
-    return '\n'.join(lines + ['return']) + '\n'
+    return '\n'.join(lines + ([] if lines[-1] == '#' else ['#']) + ['return']) + '\n'
 
 
 def _set_pools(node, every):

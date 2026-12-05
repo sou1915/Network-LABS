@@ -160,7 +160,10 @@ edit the project of a running lab) and says how to activate them. After an actio
 démarré · LAB », « Lab arrêté · LAB » and so on, unless the action had more to say (how to open a terminal, a resumed lab).
 No timer outlives its window: the trace animation, the mission setup's progress, tooltips and a paste in progress stop
 with what they belong to. The command catalogue shares its height by weight: past five rows the list takes three quarters
-of any extra room and gives it back first, so a short window keeps the example readable.
+of any extra room and gives it back first, so a short window keeps the example readable. The device panel's port table
+lists every port down to the panel's note (a 16-port switch shows 15 rows at 1366×740, 12 at 1024×600, the wheel scrolls
+the rest), and the mode switch in the top bar moves into the room between the project's name and the lab's state when the
+middle of the bar would run over the state (a 1024×768 screen).
 
 **Junos terminal.** A Juniper node's terminal behaves as Junos (`appliances/junos_console.py`): `configure` (the shared
 candidate stays after an exit, « The configuration has been changed but not committed » on the next `configure`),
@@ -172,7 +175,11 @@ keeps the candidate), `rollback 0`, `run`, `status`; leaving with uncommitted ch
 
 **Huawei terminal.** VRP views are named as on the device whatever the spelling typed (`interface g0/0/1` gives
 `[R1-GigabitEthernet0/0/1]`; `area 1` gives `-area-0.0.0.1`). `display` commands run in every view, never kept as a
-configuration line, and `display this` shows the view's configuration with the lines just typed in it.
+configuration line, and `display this` shows the view's configuration with the lines just typed in it. The
+configuration and the tables name the ports in full as VRP does (`interface GigabitEthernet0/0/1`, ` sysname R1`,
+defaults such as VLAN 1 left out); `display vlan` keeps VRP's short names and layout (`UT:GE0/0/1(U)`, then `TG:` on the
+next line, (D) for a port that is down); `display ip interface brief` prints VRP's legend and counts and `*down` for a
+port shut by `shutdown`.
 
 **Vendor models.** The workbench library lists 56 manufacturer models from 36 brands
 (`network_labs/appliances/native_models.py`): routers, switches, firewalls, client

@@ -154,7 +154,7 @@ class VendorTest(unittest.TestCase):
                 self.assertEqual(apply(spec, name, render(spec, name)), spec)
         self.assertIn(' network 203.0.113.0 0.0.0.3 area 0', render(spec, 'R1'))
         self.assertIn('set protocols ospf area 0.0.0.0 interface xe-0/0/0.0 interface-type p2p', render(spec, 'R2'))
-        self.assertIn(' silent-interface GE0/0/1', render(spec, 'R3'))
+        self.assertIn(' silent-interface GigabitEthernet0/0/1', render(spec, 'R3'))  # VRP writes its ports in full
 
     def test_student_entry_in_ios_junos_vrp_and_eos(self):
         bare = copy.deepcopy(lab())
