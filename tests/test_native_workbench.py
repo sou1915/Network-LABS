@@ -437,6 +437,30 @@ class WorkbenchGUITests(unittest.TestCase):
         self.assertFalse(simulation.narrow)
         self.assertEqual(str(simulation.back.cget('text')), '◀  Retour')
 
+    def test_a_narrow_log_shows_its_events_as_a_tab_and_wraps_what_it_says_when_empty(self):
+        """« Lab en direct » in a 960-pixel window: the events become the log's third tab (side by side, both columns were
+        too thin to read) and the empty log's sentence wraps instead of running off; with room, the events' own column."""
+        window = self.window
+        window.choose_mode('live')
+        window.write_output('', {}, 'Diagnostic réseau')  # what an empty log says
+        for size, narrow in (('960x600', True), ('1600x900', False), ('960x600', True)):
+            with self.subTest(size=size):
+                window.window.geometry(size)
+                self.root.update()
+                tabs = [window.dock.tab(tab, 'text') for tab in window.dock.tabs()]
+                self.assertEqual('Événements' in tabs, narrow, tabs)
+                self.assertEqual(str(window.activity_book) in [str(pane) for pane in window.lower.panes()], not narrow)
+                window.dock.select(window.output_tab)
+                self.root.update()
+                output = window.output
+                for line in range(1, int(output.index('end-1c').split('.')[0]) + 1):
+                    if output.get(f'{line}.0', f'{line}.end'):  # each line's last character in sight
+                        self.assertIsNotNone(output.bbox(f'{line}.end -1c'), (size, line))
+        window.dock.select(window.activity_card)
+        self.root.update()
+        self.assertTrue(window.activity.winfo_ismapped())  # the events, a click away
+        window.choose_mode('design')
+
     def test_the_port_table_lists_as_many_ports_as_the_panel_holds(self):
         """A 16-port switch: far more than the six rows the table used to stop at, and the panel's note stays below."""
         from network_labs.appliances import progress

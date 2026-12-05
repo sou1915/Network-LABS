@@ -164,10 +164,11 @@ of any extra room and gives it back first, so a short window keeps the example r
 lists every port down to the panel's note (a 16-port switch shows 15 rows at 1366×740, 12 at 1024×600, the wheel scrolls
 the rest), and the mode switch in the top bar moves into the room between the project's name and the lab's state when the
 middle of the bar would run over the state (a 1024×768 screen). In a window that narrow (960 pixels) a long project name
-ends in « … », the blank canvas's hint wraps in the middle of what is seen, the next-step card narrows to the room beside
-the drawing tools (the other steps by their number), and the docked simulation keeps « Ajouter le ping » in sight: a
-shorter destination box, no legend, its step buttons by their symbol (named under the pointer) and the status wrapped
-beside them.
+ends in « … » (whole under the pointer), the blank canvas's hint wraps in the middle of what is seen, the next-step card
+narrows to the room beside the drawing tools (the other steps by their number), the docked simulation keeps « Ajouter le
+ping » in sight (a shorter destination box, no legend, its step buttons by their symbol, named under the pointer, and the
+status wrapped beside them), and the log of « Lab en direct » shows its events as a third tab instead of a second column
+under 640 pixels. What the empty log says wraps at any width; the events' time and operation keep their width.
 
 **Junos terminal.** A Juniper node's terminal behaves as Junos (`appliances/junos_console.py`): `configure` (the shared
 candidate stays after an exit, « The configuration has been changed but not committed » on the next `configure`),

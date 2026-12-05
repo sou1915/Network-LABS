@@ -170,9 +170,9 @@ class VendorConsole:
         self.dock.select(self.output_tab)
         return True
 
-    EMPTY_OUTPUT=('  Aucun relevé pour l’instant.\n\n'
-                  '  Les sorties des commandes lancées depuis l’application (état, inspection, show d’un équipement)\n'
-                  '  s’affichent ici. Pour taper des commandes : double-clic sur un équipement.')
+    EMPTY_OUTPUT=('Aucun relevé pour l’instant.\n\n'
+                  'Les sorties des commandes lancées depuis l’application (état, inspection, show d’un équipement) '
+                  's’affichent ici. Pour taper des commandes : double-clic sur un équipement.')
 
     def write_output(self,display,raw,title):
         if display and getattr(self,'log_shown',None) is False:
