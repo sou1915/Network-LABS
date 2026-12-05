@@ -46,7 +46,7 @@ class GuestManagementSectionTests(unittest.TestCase):
         ports['eth2'] = {'mode': 'access', 'vlan': 10}
         saved = configure_section(spec, 'SW1', 'switching', {'vlans': [1, 10, 20], 'switchports': ports})
         self.assertEqual(saved['nodes'][0]['switchports']['eth2'], {'mode': 'access', 'vlan': 10})
-        bad = dict(ports, eth3={'mode': 'trunk', 'native_vlan': 1, 'allowed': [10, 30]})
+        bad = dict(ports, eth3={'mode': 'trunk', 'native_vlan': 30, 'allowed': [10, 30]})  # the native VLAN must exist
         with self.assertRaises(ValueError):
             configure_section(spec, 'SW1', 'switching', {'vlans': [1, 10, 20], 'switchports': bad})
         router_lab = router_on_a_stick_example('/kernel', '/disk')

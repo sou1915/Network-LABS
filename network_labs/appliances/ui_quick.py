@@ -148,12 +148,13 @@ class QuickEditing:
         if node['runtime'] != 'firecracker':
             return self.open_console()
         windows = self.__dict__.setdefault('cli_windows', {})
+        running = self.states.get(name, {}).get('status') == 'running'
+        if name in windows and getattr(windows[name], 'live', False) != running:
+            self.follow_terminals()  # a terminal from before the lab started or stopped
         if name in windows and windows[name].window.winfo_exists():
             self.console_dock.select('cli:' + name)
             windows[name].text.focus_set()
             return windows[name]
-        from .ui_cli import ConsoleWindow
-        running = self.states.get(name, {}).get('status') == 'running'
         if running and not console_server.available(self.view_lab):
             from tkinter import messagebox
             if messagebox.askyesno('Terminaux intégrés', 'Les terminaux de ce lab ne sont pas encore actifs (lab démarré avant '
@@ -162,27 +163,66 @@ class QuickEditing:
                 self.launch('consoles')
                 self.note.set('Activation des terminaux : saisir le mot de passe, puis double-clic à nouveau sur ' + name + '.')
             return None
-        close = lambda node: windows.pop(node, None)
-        dock = self.console_dock  # a tab under the canvas, not another window
-        if running:
-            windows[name] = ConsoleWindow(dock.body, self.view_lab, name, on_close=close, docked=True,
-                                          status='micro-VM en marche : chaque commande s’applique à l’équipement réel')
-        else:
-            try:
-                answer = self.draft_cli().answer
-            except (ValueError, TypeError, KeyError) as error:  # the JSON draft no longer matches the drawing: say so
-                self.error(error)
-                return None
-            windows[name] = ConsoleWindow(dock.body, self.view_lab, name, on_close=close, request=answer,
-                                          synchronous=True, docked=True,
-                                          status='lab arrêté : la configuration va dans le projet (appliquée au ▶ Démarrer) · '
-                                                 'show et ping calculés par le modèle')
-        dock.add('cli:' + name, name, windows[name].window, windows[name].close)
-        windows[name].text.focus_set()
+        cli = self.make_cli(name, running)
+        if cli is None:
+            return None
+        windows[name] = cli
+        self.console_dock.add('cli:' + name, name, cli.window, cli.close)  # a tab under the canvas, not another window
+        cli.text.focus_set()
         self.record_event('console', 'Terminal : ' + name + ('' if running else ' (projet)'))
         if getattr(self, 'guide', None) is not None:
             self.guide.tested_now()
         return windows[name]
+
+    def make_cli(self, name, running):
+        """NAME's terminal, for a tab of the dock: the micro-VM's own when it runs, else the same CLI on the project (None,
+        said why, when the JSON draft no longer matches the drawing)."""
+        from .ui_cli import ConsoleWindow
+        windows = self.__dict__.setdefault('cli_windows', {})
+        close = lambda node: windows.pop(node, None)
+        if running:
+            cli = ConsoleWindow(self.console_dock.body, self.view_lab, name, on_close=close, docked=True,
+                                status='micro-VM en marche : chaque commande s’applique à l’équipement réel')
+        else:
+            try:
+                answer = self.draft_cli().answer
+            except (ValueError, TypeError, KeyError) as error:
+                self.error(error)
+                return None
+            cli = ConsoleWindow(self.console_dock.body, self.view_lab, name, on_close=close, request=answer,
+                                synchronous=True, docked=True,
+                                status='lab arrêté : la configuration va dans le projet (appliquée au ▶ Démarrer) · '
+                                       'show et ping calculés par le modèle')
+        cli.live = running
+        return cli
+
+    def follow_terminals(self):
+        """An open terminal follows its device, in the same tab: the lab started, the project's CLI gives way to the
+        micro-VM's own; stopped, the live one (its console server left with the lab) gives way to the project's. Without
+        a console server to talk to, the project's terminal closes rather than edit the project of a running lab (the
+        note that says so is returned)."""
+        from . import console_server
+        windows = getattr(self, 'cli_windows', {})
+        served = told = None
+        for name, old in list(windows.items()):
+            running = self.states.get(name, {}).get('status') == 'running'
+            if not old.window.winfo_exists() or getattr(old, 'live', False) == running:
+                continue
+            if running and served is None:
+                served = console_server.available(self.view_lab)
+            new = None if running and not served else self.make_cli(name, running)
+            if new is None:
+                old.close()
+                if running:
+                    told = (f'Terminal de {name} fermé : le lab tourne, ses terminaux ne sont pas actifs. Double-clic sur '
+                            f'{name} pour les activer.')
+                    self.note.set(told)
+                continue
+            self.console_dock.replace('cli:' + name, new.window, new.close)
+            old.on_close = None  # the name is the new terminal's now
+            old.close()
+            windows[name] = new
+        return told
 
     def open_simulation(self, source=None, destination=None):
         """Packet Tracer's simulation mode: the ping's frames step by step on the drawing (one window per workbench)."""

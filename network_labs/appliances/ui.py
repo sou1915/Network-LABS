@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import uuid
 import os
-from ..layout import fit_dialog,ScrollPanel
+from ..layout import fit_dialog,fluid,ScrollPanel
 from .catalog import capabilities
 from .spec import validate
 from . import reference_theme
@@ -29,6 +29,36 @@ from .ui_editing import TopologyEditing
 from .ui_library import LibraryPalette
 from .ui_project import ProjectFiles
 from .ui_bridge import SOURCE, client_args, private_json, read_result, validate_request
+
+
+# What the CLI tab says, per kind of node: a micro-VM's terminal lives in the workbench, an OCI node's shell in a terminal
+# emulator that asks for the password once.
+GUEST_CONSOLE_NOTE = ('Le terminal du nœud, dans l’atelier : l’invite du constructeur (show, ping, configuration) ou le shell '
+                      'du poste.\n\nLab arrêté : la configuration tapée s’enregistre dans le projet et s’applique au ▶ Démarrer. '
+                      'Lab en marche : elle s’applique au nœud.\n\nAussi : double-clic sur l’équipement. Taper exit pour fermer.')
+OCI_CONSOLE_NOTE = ('Un shell Linux sur le nœud OCI sélectionné, lab démarré, dans un terminal à part.\n\nAuthentification sudo une '
+                    'fois, dans le terminal. Taper exit pour fermer.\n\nLes commandes modifient le lab actif ; elles ne '
+                    'réécrivent pas le brouillon.')
+
+# The line under the toolbar once a lab action is done (start: « Lab démarré · mon-lab »), in the app's language.
+DONE = {'start': 'Lab démarré', 'stop': 'Lab arrêté', 'status': 'État du lab relevé', 'inspect': 'Relevé du lab terminé',
+        'firewall': 'Pare-feu appliqué', 'routing': 'Routage appliqué', 'show': 'Relevé de l’équipement reçu',
+        'ping': 'Ping terminé', 'consoles': 'Terminaux activés'}
+
+# The Outils page's runtime table, in the app's language (catalog.capabilities() keeps its English report for scripts).
+STAGES = {'experimental': 'expérimental', 'existing': 'existant', 'research': 'à l’étude'}
+SCOPES = {
+    'oci': 'Conteneurs Linux persistants, noyau partagé avec l’hôte : VLAN access/trunk, agrégats LACP, STP, routage dot1Q '
+           'et SVI, DHCP avec réservations, DNS local, pare-feu et NAT nftables, OSPF (BIRD) en option. Maintenu, plus étendu.',
+    'firecracker': 'Runtime cible : une micro-VM par équipement, avec son propre noyau et son disque, de 1 à 16 ports Ethernet. '
+                   'Hôtes, routeurs, pare-feu, switchs et serveurs DHCP ; un agent invité applique la configuration tapée '
+                   '(jamais de shell).',
+    'wasm': 'Moteur Wasm pédagogique existant : réseau à part, instances recréées à chaque test.',
+    'libkrun': 'Pas encore d’adaptateur : valider d’abord le transport Ethernet de l’invité.',
+    'unikraft': 'Pas encore de constructeur d’image ni d’hyperviseur compatible.',
+    'hyperlight-nanvix': 'Compatibilité POSIX et réseau L2 persistant encore à valider.',
+    'wasi-0.3': 'L’ABI invitée actuelle n’est pas un composant WASI 0.3.',
+    'netkit-ebpf': 'Le réseau passe par veth/TAP ; aucun chemin de données netkit ou eBPF installé.'}
 
 
 def launch_terminal(command):
@@ -63,10 +93,11 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             self.window=tk.Frame(app.root,bg=BG);self.window.pack(fill='both',expand=True)
             self.previous_save=app.root.bind('<Control-s>')
             app.root.bind('<Control-s>',lambda event:self.save())
+            app.root.protocol('WM_DELETE_WINDOW',self.request_close)  # unsaved changes: asked about first
         else:
             self.window=tk.Toplevel(app.root);self.window.title('Network LABS · LAN natif')
             fit_dialog(self.window,1280,800);self.window.configure(bg=BG)
-            self.window.protocol('WM_DELETE_WINDOW',self.close)
+            self.window.protocol('WM_DELETE_WINDOW',self.request_close)
         self.window.columnconfigure(0,weight=1);self.window.rowconfigure(3,weight=1)
         self.layout_id=None;self.config_key=None;self.config_baseline=None;self.positions={};self.zoom=1.;self.panning=False;self.drag_moved=False;self.edit_mode=None;self.cable_source=None;self.dragging=None
         self.tool_mode=tk.StringVar(value='select');self.buttons=[]
@@ -262,12 +293,11 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         self.build_vendor_console(self.console_panel.inner)
         self.linux_console_title=self.label(self.console_panel.inner,'Console Linux native',TEXT,11,True)
         self.linux_console_title.pack(anchor='w',padx=14,pady=16)
-        tk.Label(self.console_panel.inner,text='Ouvrir un terminal sur le nœud sélectionné, lab démarré. Micro-VM : invite du '
-                 'constructeur (show, ping, configuration appliquée au nœud en marche) ou shell du poste (ping, ip addr, ip route). '
-                 'Nœud OCI : shell Linux.\n\nAuthentification sudo une fois, dans le terminal. Taper exit pour fermer.\n\n'
-                 'Les commandes modifient le lab actif ; elles ne réécrivent pas le brouillon.',bg=BG,fg=MUTED,font=(self.font,9),
-                 justify='left',wraplength=275).pack(fill='x',padx=14,pady=8)
-        self.console_button=ttk.Button(self.console_panel.inner,text='Ouvrir la console Linux',command=self.open_console,
+        self.console_note=tk.Label(self.console_panel.inner,text=OCI_CONSOLE_NOTE,bg=BG,fg=MUTED,font=(self.font,9),justify='left',
+                                   anchor='w')
+        self.console_note.pack(fill='x',padx=14,pady=8)
+        fluid(self.console_note)
+        self.console_button=ttk.Button(self.console_panel.inner,text='Ouvrir la console Linux',command=self.open_node_terminal,
                                        style='Native.Primary.TButton')
         self.console_button.pack(fill='x',padx=14,pady=12)
         # The commands this node's terminal accepts, with examples: available before the lab runs, to prepare.
@@ -299,11 +329,13 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
                                        style='Native.Primary.TButton')
         self.capture_button.pack(fill='x',padx=14,pady=12)
         self.build_trace_form(capture_form)
-        tk.Label(capture_form,
+        capture_note=tk.Label(capture_form,
                 text='Choisir un nouveau fichier. La capture se déroule dans le namespace du nœud, sans interface '
                      'hôte.\n\nAuthentification, progression et résultat dans le terminal. Vous pouvez générer du trafic depuis le '
                      'logiciel pendant la capture.\n\nSnapshot : 2048 octets par paquet. Un fichier vide ne prouve pas une absence '
-                     'de trafic.',bg=BG,fg=MUTED,font=(self.font,9),justify='left',wraplength=275).pack(fill='x',padx=14,pady=6)
+                     'de trafic.',bg=BG,fg=MUTED,font=(self.font,9),justify='left',anchor='w')
+        capture_note.pack(fill='x',padx=14,pady=6)
+        fluid(capture_note)
 
         self.build_overview(details)  # the selected device at a glance (ui_overview)
         self.editor=self.text_area(self.editor_tab)
@@ -319,12 +351,22 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         validate_button.grid(row=2,column=0,sticky='e',pady=4)
         self.buttons.append(validate_button)
         self.table=ttk.Treeview(diagnostics,columns=('runtime','implementation','detected','scope'),show='headings',style='Native.Treeview')
-        for key,title,width in [('runtime','Runtime',100),('implementation','Implémentation',100),('detected','Détecté',80),('scope',
-                'Périmètre',360)]:
-            self.table.heading(key,text=title)
-            self.table.column(key,width=width)
+        for key,title,width in [('runtime','Runtime',120),('implementation','Implémentation',120),('detected','Détecté',80),('scope',
+                'Périmètre',480)]:
+            self.table.heading(key,text=title,anchor='w')
+            self.table.column(key,width=width,stretch=key=='scope',anchor='w')
+        # The button and the note are packed first, at the bottom: a short page (the terminals' panel open) shrinks the
+        # table, never them.
+        ttk.Button(diagnostics,text='Actualiser les dépendances',command=self.refresh,style='Native.TButton').pack(
+            side='bottom',anchor='w',padx=8,pady=6)
+        # A runtime's scope is a paragraph: the row shows its start, the line below the whole of the chosen one.
+        scope=tk.Label(diagnostics,text='Choisir une ligne pour lire son périmètre en entier.',bg=BG,fg=MUTED,font=(self.font,9),
+                       justify='left',anchor='w')
+        scope.pack(side='bottom',fill='x',padx=8,pady=(6,0))
+        fluid(scope,20)
         self.table.pack(fill='both',expand=True)
-        ttk.Button(diagnostics,text='Actualiser les dépendances',command=self.refresh,style='Native.TButton').pack(anchor='w',padx=8,pady=6)
+        self.table.bind('<<TreeviewSelect>>',lambda event:scope.configure(text=' · '.join(
+            str(value) for value in self.table.item(self.table.selection()[0],'values')) if self.table.selection() else ''))
         footer=tk.Frame(self.window,bg=PANEL,padx=10,pady=3)
         footer.grid_forget()
         self.counts=tk.StringVar()
@@ -367,8 +409,8 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
                     self.body.sashpos(index,target)
             # Node positions depend on the canvas width: lay the topology out again for the fitted canvas, and
             # put the view back at the origin unless the user has zoomed or panned it.
-            if getattr(self,'graph',None) and not self.pending:
-                self.window.after_idle(self.refit_topology)
+            if getattr(self,'graph',None) and not self.pending and getattr(self,'topology_id',None) is None:
+                self.topology_id=self.window.after_idle(self.refit_topology)
 
     def sync_navigation(self,event=None):
         if self.closed:
@@ -407,9 +449,10 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
 
     def refresh(self):
         self.table.delete(*self.table.get_children())
-        for runtime in capabilities()['runtimes']:
-            self.table.insert('','end',values=(runtime['id'],runtime['implementation'],
-                                               'oui' if runtime['prerequisites_detected'] else 'non',runtime['scope']))
+        for runtime in capabilities()['runtimes']:  # the report is English (JSON for scripts); the page reads French
+            self.table.insert('','end',values=(runtime['id'],STAGES.get(runtime['implementation'],runtime['implementation']),
+                                               'oui' if runtime['prerequisites_detected'] else 'non',
+                                               SCOPES.get(runtime['id'],runtime['scope'])))
 
     def manifest(self):
         """The project in the JSON editor, validated. The same text is validated once and a copy handed out each time: a
@@ -502,6 +545,15 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         except (OSError,ValueError,TypeError,KeyError) as error:
             self.error(error)
             return False
+
+    def open_node_terminal(self):
+        """The CLI tab's button: a micro-VM's terminal inside the workbench (lab stopped: on the project; running: on the
+        node), an OCI node's Linux shell."""
+        selected=self.nodes.selection()
+        node=next((n for n in self.graph['nodes'] if selected and n['name']==selected[0]),None)
+        if node and node['runtime']=='firecracker' and not self.pending:
+            return bool(self.open_cli(node['name']))
+        return self.open_console()
 
     def open_catalogue(self):
         """The command catalogue of the selected micro-VM, for its vendor and role, with its own ports in the examples."""
@@ -608,6 +660,7 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             self.web_inspection_revision=revision(self.manifest())
             self.web_inspection_time=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())
         states=self.states if self.view_lab==request['lab'] else {}
+        told=None  # what this answer has to tell, kept over the plain « done » note at the end
         if action in ('start','stop'):
             self.vendor_observation=None  # a new or stopped lab invalidates what was observed
         if action in ('start','status','consoles'):
@@ -615,16 +668,18 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             states=observed_states(data)
             self.observation.set(f"{data['name']} · {data['phase']} · état observé à {time.strftime('%H:%M:%S')}")
             if response.get('consoles'):
-                self.note.set('Lab démarré · double-clic sur un équipement : son terminal, dans l’atelier, sans autre mot de passe.')
+                told='Lab démarré · double-clic sur un équipement : son terminal, dans l’atelier, sans autre mot de passe.'
             if data.get('resumed'):
-                self.note.set('Ce lab tournait déjà (démarré lors d’une session précédente) : le voici. Pour lui appliquer '
-                              'les changements du projet : ■ Arrêter le lab, puis ▶ Démarrer.')
+                told=('Ce lab tournait déjà (démarré lors d’une session précédente) : le voici. Pour lui appliquer '
+                      'les changements du projet : ■ Arrêter le lab, puis ▶ Démarrer.')
         elif action=='stop':
             if data.get('stopped')!=request['lab']:
                 raise ValueError('Arrêt non confirmé.')
             states={n['name']:{'status':'stopped'} for n in graph['nodes']}
             self.observation.set(request['lab']+' · arrêt confirmé')
         self.draw(graph,states)
+        if action in ('start','stop','status','consoles'):
+            told=self.follow_terminals() or told  # an open terminal now talks to what runs: the micro-VM, or the project
         if action=='trace':
             self.draw(graph,states)
             self.tabs.select(self.topology_tab)
@@ -661,7 +716,8 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
                                   'Relevé · '+request['node'])
         else:
             self.show_output(data)
-        self.note.set(('Test réseau : '+data['status']) if action=='verify' else action+' · '+request['lab']+' : terminé')
+        done=('Test réseau : '+data['status']) if action=='verify' else DONE.get(action,action)+' · '+request['lab']
+        self.note.set(told or done)
         self.dock.select(self.output_tab);self.tabs.select(self.topology_tab)
         self.record_event(action,self.note.get())
 
@@ -669,13 +725,18 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         if event.widget is self.window:
             self.closed=True
             if self.web_portal is not None:self.web_portal.close();self.web_portal=None
-            if self.layout_id is not None:
-                try:self.window.after_cancel(self.layout_id)
-                except tk.TclError:pass
-                self.layout_id=None
-            if self.poll_id:
-                try:self.window.after_cancel(self.poll_id)
-                except tk.TclError:pass
+            for name in ('layout_id','poll_id','topology_id','trace_after','setup_id'):  # no timer outlives the window
+                ident=getattr(self,name,None)
+                if ident:
+                    try:
+                        self.window.after_cancel(ident)
+                    except tk.TclError:
+                        pass
+                    setattr(self,name,None)
+            self.cancel_refit()
+            tips=getattr(self,'tips',None)
+            if tips is not None:  # a tip waiting or shown is the root's: it goes with the workbench
+                tips.cancel()
             if self.pending:self.pending['directory'].cleanup();self.pending=None
             if self.embedded and self.root.winfo_exists():
                 self.root.bind('<Control-s>',self.previous_save)

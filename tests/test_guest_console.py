@@ -114,15 +114,16 @@ class ConsoleTest(unittest.TestCase):
         self.assertIn('Appliqué', console.line('commit'))
         self.assertEqual(console.prompt(), 'admin@R2# ')  # Junos stays in configuration after commit
         console.line('set routing-options static route 10.8.0.0/16 next-hop 203.0.113.1')
-        self.assertIn('abandonnées', console.line('exit'))
+        self.assertEqual(console.line('exit'), 'The configuration has been changed but not committed')
+        self.assertEqual(console.line('yes'), 'Exiting configuration mode')  # not committed: not applied
         self.assertEqual(len(manager.changes), 1)
         vrp, other = self.console(lab({'R1': 'huawei-ar6120'}))
-        self.assertEqual(vrp.prompt(), '<R1> ')
+        self.assertEqual(vrp.prompt(), '<R1>')
         vrp.line('system-view')
-        self.assertEqual(vrp.prompt(), '[R1] ')
+        self.assertEqual(vrp.prompt(), '[R1]')
         vrp.line('ip route-static 198.51.100.0 255.255.255.0 203.0.113.2')
         self.assertIn('Appliqué', vrp.line('return'))
-        self.assertEqual(vrp.prompt(), '<R1> ')
+        self.assertEqual(vrp.prompt(), '<R1>')
         self.assertEqual(other.changes[0][2]['guest_network']['routes'][0]['gateway'], '203.0.113.2')
 
     def test_host_shell_uses_the_guest_and_its_ping(self):
@@ -181,19 +182,41 @@ class CatalogueHelpTest(unittest.TestCase):
 
     def test_vrp_views_and_quit_one_level_up(self):
         console = self.console({'R1': 'huawei-ar6120'})
-        self.assertEqual(console.prompt(), '<R1> ')
+        self.assertEqual(console.prompt(), '<R1>')
         console.line('system-view')
         console.line('interface GE0/0/1')
-        self.assertEqual(console.prompt(), '[R1-GE0/0/1] ')
+        self.assertEqual(console.prompt(), '[R1-GigabitEthernet0/0/1]')  # the view's full name, as VRP prints it
         console.line('quit')
-        self.assertEqual(console.prompt(), '[R1] ')
+        self.assertEqual(console.prompt(), '[R1]')
+        for typed in ('interface g0/0/0', 'interface GigabitEthernet 0/0/0'):
+            console.line(typed)
+            self.assertEqual(console.prompt(), '[R1-GigabitEthernet0/0/0]')
+            console.line('quit')
         console.line('undo ip route-static 198.51.100.0 255.255.255.0')
         console.line('ospf 1 router-id 1.1.1.1')
         console.line('area 0')
-        self.assertEqual(console.prompt(), '[R1-ospf-1-area-0.0.0.0] ')
+        self.assertEqual(console.prompt(), '[R1-ospf-1-area-0.0.0.0]')
         self.assertIn('network A.B.C.D JOKER', console.line('?'))
         console.line('quit')
-        self.assertEqual(console.prompt(), '[R1-ospf-1] ')
+        self.assertEqual(console.prompt(), '[R1-ospf-1]')
+        console.line('area 1')
+        self.assertEqual(console.prompt(), '[R1-ospf-1-area-0.0.0.1]')  # the area typed, in dotted form
+
+    def test_vrp_displays_from_any_view_and_display_this_shows_the_view(self):
+        """On VRP a display command runs in every view (no « do »); it is never kept as a configuration line."""
+        console = self.console({'R1': 'huawei-ar6120'})
+        console.line('system-view')
+        console.line('interface g0/0/1')
+        console.line('ip address 198.51.100.9 255.255.255.252')
+        this = console.line('dis this').splitlines()
+        self.assertEqual((this[:2], this[-2:]), (['#', 'interface GE0/0/1'], ['#', 'return']))
+        self.assertIn(' ip address 198.51.100.9 255.255.255.252', this)  # typed in the view, before quit
+        self.assertFalse(any(line.startswith(('interface GE0/0/0', 'ospf', 'sysname')) for line in this))  # this view only
+        self.assertFalse(console.line('quit').startswith('%'))  # the block applies: no display line inside it
+        self.assertIn('198.51.100.9/30', str(console.manager().changes))
+        self.assertIn('IP Address/Mask', console.line('display ip interface brief'))  # from system view, at once
+        self.assertIn('sysname R1', console.line('display this'))  # system view: the whole configuration
+        self.assertEqual(console.prompt(), '[R1]')
 
     def test_unknown_topic_lists_the_topics(self):
         self.assertIn('Interfaces', self.console().line('help pizza'))

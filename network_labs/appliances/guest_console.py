@@ -11,9 +11,34 @@ import ipaddress
 import re
 
 from . import command_catalogue, vendor_config, vendor_show
+from .junos_console import JunosConsole
+
+CLEAR = '\f'  # a reply that empties the terminal's screen (cls on Windows, clear on Linux)
+# What « ver » and the Command Prompt's first lines say, per Windows model.
+WINDOWS_VERSIONS = {'windows-11': '10.0.22631.4460', 'windows-10': '10.0.19045.5131', 'windows-server': '10.0.20348.2849'}
+
+# VRP's names in a view's prompt: a port's full name (its tables say GE0/0/1), its logical interfaces as it writes them.
+VRP_PORTS = {'GE': 'GigabitEthernet', 'XGE': 'XGigabitEthernet', 'Eth': 'Ethernet'}
+VRP_LOGICAL = {'vlanif': 'Vlanif', 'loopback': 'LoopBack', 'eth-trunk': 'Eth-Trunk', 'tunnel': 'Tunnel', 'null': 'NULL'}
 
 
-class Console:
+def vrp_view_name(node, typed):
+    """The interface a VRP view is in, as its prompt shows it: g0/0/1, GE0/0/1 or « GigabitEthernet 0/0/1 » give
+    GigabitEthernet0/0/1, « vlanif 10 » Vlanif10. Another name stays as typed."""
+    from .native_models import port_names
+    try:
+        label = port_names(node)[vendor_config._port(node, typed)]
+    except (ValueError, KeyError):
+        label = None
+    match = re.fullmatch(r'([A-Za-z-]+?)(\d[\d/.:]*)', label or typed)
+    if match is None:
+        return typed
+    if label:
+        return VRP_PORTS.get(match[1], match[1]) + match[2]
+    return VRP_LOGICAL.get(match[1].lower(), match[1]) + match[2]
+
+
+class Console(JunosConsole):
     def __init__(self, lab, node, manager_factory=None):
         from .runtime import Manager
         self.lab, self.name = lab, node
@@ -27,6 +52,8 @@ class Console:
         self.base = None  # IOS: the lab when « configure terminal » was typed; the block typed since applies onto it
         node = self.node()
         self.syntax = vendor_config.dialect(node) if node['role'] != 'host' else None
+        from .service_commands import windows
+        self.windows = self.syntax is None and windows(node)  # a Windows PC or server: its Command Prompt, C:\>
         self.catalogue_node = node
         from . import ios_store
         self.hostname = ios_store.hostname(node)
@@ -75,7 +102,7 @@ class Console:
             with self.manager().locked() as manager:
                 manager.state = None
                 result = manager.ping_node(self.name, destination, count=min(5, count))
-            replies += result['replies']
+            replies += [dict(reply, sequence=len(replies) + index) for index, reply in enumerate(result['replies'])]
             count -= 5
         return dict(result, replies=replies)
 
@@ -219,7 +246,7 @@ class Console:
             return 'Username: ' if self.login_state['stage'] == 'username' else 'Password: '
         name = self.name
         if self.syntax is None:
-            return f'root@{name}:~# '
+            return 'C:\\>' if self.windows else f'root@{name}:~# '
         if self.syntax in ('ios', 'eos'):  # IOS types straight after the prompt, without a space
             if self.awaiting:
                 return 'Password: '
@@ -229,8 +256,10 @@ class Console:
             shown = {'config-rip': 'config-router', 'config-eigrp': 'config-router'}.get(self.context, self.context)
             config = f'{name}({shown or "config"})#'
             return {'exec': f'{name}>', 'enable': f'{name}#', 'config': config}[self.mode]
-        if self.syntax == 'vrp':
-            return (f'[{name}{"-" + self.label if self.label else ""}]' if self.mode == 'config' else f'<{name}>') + ' '
+        if self.syntax == 'vrp':  # typed straight after it, as on a Huawei console: <R1>display version
+            return f'[{name}{"-" + self.label if self.label else ""}]' if self.mode == 'config' else f'<{name}>'
+        if self.junos_question:
+            return 'Exit with uncommitted changes? [yes,no] (yes) '
         if self.syntax in ('junos', 'panos'):
             return f'admin@{name}' + ('# ' if self.mode == 'config' else '> ')
         return vendor_show.PROMPTS[self.syntax].format(name) + ' '
@@ -247,6 +276,8 @@ class Console:
                 return f'\n[Connection to {address} closed by foreign host]'
         if self.login_state is not None:
             return self.remote_login(text)
+        if self.junos_question:
+            return self.junos_answer(text)
         if self.syntax in ('ios', 'eos'):
             reply = self.ios_line(text)
             from .service_commands import logged
@@ -274,6 +305,8 @@ class Console:
         if self.mode == 'config' and self.syntax in ('ios', 'eos', 'vrp'):
             command = command_catalogue.expand(self.catalogue_node, command)
             low = command.lower()
+        if self.mode == 'config' and self.syntax == 'vrp' and low.startswith('display '):
+            return self.vrp_display(command, low)  # VRP displays from any view, no « do »: never a configuration line
         if self.mode == 'config' or self.entering(low):
             return self.configure(command, low)
         return self.execute(command)
@@ -283,6 +316,9 @@ class Console:
     def greeting(self):
         """What the console shows before its first prompt: the banner motd, then the login (as IOS)."""
         from . import ios_store
+        if self.windows:
+            return f'Microsoft Windows [version {WINDOWS_VERSIONS.get(self.node().get("model"), WINDOWS_VERSIONS["windows-11"])}]\n' \
+                   '(c) Microsoft Corporation. Tous droits réservés.\n'
         if self.syntax not in ('ios', 'eos'):
             return ''
         node = self.node()
@@ -347,7 +383,8 @@ class Console:
         if text.strip() and not text.rstrip().endswith('?'):
             self.typed.append(' '.join(text.split()))
         if text.rstrip().endswith('?'):
-            return command_catalogue.ios_help(node, mode, text.rstrip()[:-1])
+            return command_catalogue.own_prompts(command_catalogue.ios_help(node, mode, text.rstrip()[:-1], self.mode != 'exec'),
+                                                 self.hostname)
         if self.dialog:  # an answer to « Address or name of remote host []? »…
             from .service_commands import dialog_answer
             return dialog_answer(self, text)
@@ -387,7 +424,10 @@ class Console:
         match = re.fullmatch(r'(.+?)\s*\|\s*(i|in|inc|incl|include|e|ex|exc|exclude|b|be|begin|s|se|sec|section)\s+(.+)', command,
                              re.IGNORECASE)
         if match:
-            return _filter(self.ios_command(match[1], from_config), match[2].lower()[:1], match[3])
+            output = self.ios_command(match[1], from_config)
+            if output.lstrip(' ^\n').startswith('%'):
+                return output  # an error is shown whole, whatever the filter
+            return _filter(output, match[2].lower()[:1], match[3])
         return self.ios_command(command, from_config)
 
     def ios_command(self, command, from_config=False):
@@ -417,6 +457,8 @@ class Console:
         if re.fullmatch(r'(write( memory)?|wr|copy running-config startup-config|copy run start|erase startup-config|write erase)',
                         low) and self.mode == 'exec' and not from_config:
             return self.marker(0)
+        if self.mode == 'exec' and not from_config and re.fullmatch(r'(show|sh) (running-config|run|startup-config|start)', low):
+            return self.marker(re.match(r'\s*\S+\s+', command).end())  # privileged EXEC only (R1#), as on IOS
         if re.fullmatch(r'(show|sh) (running-config|run)', low):
             return self.ios_running()
         from . import ios_exec
@@ -436,9 +478,9 @@ class Console:
         traced = self.traceroute(self.syntax, low)
         if traced is not None:
             return traced
-        destination = vendor_show.ping_destination(self.node(), low)
-        if destination:
-            return vendor_show.ping_text(self.node(), self.ping(destination))
+        request = vendor_show.ping_request(self.node(), low)
+        if request:
+            return vendor_show.ping_text(self.node(), self.ping(request[0], request[1]))
         if low.split()[0] == 'show' or low.startswith('sh '):
             try:
                 return vendor_show.show(self.node(), self.observe(), low)
@@ -472,6 +514,7 @@ class Console:
         A block that is not complete yet (BGP without a neighbour…) waits for the next lines; at « end » it is said."""
         if not self.pending:
             return ''
+        note = ''
         try:
             changed = vendor_config.apply(self.base, self.name, '\n'.join(self.pending))
         except ValueError as error:
@@ -479,7 +522,13 @@ class Console:
             if text.startswith(f'Ligne {len(self.pending)} :'):
                 self.pending.pop()
                 return '% ' + text.split('\n', 1)[-1]
-            return f'% {text} (pas encore appliqué)' if final else ''
+            if not final:
+                return ''
+            dropped = self.drop_culprit()
+            if dropped is None:
+                return f'% {text} (pas encore appliqué)'
+            note = f'% {text}\n% Ligne ignorée : {dropped} (les autres lignes sont appliquées)'
+            changed = vendor_config.apply(self.base, self.name, '\n'.join(self.pending))
         wanted = next(n for n in changed['nodes'] if n['name'] == self.name)
         with self.manager().locked() as manager:
             manager.state = None
@@ -487,10 +536,27 @@ class Console:
             before = self.node(spec)
             reply = self.change(manager, spec, wanted)
         if reply.startswith('%'):
-            return reply
+            return '\n'.join(part for part in (note, reply) if part)
         from . import ios_store
         self.hostname = ios_store.hostname(wanted)
-        return self.ios_events(before, wanted, spec)
+        return '\n'.join(part for part in (note, self.ios_events(before, wanted, spec)) if part)
+
+    def drop_culprit(self):
+        """At « end », a block the lab refuses because of one line: that line is left out and the others are applied,
+        as IOS keeps each line it took. The latest such line typed, or None when no single line explains the refusal
+        (a line that enters a sub-mode is never left out: the lines after it would land elsewhere)."""
+        enters = re.compile(r'(interface|router|vlan|ip access-list|ip dhcp pool|line|exit|address-family)\b', re.IGNORECASE)
+        for index in range(len(self.pending) - 1, -1, -1):
+            if enters.match(self.pending[index]):
+                continue
+            trial = self.pending[:index] + self.pending[index + 1:]
+            try:
+                vendor_config.apply(self.base, self.name, '\n'.join(trial))
+            except ValueError:
+                continue
+            dropped, self.pending = self.pending[index], trial
+            return dropped
+        return None
 
     def ios_events(self, before, after, spec):
         """The console messages IOS prints when a port goes up or down."""
@@ -498,6 +564,9 @@ class Console:
         shown = port_names(after)
         cabled = {end[1] for link in spec['links'] for end in link if end[0] == self.name}
         lines = []
+        typed = re.fullmatch(r'switchport access vlan (\d+)', self.pending[-1].lower()) if self.pending else None
+        if typed and int(typed[1]) not in (before.get('vlans') or [1]) and int(typed[1]) in (after.get('vlans') or []):
+            lines.append(f'% Access VLAN does not exist. Creating vlan {typed[1]}')  # as a Catalyst says it
         for port in [*after['interfaces'], *(after.get('svis') or {})]:  # ports, then a switch's interface vlan
             name = ios_name(shown.get(port, port)) if self.syntax == 'ios' else shown.get(port, port)
             if port in (after.get('svis') or {}):
@@ -528,6 +597,11 @@ class Console:
 
     def execute(self, command):
         """An exec-mode command: mode changes, the running configuration, ping or a show command."""
+        if self.syntax == 'junos':
+            return self.junos_operational(command)
+        return self.run_command(command)
+
+    def run_command(self, command):
         low = command.lower()
         if self.syntax in ('ios', 'eos') and low in ('enable', 'en'):
             self.mode = 'enable'
@@ -543,18 +617,21 @@ class Console:
         traced = self.traceroute(self.syntax, command)
         if traced is not None:
             return traced
-        destination = vendor_show.ping_destination(self.node(), command)
-        if destination:
-            return vendor_show.ping_text(self.node(), self.ping(destination))
+        request = vendor_show.ping_request(self.node(), command)
+        if request:
+            return vendor_show.ping_text(self.node(), dict(self.ping(request[0], request[1]), rapid=request[2]))
         return vendor_show.show(self.node(), self.observe(), command)
 
     def entering(self, low):
         """True when LOW starts configuration (and switches mode), for the dialects that have a configuration mode."""
         starts = {'ios': ('configure terminal', 'conf t', 'configure', 'config t'), 'eos': ('configure terminal', 'conf t', 'configure'),
-                  'vrp': ('system-view', 'sys'), 'junos': ('configure', 'edit'), 'panos': ('configure',)}
+                  'vrp': ('system-view', 'sys'), 'junos': ('configure', 'edit', 'configure private', 'configure exclusive'),
+                  'panos': ('configure',)}
         if low in starts.get(self.syntax, ()):
             if self.syntax in ('ios', 'eos') and self.mode == 'exec':
                 raise ValueError('% Commande réservée au mode privilégié : taper enable d’abord.')
+            if self.syntax == 'junos':
+                return self.junos_enter(low)
             self.mode, self.pending = 'config', []
             return True
         if self.syntax == 'fortios' and low.startswith('config '):
@@ -566,6 +643,8 @@ class Console:
         return False
 
     def configure(self, command, low):
+        if self.syntax == 'junos':
+            return self.junos_configure(command, low)
         if low in ('configure terminal', 'conf t', 'configure', 'config t', 'system-view', 'sys', 'edit') and not self.pending:
             return self.banner()
         ends = {'ios': ('end',), 'eos': ('end',), 'vrp': ('return',), 'junos': ('commit', 'commit and-quit'),
@@ -600,6 +679,40 @@ class Console:
             return self.apply()
         return ''
 
+    def vrp_display(self, command, low):
+        """A display command typed in a VRP view runs at once. At the top of system view the lines typed so far take
+        effect first (each does on VRP); inside a view its block still waits for quit. « display this »: the view's
+        configuration, with what was typed in it."""
+        if low == 'display this':
+            return self.vrp_this()
+        applied = self.apply(quiet=True) if self.context is None else ''
+        shown = self.execute(command)
+        return '\n'.join(part for part in (applied, shown) if part)
+
+    def vrp_this(self):
+        with self.manager().locked() as manager:
+            spec = manager.read()['spec']
+        try:
+            spec = vendor_config.apply(spec, self.name, '\n'.join(self.pending)) if self.pending else spec
+        except ValueError:
+            pass  # a line not readable yet: the configuration as it stands
+        blocks, block = [], []
+        for line in vendor_config.render(spec, self.name).split('\n'):
+            if line in ('#', 'return'):
+                blocks.append(block)
+                block = []
+            elif not line.startswith('# '):  # the notice that the node runs Linux, not VRP
+                block.append(line)
+        node = self.node(spec)
+
+        def here(first):
+            if self.context == 'interface':
+                return first.startswith('interface ') and vrp_view_name(node, first.split(None, 1)[1]) == self.label
+            return first.startswith({'ospf': 'ospf ', 'ospf-area': 'ospf ', 'bgp': 'bgp ', 'bgp-af-ipv4': 'bgp '}[self.context])
+        shown = [line for found in blocks if found for line in ['#'] + found] if self.context is None else \
+            next((['#'] + found for found in blocks if found and here(found[0])), [])
+        return '\n'.join(shown + ['#', 'return'])
+
     def enter(self, command, low):
         """Follow the configuration sub-mode a line enters (or leaves, for a global IOS command typed in a sub-mode)."""
         mode = command_catalogue.context(self.syntax, low)
@@ -608,10 +721,15 @@ class Console:
                 self.context = None  # IOS leaves the sub-mode for a global command
             return
         self.context = mode
-        if self.syntax == 'vrp':
+        if self.syntax == 'vrp':  # the view in the prompt, as VRP names it: [R1-GigabitEthernet0/0/1], [R1-ospf-1-area-0.0.0.1]
             words = command.split()
-            self.label = {'interface': words[-1], 'ospf': f'ospf-{words[1]}' if len(words) > 1 else 'ospf',
-                          'ospf-area': f'{self.label}-area-0.0.0.0', 'bgp': 'bgp', 'bgp-af-ipv4': 'bgp-af-ipv4'}[mode]
+            if mode == 'interface':
+                self.label = vrp_view_name(self.catalogue_node, ''.join(words[1:]))
+            elif mode == 'ospf-area':
+                area = words[-1]
+                self.label = f'{self.label}-area-{ipaddress.IPv4Address(int(area)) if area.isdigit() else area}'
+            else:
+                self.label = {'ospf': f'ospf-{words[1]}', 'bgp': 'bgp', 'bgp-af-ipv4': 'bgp-af-ipv4'}[mode]
 
     def up(self):
         """One sub-mode up: IOS exit returns to config, VRP quit to the parent view."""
@@ -712,13 +830,17 @@ class Console:
         from .remote_login import parse as remote_command
         if remote_command(command):
             return self.remote_open(command)
-        if words[0] == 'ipconfig' and words[1:] in ([], ['/all']):  # Windows-style, as Packet Tracer's PCs
+        if words[0] == 'ipconfig' and words[1:] in ([], ['/all']):  # Windows-style, as Packet Tracer's PCs (French on a Windows PC)
             from .pc_commands import ipconfig
             return ipconfig(self.name, self.query('addresses'), self.query('routes'), self.node().get('dhcp_clients') or [],
-                            full=words[1:] == ['/all'])
+                            full=words[1:] == ['/all'], french=self.windows)
         if words in (['arp', '-a'], ['arp']):
             from .pc_commands import arp
-            return arp(self.query('neighbors'), self.query('addresses'))
+            return arp(self.query('neighbors'), self.query('addresses'), french=self.windows)
+        if words in (['cls'], ['clear']):
+            return CLEAR  # the terminal window empties its screen
+        if self.windows and words == ['ver']:
+            return f'\nMicrosoft Windows [version {WINDOWS_VERSIONS.get(self.node().get("model"), WINDOWS_VERSIONS["windows-11"])}]'
         if words[:2] in (['ip', 'neigh'], ['ip', 'n'], ['ip', 'neighbor']):
             return self.query('neighbors').rstrip()
         if words[:2] in (['ip', 'a'], ['ip', 'addr'], ['ip', 'address']) or (words[0] == 'ifconfig' and len(words) <= 2):
@@ -727,6 +849,10 @@ class Console:
             return self.query('routes').rstrip()
         if words == ['hostname']:
             return self.name
+        if self.windows:  # as cmd.exe says it, then what this PC knows
+            return (f"'{command.split()[0]}' n’est pas reconnu en tant que commande interne\nou externe, un programme exécutable ou "
+                    'un fichier de commandes.\n(Network LABS : ipconfig, ping, tracert, pathping, nslookup, netstat, route print, '
+                    'arp -a, netsh, telnet, ssh, curl, hostname, ver, cls, exit · « help » : la liste.)')
         raise ValueError(f'{words[0]}: commande non disponible (ping, traceroute, tracert, pathping, nslookup, ipconfig [/all|/renew|'
                          '/release], netstat [-a|-n|-r|-e|-s], route print, netsh, arp -a, ip addr, ip route, ip neigh, curl, '
                          'wget -qO-, logread, hostname, exit).')
@@ -775,13 +901,18 @@ class Console:
         mode = self.catalogue_mode()
         found = command_catalogue.help_for(self.catalogue_node, mode, '')
         syntax = command_catalogue.syntax_of(self.catalogue_node)
-        lines = [f'Mode {mode} — {command_catalogue.MODES[syntax].get(mode, "")}'] if mode in command_catalogue.MODES[syntax] else []
+        lines = [f'Mode {mode} — {self.mode_hint(syntax, mode)}'] if mode in command_catalogue.MODES[syntax] else []
         width = min(46, max((len(e['syntax']) for e in found), default=0))
-        lines += [f'  {e["syntax"]:<{width}}  {e["help"]}' for e in found]
+        name = self.hostname if self.syntax in ('ios', 'eos') else self.name
+        lines += [f'  {e["syntax"]:<{width}}  {command_catalogue.own_prompts(e["help"], name)}' for e in found]
         topics = ', '.join(command_catalogue.topics(self.catalogue_node))
         lines += ['', f'« MOT ? » : les commandes qui commencent par MOT · « help SUJET » : un sujet avec exemples ({topics}) · '
                       'Tab complète les mots.']
         return '\n'.join(lines)
+
+    def mode_hint(self, syntax, mode):
+        """How MODE is reached, with this device's own prompt (its hostname as typed, on IOS)."""
+        return command_catalogue.mode_hint(self.catalogue_node, mode, self.hostname if self.syntax in ('ios', 'eos') else self.name)
 
     def topic_help(self, text):
         """Every command of a topic (or matching words), with its mode and example."""
@@ -792,8 +923,9 @@ class Console:
             return '% Aucun sujet ni commande pour « ' + text.strip() + ' » ; sujets : ' + \
                 ', '.join(command_catalogue.topics(self.catalogue_node))
         lines = []
+        name = self.hostname if self.syntax in ('ios', 'eos') else self.name
         for entry in found:
-            lines += [f'{entry["syntax"]}   [{entry["mode"]}]', f'    {entry["help"]}']
+            lines += [f'{entry["syntax"]}   [{entry["mode"]}]', f'    {command_catalogue.own_prompts(entry["help"], name)}']
             lines += ['    ex. ' + ' ; '.join(entry['example'])]
         return '\n'.join(lines)
 
@@ -803,7 +935,8 @@ class Console:
         if not found:
             return '% Commande inconnue ici : « help » liste les commandes de ce mode.'
         width = min(46, max(len(e['syntax']) for e in found))
-        return '\n'.join(f'  {e["syntax"]:<{width}}  {e["help"]}' for e in found)
+        name = self.hostname if self.syntax in ('ios', 'eos') else self.name
+        return '\n'.join(f'  {e["syntax"]:<{width}}  {command_catalogue.own_prompts(e["help"], name)}' for e in found)
 
     def complete(self, buffer):
         """Tab completion: the words that can follow BUFFER in this mode."""

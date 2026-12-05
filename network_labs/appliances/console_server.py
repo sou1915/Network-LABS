@@ -16,6 +16,9 @@ import time
 
 from .spec import identifier
 
+# What each vendor's pager shows when a reply is longer than the screen (IOS, EOS and the others: « --More-- »).
+MORE = {'junos': '---(more)---', 'vrp': '  ---- More ----'}
+
 ROOT = Path('/run/network-labs/consoles')
 LIMIT = 4096  # one request line
 IDLE = 4 * 3600
@@ -126,9 +129,10 @@ class Server:
         console = self.session(key, fresh=request['op'] == 'open')
         if request['op'] == 'open':
             from .vendor_config import TITLES
-            title = TITLES.get(console.syntax, 'shell BusyBox de la micro-VM')
+            title = 'Invite de commandes Windows' if getattr(console, 'windows', False) else \
+                TITLES.get(console.syntax, 'shell BusyBox de la micro-VM')
             greeting = console.greeting() if hasattr(console, 'greeting') else ''
-            return {'ok': True, 'prompt': console.prompt(), 'greeting': greeting,
+            return {'ok': True, 'prompt': console.prompt(), 'greeting': greeting, 'more': MORE.get(console.syntax, ' --More-- '),
                     'banner': f'{node} · {title}. « ? » : les commandes du mode · « help SUJET » · Tab : compléter.'}
         text = request.get('text')
         if not isinstance(text, str) or len(text) > 1024 or '\n' in text:

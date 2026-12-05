@@ -51,6 +51,9 @@ class DraftLab:
         for port in [*node['interfaces'], *(node.get('subinterfaces') or {})]:
             parent = port.split('.')[0]
             addresses = [str(a) for i, a in held.items() if network_model._port_of(i) == port]
+            if parent in down:  # Linux keeps a shut port's address (its link is down), as IOS shows it: administratively down
+                configured = node['interfaces'][port] if port in node['interfaces'] else node['subinterfaces'][port].get('address')
+                addresses = [str(ipaddress.IPv4Interface(configured))] if configured else []
             interfaces.append({'port': port, 'up': parent not in down, 'addresses': addresses})
         from .svi import management, routed
         svi = management(node)
@@ -158,20 +161,46 @@ def _ospf(spec, model, node):
     if not node.get('ospf'):
         return None
     from .ospf import enabled_interfaces
-    mine = enabled_interfaces(node)
+    mine, held = enabled_interfaces(node), network_model.addresses(node)
     neighbors = []
     for other in spec['nodes']:
         if other['name'] == node['name'] or not other.get('ospf'):
             continue
-        theirs = enabled_interfaces(other)
-        for port in mine:
-            for peer_port in theirs:
-                if model.seg.get((node['name'], port)) == model.seg.get((other['name'], peer_port)) and \
-                        not mine[port].get('passive') and not theirs[peer_port].get('passive'):
-                    address = other['interfaces'].get(peer_port, '').split('/')[0]
-                    neighbors.append({'router_id': other['ospf']['router_id'], 'priority': theirs[peer_port].get('priority', 1),
-                                      'state': 'Full', 'role': '', 'dead': 9.0, 'port': port, 'address': address})
+        theirs, peer_held = enabled_interfaces(other), network_model.addresses(other)
+        for port, value in mine.items():
+            segment = model.seg.get((node['name'], port))
+            if segment is None or port not in held or value.get('passive'):
+                continue  # a shut, unnumbered or unplugged port: no hello goes out
+            for peer_port, peer_value in theirs.items():
+                address = peer_held.get(peer_port)
+                if (address is None or peer_value.get('passive') or model.seg.get((other['name'], peer_port)) != segment
+                        or address.network != held[port].network or peer_value['network_type'] != value['network_type']
+                        or (other['ospf']['hello'], other['ospf']['dead']) != (node['ospf']['hello'], node['ospf']['dead'])):
+                    continue  # as ospf_routes: same subnet, network type and timers, or no adjacency
+                neighbors.append({'router_id': other['ospf']['router_id'], 'priority': peer_value.get('priority', 1),
+                                  'state': 'Full', 'role': '', 'dead': 9.0, 'port': port, 'address': str(address.ip)})
+    for port, value in mine.items():
+        _elect(node, value, [row for row in neighbors if row['port'] == port])
     return {'router_id': node['ospf']['router_id'], 'neighbors': neighbors, 'metrics': {}}
+
+
+def _elect(node, value, rows):
+    """The neighbours' roles on one port, as BIRD reports them: PtP on a point-to-point link; on a broadcast segment the
+    DR and BDR (highest priority, then router ID; priority 0 never stands), Other for the rest, and two Others stay at
+    2-Way (only the DR and BDR become Full with everyone)."""
+    if value['network_type'] != 'broadcast':
+        for row in rows:
+            row['role'] = 'PtP'
+        return
+    rank = lambda priority, router_id: (int(priority), int(ipaddress.IPv4Address(router_id)))
+    me = rank(value['priority'], node['ospf']['router_id'])
+    standing = sorted([rank(r['priority'], r['router_id']) for r in rows] + [me], reverse=True)
+    standing = [entry for entry in standing if entry[0] > 0]
+    elected = {entry: role for entry, role in zip(standing, ('DR', 'BDR'))}
+    for row in rows:
+        row['role'] = elected.get(rank(row['priority'], row['router_id']), 'Other')
+        if row['role'] == 'Other' and me not in elected:
+            row['state'] = '2-Way'
 
 
 def _bgp(spec, model, node):

@@ -302,7 +302,6 @@ class SwitchVlanTests(unittest.TestCase):
     def test_lab_rules(self):
         spec = self.lab()
         changes = {
-            'trunk with an undeclared VLAN': lambda nodes: nodes[0]['switchports']['eth3'].update(allowed=[10, 30]),
             'trunk native VLAN undeclared': lambda nodes: nodes[0]['switchports']['eth3'].update(native_vlan=99),
             'access VLAN undeclared': lambda nodes: nodes[0]['switchports']['eth0'].update(vlan=30),
             'too many VLANs': lambda nodes: nodes[0].update(vlans=list(range(1, 40))),
@@ -317,6 +316,11 @@ class SwitchVlanTests(unittest.TestCase):
         whole['nodes'][0]['switchports']['eth3']['allowed'] = 'all'
         from network_labs.appliances.guest_startup import vlan_plan
         self.assertIn(('eth3', 10, 'tagged'), vlan_plan(validate(whole)['nodes'][0]))
+        ahead = copy.deepcopy(spec)  # as on IOS, a trunk may list a VLAN not created yet: it carries it once it exists
+        ahead['nodes'][0]['switchports']['eth3']['allowed'] = [10, 30]
+        plan = vlan_plan(validate(ahead)['nodes'][0])
+        self.assertIn(('eth3', 10, 'tagged'), plan)
+        self.assertFalse([entry for entry in plan if entry[1] == 30])
 
     def test_wire_format_and_rejections(self):
         from network_labs.appliances.guest_control import _bridge_vlan_command, request

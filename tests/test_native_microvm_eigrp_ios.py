@@ -53,7 +53,7 @@ class EigrpGuestTests(unittest.TestCase):
                     deadline = time.monotonic() + 60
                     while True:  # hellos every 5 s: two routers away in a few seconds
                         seen['table'] = r1.line('show ip route')
-                        if 'D        192.168.3.0/24' in seen['table'] or time.monotonic() >= deadline:
+                        if 'D     192.168.3.0/24' in seen['table'] or time.monotonic() >= deadline:
                             break
                         time.sleep(2)
                     pings['after'] = pc1.line('ping 192.168.3.10')
@@ -70,7 +70,7 @@ class EigrpGuestTests(unittest.TestCase):
                 print(f'\n{label}:\n{text}', flush=True)
             self.assertIn('0 packets received', pings['before'])
             # Learned by FRR's eigrpd in the guests; IOS's metric on GigabitEthernet (FRR's tenth).
-            self.assertIn('D        192.168.3.0/24 [90/3328] via 10.0.12.2, GigabitEthernet0/0/1', seen['table'])
+            self.assertIn('D     192.168.3.0/24 [90/3328] via 10.0.12.2, GigabitEthernet0/0/1', seen['table'])
             self.assertIn('D        10.0.23.0/30 [90/3072] via 10.0.12.2, GigabitEthernet0/0/1', seen['table'])
             self.assertRegex(seen['neighbors'], r'\n0   10\.0\.12\.2\s+Gi0/0/1\s')
             self.assertIn('Routing Protocol is "eigrp 10"', seen['protocols'])

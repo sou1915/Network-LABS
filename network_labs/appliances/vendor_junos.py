@@ -22,9 +22,10 @@ def _render_junos(node):
     if node.get('bgp'):
         policy = node['bgp']
         lines += [f'set routing-options autonomous-system {policy["asn"]}', 'set protocols bgp group EBGP type external']
+        if policy['networks']:  # (Junos lists a group's export before its neighbours)
+            lines.append('set protocols bgp group EBGP export ANNONCE-BGP')
         lines += [f'set protocols bgp group EBGP neighbor {n["address"]} peer-as {n["remote_as"]}' for n in policy['neighbors']]
         if policy['networks']:
-            lines.append('set protocols bgp group EBGP export ANNONCE-BGP')
             lines += [f'set policy-options policy-statement ANNONCE-BGP term 1 from route-filter {n} exact' for n in policy['networks']]
             lines.append('set policy-options policy-statement ANNONCE-BGP term 1 then accept')
     if node.get('ospf'):
@@ -56,7 +57,9 @@ class Junos:
 
     def line(self, command):
         node, words = self.node, command.split()
-        if command in ('configure', 'commit', 'commit and-quit', 'exit', 'top') or words[0] in ('show', 'edit'):
+        # (the terminal itself follows edit levels, rollback and run: a pasted configuration may hold them)
+        if command in ('configure', 'commit', 'commit and-quit', 'commit check', 'exit', 'top', 'up', 'rollback', 'rollback 0') \
+                or words[0] in ('show', 'edit', 'run', 'status'):
             return
         verb, rest = words[0], words[1:]
         if verb not in ('set', 'delete'):
@@ -200,3 +203,100 @@ class Junos:
                     node[key]['router_id'] = self.router_id
         _bgp_finish(node)
         _ospf_finish(node, {})
+
+
+# ---- the configuration as Junos shows it: one block per hierarchy, or « | display set » ----
+
+# Statements that name what they hold (« unit 0 », « area 0.0.0.0 ») and statements that end a line with their value.
+NAMED = {'unit', 'family', 'area', 'interface', 'route', 'group', 'neighbor', 'policy-statement', 'term'}
+LEAVES = {'address', 'next-hop', 'peer-as', 'route-filter', 'interface-type', 'metric', 'priority', 'host-name', 'router-id',
+          'autonomous-system', 'type', 'export', 'import', 'description', 'vlan-id', 'accept', 'reject', 'passive'}
+
+
+def statement_path(words):
+    """The hierarchy a « set » line writes, as Junos stores it: ['interfaces', 'xe-0/0/0', 'unit 0', 'family inet',
+    'address 10.0.0.2/30'] and True when it ends on a leaf (a statement shown with « ; »). « area 0 » is « area 0.0.0.0 »."""
+    path, index = [], 0
+    while index < len(words):
+        word = words[index]
+        if word in LEAVES:
+            return path + [' '.join(words[index:])], True
+        if word in NAMED and index + 1 < len(words):
+            value = words[index + 1]
+            if word == 'area' and value.isdigit():
+                value = str(ipaddress.IPv4Address(int(value)))
+            path.append(f'{word} {value}')
+            index += 2
+        else:
+            path.append(word)
+            index += 1
+    return path, False
+
+
+def _tree(text):
+    """{statement: {statement: … | None for a leaf}} from « set » lines, in the order they come."""
+    tree = {}
+    for line in text.splitlines():
+        words = line.split()
+        if words[:1] != ['set']:
+            continue
+        path, leaf = statement_path(words[1:])
+        level = tree
+        for index, key in enumerate(path):
+            if leaf and index == len(path) - 1:
+                level.setdefault(key, None)
+            else:
+                if level.get(key) is None:
+                    level[key] = {}
+                level = level[key]
+    return tree
+
+
+def braces(text, at=()):
+    """TEXT (« set » lines) laid out as Junos shows a configuration: a block per hierarchy, four spaces per level, a
+    statement holding a single leaf on one line (« route 0.0.0.0/0 next-hop 10.0.0.1; », « then accept; »). AT: the
+    hierarchy to show, as typed after « show » (« interfaces xe-0/0/0 »)."""
+    tree = _tree(text)
+    for key in statement_path(list(at))[0]:
+        tree = tree.get(key) or {}
+    return '\n'.join(_block(tree, 0))
+
+
+def compare(active, candidate, at=()):
+    """« show | compare »: what the candidate adds (+) and removes (-), under an « [edit …] » line per hierarchy."""
+    lines = []
+
+    def walk(old, new, path):
+        changes = [('-', key, old[key]) for key in old if key not in new] + [('+', key, new[key]) for key in new if key not in old]
+        if changes:
+            lines.append('[edit' + ''.join(' ' + key for key in path) + ']')
+            for sign, key, sub in changes:
+                lines.extend(sign + line[1:] for line in _block({key: sub}, 1))
+        for key in old:
+            if key in new and old[key] and new[key]:
+                walk(old[key], new[key], path + [key])
+
+    old, new, path = _tree(active), _tree(candidate), statement_path(list(at))[0]
+    for key in path:
+        old, new = old.get(key) or {}, new.get(key) or {}
+    walk(old, new, path)
+    return '\n'.join(lines)
+
+
+def _block(tree, depth):
+    pad, lines = '    ' * depth, []
+    for key, sub in tree.items():
+        if not sub:  # a leaf, or a statement without options (« interface xe-0/0/1.0; »)
+            lines.append(f'{pad}{key};')
+        elif key.split()[0] in ('route', 'then') and len(sub) == 1 and next(iter(sub.values())) is None:
+            lines.append(f'{pad}{key} {next(iter(sub))};')
+        else:
+            lines += [f'{pad}{key} {{', *_block(sub, depth + 1), f'{pad}}}']
+    return lines
+
+
+def set_lines(text, at=()):
+    """« | display set »: the set lines under the hierarchy AT."""
+    wanted = statement_path(list(at))[0]
+    return '\n'.join(line for line in text.splitlines()
+                     if line.startswith('set ') and statement_path(line.split()[1:])[0][:len(wanted)] == wanted)

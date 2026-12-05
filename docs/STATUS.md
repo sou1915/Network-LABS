@@ -38,7 +38,7 @@ the direct launch.
 | Live firewall policy change | — (`firewall LAB NODE --file`) | Rebuilt with forwarding paused; rollback and `recover` |
 | eBGP on router guests (FRR zebra + bgpd in the guest) | `--bgp` | Image built `microvm-rootfs --with-routing` (BIRD and FRR); one-hop eBGP, up to 4 peers and 8 networks; networks announced only when held exactly (FRR's import check); not yet with OSPF on the same router |
 | IOS extended access lists on router guests, inbound | — (mission « Filtrer le Wi-Fi invités ») | Compiled into the guest forward chain (image with iptables); entries in order, implicit deny, stateless; live with the routing change |
-| Node terminal on micro-VMs | — (CLI tab › « Ouvrir le terminal de … », or `node-console LAB NODE`) | One sudo; vendor prompt and modes (enable / configure terminal … end, system-view … return, configure … commit), show, ping, configuration applied live; hosts get ping, ip addr, ip route. Typed requests only, no guest shell |
+| Node terminal on micro-VMs | — (CLI tab › « Terminal », a double-click, or `node-console LAB NODE`; a stopped lab's terminal works on the project) | One sudo; vendor prompt and modes (enable / configure terminal … end, system-view … return, configure … commit), show, ping with each vendor's options (IOS / EOS `repeat N`, Junos `count N` `rapid`, VRP `-c N`, RouterOS `count=N`, PAN-OS `ping count N host X`), configuration applied live; hosts get ping, ip addr, ip route. Each vendor's pager (IOS « --More-- », Junos « ---(more)--- », VRP « ---- More ---- ») and prompt spacing (`admin@R2> show`, `<R1>display`). Typed requests only, no guest shell |
 | Command catalogue per node | — (« 📖 Catalogue de commandes » under the terminal button; « ? », « MOT ? », « help SUJET », Tab in the terminal) | Every command the node's terminal accepts for its vendor and role (IOS, EOS, VRP, Junos, PAN-OS, FortiOS, RouterOS, host shell): mode, syntax, role, example written with the node's own ports and addresses. Tests apply every example through the vendor parser and check every show command. Sub-mode prompts (R1(config-if)#, [R1-ospf-1-area-0.0.0.0]) |
 | Packet Tracer-style workflow | Library click/drag adds a micro-VM (setup's kernel and disk, model's ports, unnumbered); cable tool joins first free ports (Ctrl for the dialog); blank new project; Start saves to the projects folder; double-click opens the terminal | Unnumbered ports allowed on micro-VMs; port addresses change live (IOS `ip address`, host `ip addr add/del`, `ip route add/del`); IOS abbreviations and port-name forms; `do`; a block applies at `exit` and before `do`. Real-KVM test `test_native_microvm_quick` configures unaddressed guests only from their terminals |
 | In-app CLI | Double-click a running micro-VM, or the CLI tab's terminal button: a CLI window per device inside the workbench | console_server.py: one root server per lab, started by the bridge after start/status with the sudo just given (« consoles » re-activates it), Unix socket 0600 owned by the user and SO_PEERCRED-checked, typed Console lines only (no shell), sessions per window, leaves with the lab. Window: history, Tab, IOS-style « ? ». OCI nodes keep their Linux shell in a terminal emulator |
@@ -144,7 +144,35 @@ while it is open. A « what to do next » card at the canvas's bottom right (`ap
 through add, cable, start and test (asking first for a PC's IP address when it has none) and its link does the step;
 done, it shrinks to one line. « Simuler » in the top bar is lit while the simulation's tab is open (« Concevoir » folds it
 away), the selected device's panel shows only beside the canvas (missions, JSON and tools take the whole width), and the
-log's diagnostics read navy on white.
+log's diagnostics read navy on white. « Ajuster » keeps the lab clear of the card (above it or beside it, whichever leaves
+it larger; a lab that ends before the card keeps the whole canvas), and closing the card gives its room back.
+
+**Unsaved changes.** Closing the window, « Nouveau », « Ouvrir », a template, a mission or a scenario first asks « Enregistrer
+les modifications de « LAB » avant de … ? » when the project changed since it was opened or saved (Oui saves, Non leaves
+the changes, Annuler stays): its devices, cables and configuration, typed in a stopped lab's terminal too, and the places
+the user dragged devices to. Zoom, modes, the selection and the automatic layout are not changes; ▶ Démarrer saves first.
+Another project closes the previous one's terminal and simulation tabs (`appliances/ui_project.py`).
+
+**Terminals follow the lab.** An open terminal tab switches with its device (`ui_quick.follow_terminals`): ▶ Démarrer turns
+a stopped lab's terminal, which typed into the project, into the micro-VM's own; ■ Arrêter turns it back, in the same tab
+and with the panel's size kept. A running lab without its console server closes the project's terminal instead (it would
+edit the project of a running lab) and says how to activate them. After an action, the line under the toolbar reads « Lab
+démarré · LAB », « Lab arrêté · LAB » and so on, unless the action had more to say (how to open a terminal, a resumed lab).
+No timer outlives its window: the trace animation, the mission setup's progress, tooltips and a paste in progress stop
+with what they belong to. The command catalogue shares its height by weight: past five rows the list takes three quarters
+of any extra room and gives it back first, so a short window keeps the example readable.
+
+**Junos terminal.** A Juniper node's terminal behaves as Junos (`appliances/junos_console.py`): `configure` (the shared
+candidate stays after an exit, « The configuration has been changed but not committed » on the next `configure`),
+`configure private` (its changes go with it), `edit` / `up [N]` / `top` / `exit`, `[edit …]` before each prompt, `show [PATH]`
+in braces from the current level, `| display set`, `| compare`, `commit check`, `commit`, `commit and-quit` (a refused commit
+keeps the candidate), `rollback 0`, `run`, `status`; leaving with uncommitted changes asks « Exit with uncommitted changes?
+[yes,no] (yes) ». Operational mode: `show configuration [PATH]`, `show version`, the pipes `match`, `except`, `find`,
+`last N`, `count` and `no-more`; errors under a caret.
+
+**Huawei terminal.** VRP views are named as on the device whatever the spelling typed (`interface g0/0/1` gives
+`[R1-GigabitEthernet0/0/1]`; `area 1` gives `-area-0.0.0.1`). `display` commands run in every view, never kept as a
+configuration line, and `display this` shows the view's configuration with the lines just typed in it.
 
 **Vendor models.** The workbench library lists 56 manufacturer models from 36 brands
 (`network_labs/appliances/native_models.py`): routers, switches, firewalls, client

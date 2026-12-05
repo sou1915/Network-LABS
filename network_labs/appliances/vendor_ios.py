@@ -12,6 +12,18 @@ from .vendor_config import (
     _prefix, _set_address, _upsert_route, _wildcard, ios_name, routes)
 
 
+def _switchport_lines(switchport):
+    """A switch port's lines as IOS prints them: only what differs from the default (access port in VLAN 1, trunk
+    native VLAN 1 with every VLAN allowed); an untouched port prints none."""
+    if switchport['mode'] == 'trunk':
+        allowed = switchport['allowed']
+        return ([' switchport trunk native vlan ' + str(switchport['native_vlan'])] if switchport['native_vlan'] != 1 else []) + \
+            ([] if allowed == 'all' else [' switchport trunk allowed vlan ' + ','.join(map(str, allowed))]) + [' switchport mode trunk']
+    if switchport['vlan'] == 1:
+        return []
+    return [f' switchport access vlan {switchport["vlan"]}', ' switchport mode access']
+
+
 def _render_ios(node, eos=False):
     """IOS, or Arista EOS (same structure, prefix-length addresses and routes)."""
     shown = port_names(node)
@@ -31,12 +43,7 @@ def _render_ios(node, eos=False):
     for bond in sorted(bundles(node), key=number) if node.get('runtime') == 'firecracker' else ():
         switchport = node.get('switchports', {}).get(bond) or {'mode': 'access', 'vlan': 1}
         lines.append('interface ' + shown.get(bond, bond))
-        if switchport['mode'] == 'trunk':
-            allowed = switchport['allowed']
-            lines += [' switchport mode trunk', f' switchport trunk native vlan {switchport["native_vlan"]}',
-                      ' switchport trunk allowed vlan ' + ('all' if allowed == 'all' else ','.join(map(str, allowed)))]
-        else:
-            lines += [' switchport mode access', f' switchport access vlan {switchport["vlan"]}']
+        lines += _switchport_lines(switchport)
         lines.append('!')
     for port, address in node['interfaces'].items():
         lines.append('interface ' + shown[port])
@@ -44,12 +51,7 @@ def _render_ios(node, eos=False):
         lines += [' ' + line for line in described]
         switchport = node.get('switchports', {}).get(bundle_of(node, port))
         if node['role'] == 'switch':
-            if switchport and switchport['mode'] == 'trunk':
-                allowed = switchport['allowed']
-                lines += [' switchport mode trunk', f' switchport trunk native vlan {switchport["native_vlan"]}',
-                          ' switchport trunk allowed vlan ' + ('all' if allowed == 'all' else ','.join(map(str, allowed)))]
-            else:
-                lines += [' switchport mode access', f' switchport access vlan {switchport["vlan"] if switchport else 1}']
+            lines += _switchport_lines(switchport or {'mode': 'access', 'vlan': 1})
         elif address:
             interface = ipaddress.IPv4Interface(address)
             lines.append(f' ip address {address}' if eos else f' ip address {interface.ip} {interface.netmask}')
@@ -120,6 +122,8 @@ def _render_ios(node, eos=False):
         lines += [f' passive-interface {shown[port]}' for port, value in _ospf_enabled(node).items() if value['passive']]
         lines += [f' network {network} area 0.0.0.0' if eos else f' network {_wildcard(network)} area 0' for network in policy['networks']]
         lines.append('!')
+    if node.get('cli_config'):  # the management gateway after the interfaces, before the static routes, as IOS prints it
+        lines += [l for l in ios_store.config(node)['global'] if l.lower().startswith('ip default-gateway ')]
     for network, gateway in routes(node):
         net = ipaddress.IPv4Network(network)
         lines.append(f'ip route {network} {gateway}' if eos else f'ip route {net.network_address} {net.netmask} {gateway}')

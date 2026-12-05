@@ -1,7 +1,8 @@
 """A PC's Windows-style commands, as Packet Tracer's PCs answer them: ipconfig, ipconfig /all, arp -a.
 
 The PC is a Linux micro-VM; these read its real state (« ip addr », « ip route », « ip neigh » through the guest agent,
-or the project's model while the lab is stopped) and print it the way a Windows PC does.
+or the project's model while the lab is stopped) and print it the way a Windows PC does: in English as Packet Tracer's
+PCs (a Linux PC), in French as a French Windows (a Windows PC model, whose ping, tracert and route print are French too).
 """
 import ipaddress
 import re
@@ -48,7 +49,55 @@ def _windows_mac(mac):
     return mac.upper().replace(':', '-') if mac else None
 
 
-def ipconfig(name, addresses_text, routes_text, dhcp_ports=(), full=False):
+def _adapter(port):
+    """« Ethernet », « Ethernet 2 »… the name Windows (and netsh) gives the PC's ports."""
+    number = int(port[3:]) if port.startswith('eth') and port[3:].isdigit() else 0
+    return 'Ethernet' if number == 0 else f'Ethernet {number + 1}'
+
+
+def _champ(label, value, width=42):
+    """« Adresse IPv4. . . . . . . . . . . . . .: valeur »: the French ipconfig's labels, dots and spaces in turn from the
+    label's end, the colon on one column (42 for a card's lines, 37 for the computer's, as Windows writes them)."""
+    line, dot = '   ' + label, True
+    while len(line) < width:
+        line, dot = line + ('.' if dot else ' '), not dot
+    return f'{line}: {value}'.rstrip()
+
+
+def ipconfig_french(name, addresses_text, routes_text, dhcp_ports=(), full=False):
+    """ipconfig [/all] as a French Windows 10/11 prints it."""
+    lines = ['', 'Configuration IP de Windows', '']
+    if full:
+        lines += [_champ('Nom de l’hôte', name, 37), _champ('Suffixe DNS principal', '', 37), _champ('Type de noeud', 'Hybride', 37),
+                  _champ('Routage IP activé', 'Non', 37), _champ('Proxy WINS activé', 'Non', 37)]
+    for interface in interfaces(addresses_text):
+        lines += ['', f'Carte Ethernet {_adapter(interface["name"])} :', '']
+        if not interface['up']:
+            lines += [_champ('Statut du média', 'Média déconnecté'), _champ('Suffixe DNS propre à la connexion', '')]
+            continue
+        lines.append(_champ('Suffixe DNS propre à la connexion', ''))
+        dhcp = interface['name'] in dhcp_ports
+        if full:
+            lines.append(_champ('Description', 'Network LABS micro-VM (virtio)'))
+            if interface['mac']:
+                lines.append(_champ('Adresse physique', _windows_mac(interface['mac'])))
+            lines += [_champ('DHCP activé', 'Oui' if dhcp else 'Non'), _champ('Configuration automatique activée', 'Oui')]
+        address = interface['addresses'][0] if interface['addresses'] else None
+        if address is None and dhcp:
+            lines.append(_champ('Adresse IPv4 de configuration automatique', '169.254.0.1(préféré)' if full else '169.254.0.1'))
+            lines.append(_champ('Masque de sous-réseau', '255.255.0.0'))
+        else:
+            lines += [_champ('Adresse IPv4', (str(address.ip) if address else '0.0.0.0') + ('(préféré)' if full and address else '')),
+                      _champ('Masque de sous-réseau', str(address.netmask) if address else '0.0.0.0')]
+        lines.append(_champ('Passerelle par défaut', gateway(routes_text, interface['name']) or ''))
+        if full:
+            lines.append(_champ('NetBIOS sur Tcpip', 'Activé'))
+    return '\n'.join(lines)
+
+
+def ipconfig(name, addresses_text, routes_text, dhcp_ports=(), full=False, french=False):
+    if french:
+        return ipconfig_french(name, addresses_text, routes_text, dhcp_ports, full)
     lines = ['', 'Windows IP Configuration', '']
     if full:
         lines += [_field('Host Name', name), _field('Primary Dns Suffix', ''), _field('Node Type', 'Hybrid'),
@@ -83,17 +132,20 @@ def neighbors(neighbors_text):
     return found
 
 
-def arp(neighbors_text, addresses_text):
+def arp(neighbors_text, addresses_text, french=False):
+    """arp -a: English as Packet Tracer's PCs, French as a French Windows (FRENCH)."""
+    empty = 'Aucune entrée ARP trouvée.' if french else 'No ARP Entries Found.'
     entries = neighbors(neighbors_text)
     if not entries:
-        return 'No ARP Entries Found.'
+        return empty
+    heads = ('Interface : ', 'Adresse Internet', 'Adresse physique', 'statique', 'dynamique') if french else \
+        ('Interface: ', 'Internet Address', 'Physical Address', 'static', 'dynamic')
     lines = []
     for index, interface in enumerate(interfaces(addresses_text), 2):
         mine = [e for e in entries if e['port'] == interface['name']]
         if not mine or not interface['addresses']:
             continue
-        lines += ['', f'Interface: {interface["addresses"][0].ip} --- 0x{index:x}',
-                  f'  {"Internet Address":<22}{"Physical Address":<22}Type']
-        lines += [f'  {e["address"]:<22}{_windows_mac(e["mac"]):<22}{"static" if e["state"] == "PERMANENT" else "dynamic"}'
+        lines += ['', f'{heads[0]}{interface["addresses"][0].ip} --- 0x{index:x}', f'  {heads[1]:<22}{heads[2]:<22}Type']
+        lines += [f'  {e["address"]:<22}{_windows_mac(e["mac"]):<22}{heads[3] if e["state"] == "PERMANENT" else heads[4]}'
                   for e in mine]
-    return '\n'.join(lines) if lines else 'No ARP Entries Found.'
+    return '\n'.join(lines) if lines else empty

@@ -9,6 +9,11 @@ def initial_geometry(screen_width,screen_height):
     return width,height,min(24,max(0,(screen_width-width)//2)),20
 
 
+def fluid(label,margin=4):
+    """LABEL wraps its text at its own width, whatever the window's (pack or grid it to fill its width)."""
+    label.bind('<Configure>',lambda event:label.configure(wraplength=max(120,event.width-margin)))
+
+
 def fit_dialog(window,width,height):
     sw,sh=window.winfo_screenwidth(),window.winfo_screenheight()
     width=min(width,max(320,sw-80)); height=min(height,max(280,sh-110))

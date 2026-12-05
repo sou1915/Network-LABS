@@ -62,7 +62,7 @@ class EigrpTest(unittest.TestCase):
             self.type(name, lines)
         table = self.type('R1', ['en', 'sh ip route'])[-1]
         self.assertIn('D        10.0.23.0/30 [90/3072] via 10.0.12.2, GigabitEthernet0/0/1', table)
-        self.assertIn('D        192.168.3.0/24 [90/3328] via 10.0.12.2, GigabitEthernet0/0/1', table)
+        self.assertIn('D     192.168.3.0/24 [90/3328] via 10.0.12.2, GigabitEthernet0/0/1', table)
         self.assertRegex(self.type('R1', ['en', 'sh ip eigrp neighbors'])[-1], r'\n0   10\.0\.12\.2\s+Gi0/0/1\s+13 ')
         self.assertIn('Routing Protocol is "eigrp 10"', self.type('R1', ['en', 'sh ip protocols'])[-1])
         self.assertNotIn('C ', self.type('R1', ['en', 'sh ip ro eigrp'])[-1].split('\n\n', 2)[-1])

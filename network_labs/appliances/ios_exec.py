@@ -243,8 +243,27 @@ def trunks(console):
     lines = [f'{"Port":<12}{"Mode":<17}{"Encapsulation":<15}{"Status":<14}Native vlan']
     lines += [f'{port:<12}{"on":<17}{"802.1q":<15}{"trunking":<14}{sp["native_vlan"]}' for port, sp in rows]
     lines += ['', f'{"Port":<12}Vlans allowed on trunk']
-    lines += [f'{port:<12}' + ('1-4094' if sp['allowed'] == 'all' else ','.join(map(str, sp['allowed']))) for port, sp in rows]
+    lines += [f'{port:<12}' + ('1-4094' if sp['allowed'] == 'all' else vlan_ranges(sp['allowed'])) for port, sp in rows]
+    from .guest_startup import trunk_vlans
+    for title in ('Vlans allowed and active in management domain', 'Vlans in spanning tree forwarding state and not pruned'):
+        lines += ['', f'{"Port":<12}{title}']  # the allowed VLANs that exist on the switch
+        lines += [f'{port:<12}' + (vlan_ranges(trunk_vlans(node, sp)) or 'none') for port, sp in rows]
     return '\n'.join(lines)
+
+
+def vlan_ranges(vids):
+    """VLAN numbers as IOS lists them: 1,10-12,20."""
+    parts, run = [], []
+    for vid in sorted(set(vids)):
+        if run and vid == run[-1] + 1:
+            run.append(vid)
+            continue
+        if run:
+            parts.append(f'{run[0]}-{run[-1]}' if len(run) > 1 else str(run[0]))
+        run = [vid]
+    if run:
+        parts.append(f'{run[0]}-{run[-1]}' if len(run) > 1 else str(run[0]))
+    return ','.join(parts)
 
 
 def status(console):
@@ -393,7 +412,8 @@ def spanning_tree(console, vlan=None):
     if node['role'] != 'switch':
         return "% Invalid input detected at '^' marker."
     if (node.get('spanning_tree') or {}).get('mode') != 'stp':
-        return 'No spanning tree instance exists.'
+        return ('No spanning tree instance exists.\n% Network LABS : le spanning tree du switch démarre dès qu’un câble ferme '
+                'une boucle, ou avec « spanning-tree vlan 1 » (configure terminal).')
     if vlan not in (None, 1):
         return (f'Spanning tree instance(s) for vlan {vlan} does not exist.\n'
                 '% Network LABS : ce switch fait tourner un seul arbre 802.1D pour tous ses VLAN (show spanning-tree vlan 1).')

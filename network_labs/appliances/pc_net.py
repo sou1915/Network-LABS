@@ -415,7 +415,7 @@ def _ipconfig_lease(console, renew):
         if all(bool(held.get(port)) == renew for port in ports):
             break
         time.sleep(.25)
-    return ipconfig(console.name, console.query('addresses'), console.query('routes'), ports)
+    return ipconfig(console.name, console.query('addresses'), console.query('routes'), ports, french=getattr(console, 'windows', False))
 
 
 def _netsh(console, command_text):

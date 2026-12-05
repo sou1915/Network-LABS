@@ -67,7 +67,8 @@ class _Fabric:
         settings = record['switchports'][bundle_of(record, port)]  # an EtherChannel member: its bundle's settings
         if settings['mode'] == 'access':
             return settings['vlan'] if tag is None else None
-        allowed = record['vlans'] if settings['allowed'] == 'all' else settings['allowed']
+        from .guest_startup import trunk_vlans
+        allowed = trunk_vlans(record, settings)
         vid = settings['native_vlan'] if tag is None else tag
         return vid if vid in allowed or vid == settings['native_vlan'] else None
 
@@ -90,8 +91,8 @@ class _Fabric:
                 if settings['vlan'] == vid:
                     found.append((port, None))
                 continue
-            allowed = record['vlans'] if settings['allowed'] == 'all' else settings['allowed']
-            if vid in allowed or vid == settings['native_vlan']:
+            from .guest_startup import trunk_vlans
+            if vid in trunk_vlans(record, settings) or vid == settings['native_vlan']:
                 found.append((port, None if vid == settings['native_vlan'] else vid))
         return found
 

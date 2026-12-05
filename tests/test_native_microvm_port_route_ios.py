@@ -73,7 +73,7 @@ class PortRouteGuestTests(unittest.TestCase):
                 print(f'\n{label}:\n{reply}', flush=True)
             self.assertIn('0 packets received', seen['PC1 -> PC9, R2 without proxy ARP'])
             self.assertIn('4 packets received', seen['PC1 -> PC9, R2 with proxy ARP'])
-            self.assertIn('S*       0.0.0.0/0 is directly connected, GigabitEthernet0/0/1', transcript[-3])
+            self.assertIn('S*    0.0.0.0/0 is directly connected, GigabitEthernet0/0/1', transcript[-3])
             # R1 resolved PC9's address on g0/0/1 to R2's own MAC: proxy ARP answered by the real guest.
             r2_mac = re.search(r'Internet  203\.0\.113\.2\s+-   (\S+)', transcript[-1])[1]
             self.assertRegex(transcript[-2], rf'Internet  198\.51\.100\.10\s+0   {re.escape(r2_mac)}  ARPA   GigabitEthernet0/0/1')

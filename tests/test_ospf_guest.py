@@ -105,12 +105,14 @@ class SpecTest(unittest.TestCase):
             with patch.object(runtime, 'capabilities', return_value=report):
                 runtime.Manager(spec['name']).preflight(spec)  # no KeyError on 'rootfs'
 
-    def test_micro_vm_routers_run_ospf_without_static_routes(self):
+    def test_micro_vm_routers_run_ospf_beside_static_routes(self):
         spec = lab()
         self.assertEqual([n['ospf']['router_id'] for n in spec['nodes'][:3]], ['1.1.1.1', '2.2.2.2', '3.3.3.3'])
-        for change, message in ((lambda n: n.update(guest_network={'addresses': [], 'routes': [{'network': '10.0.0.0/8',
-                                                                                                 'gateway': '203.0.113.2'}]}),
-                                 'no static'),
+        with_route = copy.deepcopy(spec)  # a static or default route beside OSPF, as on IOS
+        with_route['nodes'][0]['guest_network'] = {'addresses': [], 'routes': [{'network': '10.0.0.0/8', 'gateway': '203.0.113.2'}]}
+        validate(with_route)
+        for change, message in ((lambda n: n.update(subinterfaces={'eth0.10': {'parent': 'eth0', 'vlan': 10,
+                                                                               'address': '10.10.0.1/24'}}), 'subinterfaces'),
                                 (lambda n: n['ospf']['interfaces']['eth1'].update(hello=2), 'whole process')):
             broken = copy.deepcopy(spec)
             change(broken['nodes'][0])
@@ -196,9 +198,9 @@ class ShowTest(unittest.TestCase):
         self.assertEqual([r for r in seen['routes'] if r.get('protocol')],
                          [{'network': '198.51.100.0/24', 'gateway': '203.0.113.2', 'port': 'eth1', 'protocol': 'ospf', 'metric': 20}])
         self.assertEqual(seen['ospf']['neighbors'][0]['state'], 'Full')
-        self.assertIn('O        198.51.100.0/24 [110/20] via 203.0.113.2, GigabitEthernet0/0/1',
+        self.assertIn('O     198.51.100.0/24 [110/20] via 203.0.113.2, GigabitEthernet0/0/1',
                       vendor_show.show(spec['nodes'][0], seen, 'show ip route'))
-        self.assertIn('2.2.2.2           1   FULL/   -', vendor_show.show(spec['nodes'][0], seen, 'sh ip ospf nei'))
+        self.assertIn('2.2.2.2           0   FULL/  -        ', vendor_show.show(spec['nodes'][0], seen, 'sh ip ospf nei'))
         self.assertIn('*[OSPF/10] metric 20', vendor_show.show(spec['nodes'][1], seen, 'show route'))
         self.assertIn('Full      2.2.2.2', vendor_show.show(spec['nodes'][1], seen, 'show ospf neighbor'))
         self.assertIn('198.51.100.0/24     OSPF    10   20', vendor_show.show(spec['nodes'][2], seen, 'display ip routing-table'))

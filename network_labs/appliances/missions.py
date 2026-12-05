@@ -352,7 +352,8 @@ def _check_config(spec, check):
             ok = port['mode'] == 'access' and port['vlan'] == check['vlan']
             return ok, f'{name} : ' + (f'access VLAN {port["vlan"]}' if port['mode'] == 'access' else 'trunk')
         allowed = node.get('vlans', []) if port.get('allowed') == 'all' else port.get('allowed', [])
-        ok = port['mode'] == 'trunk' and check['vlan'] in allowed
+        from .guest_startup import trunk_vlans
+        ok = port['mode'] == 'trunk' and check['vlan'] in trunk_vlans(node, port)  # allowed, and the VLAN exists
         return ok, f'{name} : ' + ('trunk ' + ','.join(map(str, allowed)) if port['mode'] == 'trunk' else f'access VLAN {port["vlan"]}')
     if kind == 'vip':
         for entry in (node.get('firewall') or {}).get('nat', []):

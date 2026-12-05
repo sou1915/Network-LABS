@@ -50,7 +50,7 @@ class FormatTest(unittest.TestCase):
     def test_ios_route_and_abbreviations(self):
         _, node = router('cisco-isr4331')
         text = vendor_show.show(node, observed(node), 'sh ip ro')
-        self.assertIn('S        198.51.100.0/24 [1/0] via 203.0.113.2, GigabitEthernet0/0/1', text)
+        self.assertIn('S     198.51.100.0/24 [1/0] via 203.0.113.2', text)
         self.assertIn('C        192.0.2.0/24 is directly connected, GigabitEthernet0/0/0', text)
         self.assertIn('Gateway of last resort is not set', text)
         brief = vendor_show.show(node, observed(node), 'show ip interface brief')

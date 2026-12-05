@@ -79,6 +79,7 @@ class MissionTabTest(unittest.TestCase):
         root = tk.Tk()
         try:
             window = App(root).open_native_lab()
+            self.assertEqual(root.tk.eval('namespace eval ::tk {::msgcat::mc &Cancel}'), '&Annuler')  # Tk's dialogs in French
             window.select_mission('route-manquante')
             self.assertFalse(window.load_mission())  # kernel and disk first
             window.mission_kernel.set('/k')

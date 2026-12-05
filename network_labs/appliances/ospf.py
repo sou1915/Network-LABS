@@ -42,8 +42,10 @@ def validate_ospf(node):
         # A micro-VM router runs BIRD in its guest (image built --with-routing); the agent writes its configuration.
         if node['role'] != 'router':
             raise ValueError('OSPF on a micro-VM requires role router.')
-        if node.get('gateway') or (node.get('guest_network') or {}).get('routes') or node.get('subinterfaces'):
-            raise ValueError('OSPF on a micro-VM router: no static or default routes and no subinterfaces; OSPF learns the routes.')
+        # Static and default routes live beside OSPF's, as on IOS: the agent installs them, BIRD only its own (and the
+        # longer or static route wins, distance 1 before 110). The guest's BIRD names physical ports only.
+        if node.get('subinterfaces'):
+            raise ValueError('OSPF on a micro-VM router: not on a router with subinterfaces (router-on-a-stick) yet.')
         if any(port.get(key) is not None for port in (policy.get('interfaces') or {}).values() if isinstance(port, dict)
                for key in ('hello', 'dead')):
             raise ValueError('OSPF on a micro-VM router: hello and dead are set for the whole process, not per interface.')
@@ -68,31 +70,21 @@ def validate_ospf(node):
     if not isinstance(ports, dict) or not 1 <= len(ports) <= 16:
         raise ValueError('OSPF requires 1..16 routed interfaces (router physical ports or switch SVIs).')
     addresses = routed_addresses(node)
-    networks = []
     for name, port in ports.items():
-        keys(port, ('cost', 'passive', 'network_type', 'priority', 'hello', 'dead'), 'OSPF interface')
-        if name not in addresses or not addresses[name] or name in node['shutdown']:
-            raise ValueError('OSPF interfaces must be UP and statically numbered.')
-        local = ipaddress.IPv4Interface(addresses[name])
+        if name not in addresses or not isinstance(port, dict):
+            raise ValueError('OSPF interfaces must be routed ports of this node (router port or switch SVI).')
+        _check_port(node, port)
+    numbered = {name: ipaddress.IPv4Interface(address) for name, address in addresses.items() if address}
+    networks = []
+    for name in ports:  # a shut port stays in OSPF (down), a port without an address (« no ip address ») is out of it
+        if name not in numbered:
+            continue
+        local = numbered[name]
         if not 1 <= local.network.prefixlen <= 30 or local.ip in (local.network.network_address, local.network.broadcast_address) or local.ip.is_multicast or local.ip.is_reserved or local.ip.is_loopback or local.ip.is_unspecified:
             raise ValueError('OSPF interface needs usable IPv4 on a prefix 1..30 subnet.')
         if any(local.network.overlaps(network) for network in networks):
             raise ValueError('OSPF interface subnets must not overlap.')
         networks.append(local.network)
-        hello, dead = interface_timers(node, port)
-        integer(hello, 1, 60, 'OSPF interface hello')
-        integer(dead, 2, 240, 'OSPF interface dead')
-        if dead <= hello:
-            raise ValueError('OSPF interface dead must exceed hello.')
-        network_type = port.setdefault('network_type', 'point-to-point')
-        if network_type not in ('point-to-point', 'broadcast'):
-            raise ValueError('OSPF network_type supports point-to-point or broadcast only.')
-        integer(port.setdefault('priority', 1), 0, 255, 'OSPF priority')
-        if network_type != 'broadcast' and port['priority'] != 1:
-            raise ValueError('OSPF priority other than 1 requires broadcast network type.')
-        integer(port.setdefault('cost', 10), 1, 65535, 'OSPF cost')
-        if type(port.setdefault('passive', False)) is not bool:
-            raise ValueError('OSPF passive must be boolean.')
     selectors = policy.setdefault('networks', [str(network) for network in networks])
     if not isinstance(selectors, list) or not 1 <= len(selectors) <= 64:
         raise ValueError('OSPF requires 1..64 IPv4 network selectors.')
@@ -101,15 +93,40 @@ def validate_ospf(node):
         if not isinstance(value, str):
             raise ValueError('OSPF network selectors must be IPv4 prefix text.')
         selector = ipaddress.IPv4Network(value, strict=True)
-        matches = {name for name, address in addresses.items() if address and ipaddress.IPv4Interface(address).ip in selector}
-        if not matches or matches - set(ports):
-            raise ValueError('OSPF network selector must match numbered interfaces with declared OSPF options.')
+        for name, local in numbered.items():  # as on IOS, every numbered port inside a network statement runs OSPF
+            if local.ip in selector and name not in ports:
+                ports[name] = {}
+                _check_port(node, ports[name])
+                if any(local.network.overlaps(network) for network in networks):
+                    raise ValueError('OSPF interface subnets must not overlap.')
+                networks.append(local.network)
         canonical.append(str(selector))
+    if len(ports) > 16:
+        raise ValueError('OSPF requires 1..16 routed interfaces (router physical ports or switch SVIs).')
     policy['networks'] = sorted(set(canonical))
     if all(ports[name]['passive'] for name in enabled_interfaces(node)):
         raise ValueError('OSPF requires at least one active transit interface.')
     policy['router_id'] = str(router_id)
     policy['interfaces'] = dict(sorted(ports.items()))
+
+
+def _check_port(node, port):
+    """One OSPF port's own settings (timers, network type, priority, cost, passive), with their defaults."""
+    keys(port, ('cost', 'passive', 'network_type', 'priority', 'hello', 'dead'), 'OSPF interface')
+    hello, dead = interface_timers(node, port)
+    integer(hello, 1, 60, 'OSPF interface hello')
+    integer(dead, 2, 240, 'OSPF interface dead')
+    if dead <= hello:
+        raise ValueError('OSPF interface dead must exceed hello.')
+    network_type = port.setdefault('network_type', 'point-to-point')
+    if network_type not in ('point-to-point', 'broadcast'):
+        raise ValueError('OSPF network_type supports point-to-point or broadcast only.')
+    integer(port.setdefault('priority', 1), 0, 255, 'OSPF priority')
+    if network_type != 'broadcast' and port['priority'] != 1:
+        raise ValueError('OSPF priority other than 1 requires broadcast network type.')
+    integer(port.setdefault('cost', 10), 1, 65535, 'OSPF cost')
+    if type(port.setdefault('passive', False)) is not bool:
+        raise ValueError('OSPF passive must be boolean.')
 
 
 def interface_timers(node, port):
@@ -121,8 +138,8 @@ def enabled_interfaces(node):
     policy = node['ospf']
     addresses = routed_addresses(node)
     selectors = [ipaddress.IPv4Network(value) for value in policy['networks']]
-    return {name: port for name, port in policy['interfaces'].items()
-            if any(ipaddress.IPv4Interface(addresses[name]).ip in selector for selector in selectors)}
+    return {name: port for name, port in policy['interfaces'].items() if addresses.get(name)
+            and any(ipaddress.IPv4Interface(addresses[name]).ip in selector for selector in selectors)}
 
 
 def configure_network(node, address, wildcard, remove=False):

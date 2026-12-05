@@ -13,12 +13,13 @@ from .guest_startup import learned as bird_route
 from .vendor_config import dialect
 
 COMMANDS = {
-    'ios': ['show ip interface brief', 'show ip route', 'show vlan brief', 'show ip ospf neighbor', 'show access-lists',
-            'show ip bgp summary', 'show ip bgp'],
+    'ios': ['show ip interface brief', 'show ip route', 'show vlan brief', 'show ip ospf neighbor', 'show ip ospf interface brief',
+            'show access-lists', 'show ip bgp summary', 'show ip bgp'],
     'fortios': ['get system interface', 'get router info routing-table all'],
     'junos': ['show interfaces terse', 'show route', 'show ospf neighbor', 'show bgp summary'],
     'routeros': ['/interface print', '/ip address print', '/ip route print'],
-    'eos': ['show ip interface brief', 'show ip route', 'show vlan', 'show ip ospf neighbor', 'show ip bgp summary', 'show ip bgp'],
+    'eos': ['show ip interface brief', 'show ip route', 'show vlan', 'show ip ospf neighbor', 'show ip ospf interface brief',
+            'show ip bgp summary', 'show ip bgp'],
     'vrp': ['display ip interface brief', 'display ip routing-table', 'display vlan', 'display ospf peer brief', 'display bgp peer',
             'display bgp routing-table'],
     'panos': ['show interface all', 'show routing route'],
@@ -26,7 +27,7 @@ COMMANDS = {
 PROMPTS = {'ios': '{}#', 'fortios': '{} #', 'junos': 'admin@{}>', 'routeros': '[admin@{}] >', 'eos': '{}#',
            'vrp': '<{}>', 'panos': 'admin@{}>'}
 SWITCH_ONLY = {'show vlan brief', 'show vlan', 'display vlan'}
-OSPF_ONLY = {'show ip ospf neighbor', 'show ospf neighbor', 'display ospf peer brief'}
+OSPF_ONLY = {'show ip ospf neighbor', 'show ip ospf interface brief', 'show ospf neighbor', 'display ospf peer brief'}
 BGP_ONLY = {'show ip bgp summary', 'show ip bgp', 'show bgp summary', 'display bgp peer', 'display bgp routing-table'}
 
 
@@ -191,10 +192,10 @@ def _names(node):
 
 
 def _connected(observation):
-    """(network, address, port) for each address the node holds."""
+    """(network, address, port) for each address on a working port (a shut port keeps its address, not its route)."""
     found = []
     for interface in observation['interfaces']:
-        for address in interface['addresses']:
+        for address in interface['addresses'] if interface['up'] else []:
             value = ipaddress.IPv4Interface(address)
             found.append((str(value.network), str(value.ip), interface['port']))
     return found
@@ -267,31 +268,72 @@ def _ios_route(node, observation, name):
         gateway = svi['gateway'] if svi else None
         return '\n'.join([f'Default gateway is {gateway}' if gateway else 'Default gateway is not set', '',
                           'Host               Gateway           Last Use    Total Uses  Interface', 'ICMP redirect cache is empty'])
-    lines = ['Codes: L - local, C - connected, S - static, R - RIP, D - EIGRP, O - OSPF, B - BGP, * - candidate default', '']
+    lines = [IOS_CODES, '']
     default = next((r for r in observation['routes'] if r['network'] == '0.0.0.0/0'), None)
     lines.append(f'Gateway of last resort is {default["gateway"] or "0.0.0.0"} to network 0.0.0.0' if default
                  else 'Gateway of last resort is not set')
     lines.append('')
-    for route in _static(observation):
-        code = 'S*' if route['network'] == '0.0.0.0/0' else 'S '
-        lines.append(f'{code}       {route["network"]} [1/0] via {route["gateway"]}, {name(route["port"])}')
+    entries = []  # (code, network, what follows it), laid out by ios_table
+    for route in _static(observation):  # through a next hop: IOS names no port (it resolves the next hop)
+        entries.append(('S*' if route['network'] == '0.0.0.0/0' else 'S', route['network'], f'[1/0] via {route["gateway"]}'))
     connected = {network for network, _, _ in _connected(observation)}
     for route in observation['routes']:  # « ip route NET MASK PORT »: no next hop, IOS calls it directly connected
         if not route['gateway'] and not route.get('protocol') and route['network'] not in connected:
-            code = 'S*' if route['network'] == '0.0.0.0/0' else 'S '
-            lines.append(f'{code}       {route["network"]} is directly connected, {name(route["port"])}')
-    for route in _rip(observation):
-        lines.append(f'R        {route["network"]} [120/{_metric(route)}] via {route["gateway"]}, {name(route["port"])}')
-    for route in _eigrp(observation):
-        lines.append(f'D        {route["network"]} [90/{_metric(route)}] via {route["gateway"]}, {name(route["port"])}')
-    for route in _ospf(observation):
-        lines.append(f'O        {route["network"]} [110/{_metric(route)}] via {route["gateway"]}, {name(route["port"])}')
-    for route in _bgp(observation):
-        lines.append(f'B        {route["network"]} [20/0] via {route["gateway"]}, {name(route["port"])}')
+            entries.append(('S*' if route['network'] == '0.0.0.0/0' else 'S', route['network'],
+                            f'is directly connected, {name(route["port"])}'))
+    for code, distance, found in (('R', 120, _rip), ('D', 90, _eigrp), ('O', 110, _ospf)):
+        entries += [(code, route['network'], f'[{distance}/{_metric(route)}] via {route["gateway"]}, {name(route["port"])}')
+                    for route in found(observation)]
+    entries += [('B', route['network'], f'[20/0] via {route["gateway"]}, {name(route["port"])}') for route in _bgp(observation)]
     for network, address, port in _connected(observation):
-        lines.append(f'C        {network} is directly connected, {name(port)}')
-        lines.append(f'L        {address}/32 is directly connected, {name(port)}')
-    return '\n'.join(lines)
+        entries.append(('C', network, f'is directly connected, {name(port)}'))
+        entries.append(('L', f'{address}/32', f'is directly connected, {name(port)}'))
+    return '\n'.join(lines + ios_table(entries))
+
+
+IOS_CODES = '\n'.join([
+    'Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP',
+    '       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area',
+    '       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2',
+    '       E1 - OSPF external type 1, E2 - OSPF external type 2, E - EGP',
+    '       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area',
+    '       * - candidate default, U - per-user static route, o - ODR',
+    '       P - periodic downloaded static route'])
+
+
+def _classful(network):
+    """The class A, B or C network NETWORK is a subnet of (None for the default route, a supernet or class D/E)."""
+    first = network.network_address.packed[0]
+    length = 8 if first < 128 else 16 if first < 192 else 24 if first < 224 else None
+    if not network.prefixlen or length is None or network.prefixlen < length:
+        return None
+    return network.supernet(new_prefix=length)
+
+
+def ios_table(entries):
+    """The routes as IOS lays them out: by network address; the subnets of one class A, B or C network under its
+    « is subnetted » (one mask) or « is variably subnetted » line; a lone classful network, the default route or a
+    supernet on a line of its own."""
+    blocks = {}  # (address, length) -> [(network, code, rest)]
+    for code, network, rest in entries:
+        network = ipaddress.IPv4Network(network, strict=False)
+        major = _classful(network) or network
+        blocks.setdefault((int(major.network_address), major.prefixlen, str(major)), []).append((network, code, rest))
+    lines = []
+    for (_, _, major), routes in sorted(blocks.items()):
+        routes.sort(key=lambda item: (int(item[0].network_address), item[0].prefixlen))
+        if len(routes) == 1 and str(routes[0][0]) == major:
+            network, code, rest = routes[0]
+            lines.append(f'{code:<6}{network} {rest}')
+            continue
+        masks = sorted({network.prefixlen for network, _, _ in routes})
+        address = major.split('/')[0]
+        if len(masks) == 1:
+            lines.append(f'      {address}/{masks[0]} is subnetted, {len(routes)} subnets')
+        else:
+            lines.append(f'      {major} is variably subnetted, {len(routes)} subnets, {len(masks)} masks')
+        lines += [f'{code:<9}{network} {rest}' for network, code, rest in routes]
+    return lines
 
 
 def _ios_vlan(node, observation, name):
@@ -501,20 +543,65 @@ def _seconds(value):
 
 
 def _ios_neighbors(node, observation, name):
-    """Neighbors as the guest's BIRD reports them; a point-to-point link has no DR, shown as '-'."""
-    lines = [f'{"Neighbor ID":<16}{"Pri":>3}   {"State":<16}{"Dead Time":<12}{"Address":<16}Interface']
+    """Neighbors as the guest's BIRD reports them; a point-to-point link has no DR: « FULL/  - » and priority 0, as IOS
+    prints them. Two DROTHERs stay at 2WAY."""
+    lines = ['', f'{"Neighbor ID":<16}{"Pri":>3}   {"State":<16}{"Dead Time":<12}{"Address":<16}Interface']
     for row in observation['ospf']['neighbors']:
         role = {'PtP': '-', 'DR': 'DR', 'BDR': 'BDR', 'Other': 'DROTHER'}.get(row['role'], row['role'] or '-')
-        state = f'{row["state"].upper()}/{role:>4}' if role == '-' else f'{row["state"].upper()}/{role}'
-        lines.append(f'{row["router_id"]:<16}{row["priority"]:>3}   {state:<16}{_seconds(row["dead"]):<12}{row["address"]:<16}'
+        state = row['state'].upper().replace('-', '') + ('/  -' if role == '-' else '/' + role)
+        priority = 0 if role == '-' else row['priority']
+        lines.append(f'{row["router_id"]:<16}{priority:>3}   {state:<16}{_seconds(row["dead"]):<12}{row["address"]:<16}'
                      f'{name(row["port"])}')
+    return '\n'.join(lines)
+
+
+def _ospf_ports(node, observation):
+    """Each port OSPF runs on, as (port, address, cost, state, full neighbours, neighbours). The state is P2P, DR, BDR,
+    DROTHER, or DOWN when shut; on a broadcast segment the election is the usual one: highest priority, then router ID."""
+    from .ospf import enabled_interfaces, routed_addresses
+    policy, addresses = node['ospf'], routed_addresses(node)
+    down = set(node.get('shutdown') or [])
+    for port, value in enabled_interfaces(node).items():
+        rows = [] if port in down else [row for row in observation['ospf']['neighbors'] if row['port'] == port]
+        full = sum(1 for row in rows if row['state'].lower() == 'full')
+        if port in down:
+            state = 'DOWN'
+        elif value['network_type'] == 'point-to-point':
+            state = 'P2P'
+        else:
+            me = (value['priority'], int(ipaddress.IPv4Address(policy['router_id'])))
+            ranked = sorted([me] + [(int(row['priority']), int(ipaddress.IPv4Address(row['router_id']))) for row in rows],
+                            reverse=True)
+            ranked = [entry for entry in ranked if entry[0] > 0]  # priority 0 never stands
+            state = 'DR' if ranked[:1] == [me] else 'BDR' if ranked[1:2] == [me] else 'DROTHER'
+        yield port, addresses[port], value['cost'], state, full, len(rows)
+
+
+def _ios_ospf_brief(node, observation, name):
+    """IOS layout: process, area, address, cost, state and full/total neighbours, with short port names."""
+    from .vendor_config import ios_short
+    lines = [f'{"Interface":<13}{"PID":<6}{"Area":<16}{"IP Address/Mask":<19}{"Cost":<6}{"State":<6}Nbrs F/C']
+    for port, address, cost, state, full, total in _ospf_ports(node, observation):
+        label = name(port)
+        label = 'Vl' + label[4:] if label.startswith('Vlan') else ios_short(label)
+        lines.append(f'{label:<13}{node["ospf"]["process_id"]:<6}{"0":<16}{address:<19}{cost:<6}{state:<6}{full}/{total}')
+    return '\n'.join(lines)
+
+
+def _eos_ospf_brief(node, observation, name):
+    """EOS layout: instance, VRF, dotted area, address, cost, state and the neighbour count."""
+    lines = [f'   {"Interface":<17}{"Instance":<9}{"VRF":<11}{"Area":<16}{"IP Address":<19}{"Cost":<6}{"State":<11}Nbrs']
+    for port, address, cost, state, full, total in _ospf_ports(node, observation):
+        lines.append(f'   {name(port):<17}{node["ospf"]["process_id"]:<9}{"default":<11}{"0.0.0.0":<16}{address:<19}{cost:<6}'
+                     f'{state:<11}{total}')
     return '\n'.join(lines)
 
 
 def _junos_neighbors(node, observation, name):
     lines = [f'{"Address":<17}{"Interface":<23}{"State":<10}{"ID":<17}{"Pri":>3}  Dead']
     for row in observation['ospf']['neighbors']:
-        lines.append(f'{row["address"]:<17}{name(row["port"]) + ".0":<23}{row["state"]:<10}{row["router_id"]:<17}{row["priority"]:>3}'
+        lines.append(f'{row["address"]:<17}{name(row["port"]) + ".0":<23}{row["state"].replace("-", ""):<10}{row["router_id"]:<17}'
+                     f'{row["priority"]:>3}'
                      f'{int(row["dead"]):>6}')
     return '\n'.join(lines)
 
@@ -605,6 +692,7 @@ FORMATS = {
     ('vrp', 'display bgp peer'): _vrp_bgp_peer, ('vrp', 'display bgp routing-table'): _vrp_bgp_table,
     ('ios', 'show access-lists'): _ios_access_lists,
     ('ios', 'show ip ospf neighbor'): _ios_neighbors, ('eos', 'show ip ospf neighbor'): _ios_neighbors,
+    ('ios', 'show ip ospf interface brief'): _ios_ospf_brief, ('eos', 'show ip ospf interface brief'): _eos_ospf_brief,
     ('junos', 'show ospf neighbor'): _junos_neighbors, ('vrp', 'display ospf peer brief'): _vrp_peers,
     ('ios', 'show ip interface brief'): _ios_brief, ('ios', 'show ip route'): _ios_route, ('ios', 'show vlan brief'): _ios_vlan,
     ('fortios', 'get system interface'): _forti_interfaces, ('fortios', 'get router info routing-table all'): _forti_routes,
@@ -620,23 +708,37 @@ FORMATS = {
 
 # ---- ping ----
 
-# Each vendor's ping command, reduced to its destination; options beyond the destination are refused.
-PING_SYNTAX = {'ios': r'ping (?:ip )?(\S+)', 'eos': r'ping (\S+)', 'vrp': r'ping (\S+)', 'junos': r'ping (\S+)(?: count 5)?',
-               'fortios': r'execute ping (\S+)', 'routeros': r'/ping (?:address=)?(\S+?)(?: count=5)?',
-               'panos': r'ping host (\S+)'}
+# Each vendor's ping command: its destination, then the options read (a count; Junos' rapid); others are refused.
+PING_SYNTAX = {'ios': r'ping (?:ip )?(?P<host>\S+)(?: repeat (?P<count>\d+))?',
+               'eos': r'ping (?P<host>\S+)(?: repeat (?P<count>\d+))?',
+               'vrp': r'ping (?:-c (?P<count>\d+) )?(?P<host>\S+)',
+               'junos': r'ping (?P<host>\S+)(?P<options>(?: count \d+| rapid)*)',
+               'fortios': r'execute ping (?P<host>\S+)', 'routeros': r'/ping (?:address=)?(?P<host>\S+?)(?: count=(?P<count>\d+))?',
+               'panos': r'ping (?:count (?P<count>\d+) )?host (?P<host>\S+)'}
 
 
-PING_HELP = {'ios': 'ping A.B.C.D', 'eos': 'ping A.B.C.D', 'vrp': 'ping A.B.C.D', 'junos': 'ping A.B.C.D',
-             'fortios': 'execute ping A.B.C.D', 'routeros': '/ping A.B.C.D', 'panos': 'ping host A.B.C.D'}
+PING_HELP = {'ios': 'ping A.B.C.D [repeat N]', 'eos': 'ping A.B.C.D [repeat N]', 'vrp': 'ping [-c N] A.B.C.D',
+             'junos': 'ping A.B.C.D [count N] [rapid]', 'fortios': 'execute ping A.B.C.D', 'routeros': '/ping A.B.C.D [count=N]',
+             'panos': 'ping [count N] host A.B.C.D'}
+
+
+def ping_request(node, command):
+    """(destination, count, rapid) of a vendor ping command; None when the command is not a ping. A count is 1..100."""
+    syntax = dialect(node)
+    match = re.fullmatch(PING_SYNTAX.get(syntax, r'(?!)'), ' '.join(command.split()), re.IGNORECASE)
+    if not match or re.match(r'[A-Za-z_]', match['host']):  # a host name: service_commands translates it first
+        return None
+    options = match.groupdict().get('options') or ''
+    count = match.groupdict().get('count') or (re.findall(r'count (\d+)', options) or [5])[-1]
+    if not 1 <= int(count) <= 100:
+        raise ValueError('ping : de 1 à 100 échos par commande.')
+    return str(ipaddress.IPv4Address(match['host'])), int(count), 'rapid' in options.lower().split()
 
 
 def ping_destination(node, command):
     """The IPv4 destination of a vendor ping command, None when the command is not a ping."""
-    syntax = dialect(node)
-    match = re.fullmatch(PING_SYNTAX.get(syntax, r'(?!)'), ' '.join(command.split()), re.IGNORECASE)
-    if not match or re.match(r'[A-Za-z_]', match[1]):  # a host name: service_commands translates it first (« ping www.lab.local »)
-        return None
-    return str(ipaddress.IPv4Address(match[1]))
+    request = ping_request(node, command)
+    return request[0] if request else None
 
 
 def echo_reply(code, output):
@@ -686,13 +788,29 @@ def ping_text(node, result):
         if times:
             summary += f' min-rtt={round(low * 1000)}us avg-rtt={round(mean * 1000)}us max-rtt={round(high * 1000)}us'
         return '\n'.join(lines + [summary])
-    # Junos, FortiOS, EOS and PAN-OS print the BSD/Linux layout.
+    deviation = (sum((t - mean) ** 2 for t in times) / len(times)) ** 0.5 if times else 0
+    if syntax == 'eos':  # EOS runs Linux' ping: 72-byte payload, sequence from 1, lost echoes print nothing
+        lines = [f'PING {destination} ({destination}) 72(100) bytes of data.']
+        lines += [f'80 bytes from {destination}: icmp_seq={r["sequence"] + 1} ttl={r["ttl"]} time={r["time_ms"]:.3f} ms'
+                  for r in replies if r['ok']]
+        lines += ['', f'--- {destination} ping statistics ---',
+                  f'{sent} packets transmitted, {received} received, {loss}% packet loss, time {max(0, sent - 1)}ms']
+        if times:
+            lines.append(f'rtt min/avg/max/mdev = {low:.3f}/{mean:.3f}/{high:.3f}/{deviation:.3f} ms')
+        return '\n'.join(lines)
+    # Junos, FortiOS and PAN-OS print the BSD layout; Junos' « rapid » prints one ! or . per echo.
     lines = [f'PING {destination} ({destination}): 56 data bytes']
-    for reply in replies:
-        lines.append(f'64 bytes from {destination}: icmp_seq={reply["sequence"]} ttl={reply["ttl"]} time={reply["time_ms"]:.3f} ms'
-                     if reply['ok'] else f'Request timeout for icmp_seq {reply["sequence"]}')
-    lines += ['', f'--- {destination} ping statistics ---', f'{sent} packets transmitted, {received} packets received, {loss}% packet loss']
-    if times:
+    if result.get('rapid'):
+        lines.append(''.join('!' if r['ok'] else '.' for r in replies))
+    else:
+        for reply in replies:
+            lines.append(f'64 bytes from {destination}: icmp_seq={reply["sequence"]} ttl={reply["ttl"]} time={reply["time_ms"]:.3f} ms'
+                         if reply['ok'] else f'Request timeout for icmp_seq {reply["sequence"]}')
+        lines.append('')
+    lines += [f'--- {destination} ping statistics ---', f'{sent} packets transmitted, {received} packets received, {loss}% packet loss']
+    if times and syntax == 'junos':
+        lines.append(f'round-trip min/avg/max/stddev = {low:.3f}/{mean:.3f}/{high:.3f}/{deviation:.3f} ms')
+    elif times:
         lines.append(f'round-trip min/avg/max = {low:.3f}/{mean:.3f}/{high:.3f} ms')
     return '\n'.join(lines)
 

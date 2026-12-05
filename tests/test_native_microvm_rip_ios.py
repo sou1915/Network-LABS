@@ -52,7 +52,7 @@ class RipGuestTests(unittest.TestCase):
                     r1.line('en')
                     while True:  # RIP updates every 5 s in the lab: two hops to learn
                         table = r1.line('show ip route')
-                        if 'R        192.168.3.0/24' in table or time.monotonic() >= deadline:
+                        if 'R     192.168.3.0/24' in table or time.monotonic() >= deadline:
                             break
                         time.sleep(2)
                     pings['after'] = pc1.line('ping 192.168.3.10')
@@ -72,7 +72,7 @@ class RipGuestTests(unittest.TestCase):
             for label, reply in pings.items():
                 print(f'\nPC1 ping 192.168.3.10 ({label}):\n{reply}', flush=True)
             self.assertIn('0 packets received', pings['before'])
-            self.assertIn('R        192.168.3.0/24 [120/2] via 10.0.12.2, GigabitEthernet0/0/1', table)
+            self.assertIn('R     192.168.3.0/24 [120/2] via 10.0.12.2, GigabitEthernet0/0/1', table)
             self.assertIn('4 packets received', pings['after'])
             for label, reply in traces.items():
                 print(f'\n{label} 192.168.3.10:\n{reply}', flush=True)

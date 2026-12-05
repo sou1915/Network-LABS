@@ -77,9 +77,11 @@ class GuideCardTest(unittest.TestCase):
         window.console_dock.close_all()
         self.root.update()
         self.assertEqual((guide.step, guide.card.winfo_manager()), (4, 'place'))
-        self.assertGreater(guide.room(), 0)  # fit_view keeps the lab above it
+        left, top = guide.corner(window.canvas)  # fit_view keeps the lab clear of it
+        self.assertLess(left, window.canvas.winfo_width())
+        self.assertLess(top, window.canvas.winfo_height())
         guide.put_away()
-        self.assertEqual((guide.card.winfo_manager(), guide.room()), ('', 0))
+        self.assertEqual((guide.card.winfo_manager(), guide.corner(window.canvas)), ('', None))
         guide.shown.set(True)  # the gear menu's « Guide pas à pas »
         guide.refresh()
         self.assertEqual(guide.card.winfo_manager(), 'place')

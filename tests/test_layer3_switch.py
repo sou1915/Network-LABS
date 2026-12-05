@@ -69,7 +69,7 @@ class Layer3SwitchTest(unittest.TestCase):
                          [('0.0.0.0/0', '192.168.20.254', 'br0.20')])  # the second next hop is on no SVI: kept, unused
         table = self.type('SW1', ['en', 'sh ip route'])[-1]
         self.assertIn('Gateway of last resort is 192.168.20.254 to network 0.0.0.0', table)
-        self.assertIn('S*       0.0.0.0/0 [1/0] via 192.168.20.254, Vlan20', table)
+        self.assertIn('S*    0.0.0.0/0 [1/0] via 192.168.20.254', table)
         self.assertIn('ip route 10.9.0.0 255.255.0.0 172.16.0.1', self.type('SW1', ['en', 'sh run'])[-1])
         self.type('SW1', ['en', 'conf t', 'no ip route 0.0.0.0 0.0.0.0', 'end'])
         self.assertEqual(svi.static_routes(self.node()), [])

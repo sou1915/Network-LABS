@@ -31,7 +31,7 @@ class PortRouteTest(unittest.TestCase):
     def test_a_route_through_a_port_needs_the_neighbours_proxy_arp(self):
         table = self.type('R1', R1 + ['sh ip route'])[-1]
         self.assertIn('Gateway of last resort is 0.0.0.0 to network 0.0.0.0', table)
-        self.assertIn('S*       0.0.0.0/0 is directly connected, GigabitEthernet0/0/1', table)
+        self.assertIn('S*    0.0.0.0/0 is directly connected, GigabitEthernet0/0/1', table)
         self.assertEqual(ios_routes.port_routes(self.node('R1'))[0][1], 'eth1')
         self.type('R2', R2_BACK)
         self.assertEqual(ios_routes.proxy_arp(self.node('R2')), {'eth0': False, 'eth1': True})

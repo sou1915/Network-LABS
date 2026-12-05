@@ -83,6 +83,12 @@ class DraftLabTest(unittest.TestCase):
                                               'Gi1/0/4     on               802.1q         trunking      1',
                                               '',
                                               'Port        Vlans allowed on trunk',
+                                              'Gi1/0/4     10,20',
+                                              '',
+                                              'Port        Vlans allowed and active in management domain',
+                                              'Gi1/0/4     10,20',
+                                              '',
+                                              'Port        Vlans in spanning tree forwarding state and not pruned',
                                               'Gi1/0/4     10,20'])
 
 

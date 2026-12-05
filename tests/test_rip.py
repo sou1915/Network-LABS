@@ -59,7 +59,7 @@ class RipTest(unittest.TestCase):
         ok, why = Model(self.box['spec']).ping('PC1', '192.168.3.10')
         self.assertTrue(ok, why)
         table = guest_console.Console('rip-lab', 'R1', lambda _: self.lab).line('show ip route')
-        self.assertIn('R        192.168.3.0/24 [120/2] via 10.0.12.2, GigabitEthernet0/0/1', table)
+        self.assertIn('R     192.168.3.0/24 [120/2] via 10.0.12.2, GigabitEthernet0/0/1', table)
         self.assertIn('R        10.0.23.0/30 [120/1] via 10.0.12.2, GigabitEthernet0/0/1', table)
         self.assertIn('Passive Interface(s):\n    GigabitEthernet0/0/0',
                       guest_console.Console('rip-lab', 'R1', lambda _: self.lab).line('show ip protocols'))

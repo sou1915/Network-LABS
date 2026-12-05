@@ -2,6 +2,7 @@
 import json
 import tkinter as tk
 from tkinter import ttk
+from .design import COLOURS
 from .reference_theme import BG, TEXT, MUTED
 
 
@@ -19,10 +20,10 @@ class VendorConsole:
         hint=tk.Label(frame,textvariable=self.vendor_hint,bg=BG,fg=MUTED,font=(self.font,8),justify='left',anchor='w')
         hint.pack(fill='x',padx=14)
         hint.bind('<Configure>',lambda event:hint.configure(wraplength=max(120,event.width-4)))
-        box=tk.Frame(frame,bg='#0d1520')
+        box=tk.Frame(frame,bg=COLOURS['LINE'],padx=1,pady=1)  # light and framed, as the rest of the panel
         box.pack(fill='both',expand=True,padx=14,pady=8)
-        self.vendor_text=tk.Text(box,wrap='none',font=('DejaVu Sans Mono',8),height=13,bg='#0d1520',fg='#d7e3f0',
-                                 insertbackground='#d7e3f0',bd=0,highlightthickness=0,padx=8,pady=6,undo=True)
+        self.vendor_text=tk.Text(box,wrap='none',font=('DejaVu Sans Mono',9),height=13,bg=COLOURS['SIDEBAR'],fg=TEXT,
+                                 insertbackground=TEXT,bd=0,highlightthickness=0,padx=8,pady=6,undo=True)
         scroll=ttk.Scrollbar(box,orient='vertical',command=self.vendor_text.yview,style='Native.Vertical.TScrollbar')
         across=ttk.Scrollbar(box,orient='horizontal',command=self.vendor_text.xview)
         self.vendor_text.configure(yscrollcommand=scroll.set,xscrollcommand=across.set)
