@@ -219,6 +219,12 @@ class WorkbenchGUITests(unittest.TestCase):
     def test_packet_tracer_style_blank_project_one_click_devices_two_click_cable_and_dialog_free_save(self):
         from network_labs.appliances import progress, ui_quick
         window = self.window
+        # An empty projects folder: one the app already used holds mon-lab.json, and new() would name this one mon-lab-2.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        empty = patch.object(ui_quick, 'projects_dir', return_value=Path(folder.name))
+        empty.start()
+        self.addCleanup(empty.stop)
         self.assertTrue(window.new())
         self.root.update()
         self.assertEqual(window.manifest()['nodes'], [])
