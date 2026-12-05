@@ -170,6 +170,10 @@ keeps the candidate), `rollback 0`, `run`, `status`; leaving with uncommitted ch
 [yes,no] (yes) ». Operational mode: `show configuration [PATH]`, `show version`, the pipes `match`, `except`, `find`,
 `last N`, `count` and `no-more`; errors under a caret.
 
+**Huawei terminal.** VRP views are named as on the device whatever the spelling typed (`interface g0/0/1` gives
+`[R1-GigabitEthernet0/0/1]`; `area 1` gives `-area-0.0.0.1`). `display` commands run in every view, never kept as a
+configuration line, and `display this` shows the view's configuration with the lines just typed in it.
+
 **Vendor models.** The workbench library lists 56 manufacturer models from 36 brands
 (`network_labs/appliances/native_models.py`): routers, switches, firewalls, client
 workstations, servers and storage, and network peripherals. A model sets the node's

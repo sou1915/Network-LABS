@@ -305,6 +305,8 @@ class Console(JunosConsole):
         if self.mode == 'config' and self.syntax in ('ios', 'eos', 'vrp'):
             command = command_catalogue.expand(self.catalogue_node, command)
             low = command.lower()
+        if self.mode == 'config' and self.syntax == 'vrp' and low.startswith('display '):
+            return self.vrp_display(command, low)  # VRP displays from any view, no « do »: never a configuration line
         if self.mode == 'config' or self.entering(low):
             return self.configure(command, low)
         return self.execute(command)
@@ -676,6 +678,40 @@ class Console(JunosConsole):
             self.mode = 'exec'
             return self.apply()
         return ''
+
+    def vrp_display(self, command, low):
+        """A display command typed in a VRP view runs at once. At the top of system view the lines typed so far take
+        effect first (each does on VRP); inside a view its block still waits for quit. « display this »: the view's
+        configuration, with what was typed in it."""
+        if low == 'display this':
+            return self.vrp_this()
+        applied = self.apply(quiet=True) if self.context is None else ''
+        shown = self.execute(command)
+        return '\n'.join(part for part in (applied, shown) if part)
+
+    def vrp_this(self):
+        with self.manager().locked() as manager:
+            spec = manager.read()['spec']
+        try:
+            spec = vendor_config.apply(spec, self.name, '\n'.join(self.pending)) if self.pending else spec
+        except ValueError:
+            pass  # a line not readable yet: the configuration as it stands
+        blocks, block = [], []
+        for line in vendor_config.render(spec, self.name).split('\n'):
+            if line in ('#', 'return'):
+                blocks.append(block)
+                block = []
+            elif not line.startswith('# '):  # the notice that the node runs Linux, not VRP
+                block.append(line)
+        node = self.node(spec)
+
+        def here(first):
+            if self.context == 'interface':
+                return first.startswith('interface ') and vrp_view_name(node, first.split(None, 1)[1]) == self.label
+            return first.startswith({'ospf': 'ospf ', 'ospf-area': 'ospf ', 'bgp': 'bgp ', 'bgp-af-ipv4': 'bgp '}[self.context])
+        shown = [line for found in blocks if found for line in ['#'] + found] if self.context is None else \
+            next((['#'] + found for found in blocks if found and here(found[0])), [])
+        return '\n'.join(shown + ['#', 'return'])
 
     def enter(self, command, low):
         """Follow the configuration sub-mode a line enters (or leaves, for a global IOS command typed in a sub-mode)."""

@@ -202,6 +202,22 @@ class CatalogueHelpTest(unittest.TestCase):
         console.line('area 1')
         self.assertEqual(console.prompt(), '[R1-ospf-1-area-0.0.0.1]')  # the area typed, in dotted form
 
+    def test_vrp_displays_from_any_view_and_display_this_shows_the_view(self):
+        """On VRP a display command runs in every view (no « do »); it is never kept as a configuration line."""
+        console = self.console({'R1': 'huawei-ar6120'})
+        console.line('system-view')
+        console.line('interface g0/0/1')
+        console.line('ip address 198.51.100.9 255.255.255.252')
+        this = console.line('dis this').splitlines()
+        self.assertEqual((this[:2], this[-2:]), (['#', 'interface GE0/0/1'], ['#', 'return']))
+        self.assertIn(' ip address 198.51.100.9 255.255.255.252', this)  # typed in the view, before quit
+        self.assertFalse(any(line.startswith(('interface GE0/0/0', 'ospf', 'sysname')) for line in this))  # this view only
+        self.assertFalse(console.line('quit').startswith('%'))  # the block applies: no display line inside it
+        self.assertIn('198.51.100.9/30', str(console.manager().changes))
+        self.assertIn('IP Address/Mask', console.line('display ip interface brief'))  # from system view, at once
+        self.assertIn('sysname R1', console.line('display this'))  # system view: the whole configuration
+        self.assertEqual(console.prompt(), '[R1]')
+
     def test_unknown_topic_lists_the_topics(self):
         self.assertIn('Interfaces', self.console().line('help pizza'))
 
