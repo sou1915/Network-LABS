@@ -54,6 +54,7 @@ class ManifestTests(unittest.TestCase):
                  (examples.enterprise, ('nodes', 17, 'firewall', 'rules', 0, 'in'), []),
                  (examples.ipv6_dns_ospfv3_failover_lab, ('links',), None),
                  (examples.ipv6_dns_ospfv3_failover_lab, ('links',), [1]),
+                 (examples.ipv6_dns_ospfv3_failover_lab, ('links', 0, 0, 0), []),
                  (lambda rootfs: microvm.ospf_example('/k', '/d'), ('nodes', 0, 'ospf', 'interfaces'), -1)]
         for build, path, value in cases:
             spec = build('/rootfs')
