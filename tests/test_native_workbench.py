@@ -64,14 +64,19 @@ class BridgeTests(unittest.TestCase):
         """A lab recorded by an earlier session (app closed without ■ Arrêter, or a stop that failed) no longer blocks
         ▶ Démarrer with « Lab state already exists »: still running, it is shown as it is; nothing running, what it left is
         cleared and the lab starts afresh."""
-        spec=example('/rootfs');spec['name']='gui-lab'
+        spec=example('/rootfs')
+        spec['name']='gui-lab'
         with tempfile.TemporaryDirectory() as folder:
-            snapshot=Path(folder)/'manifest.json';snapshot.write_text(json.dumps(spec))
+            snapshot=Path(folder)/'manifest.json'
+            snapshot.write_text(json.dumps(spec))
             for recorded,running,started,stopped,resumed in ((False,[],True,False,False),(True,[],True,True,False),
                                                              (True,['PC1'],False,False,True)):
                 with self.subTest(recorded=recorded,running=running):
-                    manager=Mock();manager.locked.return_value=nullcontext(manager);manager.read.return_value={'spec':spec}
-                    manager.directory.exists.return_value=recorded;manager.running_nodes.return_value=running
+                    manager=Mock()
+                    manager.locked.return_value=nullcontext(manager)
+                    manager.read.return_value={'spec':spec}
+                    manager.directory.exists.return_value=recorded
+                    manager.running_nodes.return_value=running
                     manager.status.return_value={'name':'gui-lab','phase':'running','nodes':[]}
                     with patch('network_labs.appliances.runtime.Manager',return_value=manager):
                         result=bridge.backend('start',str(snapshot))
