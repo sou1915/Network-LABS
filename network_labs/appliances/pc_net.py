@@ -227,7 +227,7 @@ def protocol_statistics(snmp_text):
 def pathping(target, source, hops, probes):
     """« pathping » as French Windows prints it. HOPS: [address or None] from a real trace; PROBES: {address: [ok, …]} the
     echoes sent to each hop. Loss at a node counts what it drops that the hops after it do not."""
-    lines = [f'Détermination de l’itinéraire vers {target} avec un maximum de 30 sauts', '', f'  0  {source}']
+    lines = ['', f'Détermination de l’itinéraire vers {target} avec un maximum de 30 sauts', '', f'  0  {source}']
     for ttl, address in enumerate(hops, 1):
         lines.append(f'{ttl:>3}  {address or "*"}')
     sent = max((len(v) for v in probes.values()), default=0)

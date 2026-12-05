@@ -241,7 +241,7 @@ def windows_ping(console, words):
         address = found[0]
     result = console.ping(address, count=count)
     shown = f'{target} [{address}]' if target != address else address
-    lines = [f'Envoi d’une requête \'Ping\'  {shown} avec 32 octets de données :']
+    lines = ['', f'Envoi d’une requête \'Ping\'  {shown} avec 32 octets de données :']  # after an empty line, as Windows
     times = []
     for reply in result['replies']:
         if reply['ok']:

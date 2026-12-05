@@ -68,7 +68,7 @@ class TextTest(unittest.TestCase):
 
     def test_windows_pc(self):
         self.assertEqual(trace.windows_text(result('192.168.1.1', None, '192.168.3.10')),
-                         'Tracing route to 192.168.3.10 over a maximum of 15 hops:\n\n'
+                         '\nTracing route to 192.168.3.10 over a maximum of 15 hops:\n\n'
                          '  1    <1 ms    <1 ms    <1 ms  192.168.1.1\n'
                          '  2     *        *        *     Request timed out.\n'
                          '  3    <1 ms    <1 ms    <1 ms  192.168.3.10\n\nTrace complete.')

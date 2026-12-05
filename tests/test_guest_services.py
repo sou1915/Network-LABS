@@ -128,7 +128,7 @@ class ServicesModelTest(unittest.TestCase):
         self.node('PC1')['model'] = 'windows-11'
         self.box['spec'] = validate(self.box['spec'])
         pinged = self.pc.line('ping web.lab.local')
-        self.assertTrue(pinged.startswith("Envoi d’une requête 'Ping'  web.lab.local [10.0.0.10] avec 32 octets de données :"), pinged)
+        self.assertTrue(pinged.startswith("\nEnvoi d’une requête 'Ping'  web.lab.local [10.0.0.10] avec 32 octets de données :"), pinged)
         self.assertIn('Paquets : envoyés = 4, reçus = 4, perdus = 0 (perte 0%),', pinged)
         self.assertIn('La requête Ping n’a pas pu trouver l’hôte nobody.lab.local.', self.pc.line('ping nobody.lab.local'))
         self.assertEqual(self.pc.line('nslookup web.lab.local'),

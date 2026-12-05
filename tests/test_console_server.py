@@ -219,5 +219,22 @@ class ConsoleWindowTest(unittest.TestCase):
         self.assertTrue(window.text.get('1.0', 'end').rstrip().endswith('admin@R2#'))
         window.close()
 
+    def test_a_windows_pc_leaves_an_empty_line_before_its_prompt_as_cmd_does(self):
+        """C:\\> after an empty line once a command has printed something (ping, ipconfig…); none after an empty line."""
+        from network_labs.appliances import console_server, guest_console, topology_edit
+        from network_labs.appliances.draft_lab import DraftLab
+        from network_labs.appliances.spec import validate
+        from network_labs.appliances.ui_quick import blank_project
+        spec = topology_edit.add_microvm_node(blank_project(), name='PC1', role='host', kernel='/k', disk='/d', ports=1,
+                                              model='windows-11')
+        box = {'spec': validate(spec)}
+        lab = DraftLab(lambda: box['spec'], lambda changed: box.update(spec=validate(changed)))
+        server = console_server.Server('mon-lab', 0, console=lambda node: guest_console.Console('mon-lab', node, lambda _: lab))
+        server.answer({'op': 'open', 'session': 'session1', 'node': 'PC1'})
+        typed = lambda text: server.answer({'op': 'line', 'session': 'session1', 'node': 'PC1', 'text': text})['reply']
+        self.assertTrue(typed('ipconfig').endswith('\n'))  # the terminal prints an empty line, then C:\\>
+        self.assertTrue(typed('ver').endswith('\n'))
+        self.assertEqual(typed(''), '')
+
 if __name__ == '__main__':
     unittest.main()

@@ -310,6 +310,11 @@ class Console(JunosConsole):
 
     # ---- Cisco IOS (and Arista EOS), as Packet Tracer and the real CLI behave ----
 
+    def shown(self, reply):
+        """REPLY as the terminal prints it: on a Windows PC, an empty line before the next prompt, as cmd.exe leaves one."""
+        shell = self.windows and self.remote is None and self.login_state is None
+        return reply + '\n' if shell and reply and reply != '\f' else reply
+
     def greeting(self):
         """What the console shows before its first prompt: the banner motd, then the login (as IOS)."""
         from . import ios_store
