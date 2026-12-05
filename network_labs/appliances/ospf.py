@@ -34,6 +34,8 @@ def validate_ospf(node):
     if policy is None:
         return
     keys(policy, ('router_id', 'interfaces', 'hello', 'dead', 'process_id', 'networks'), 'OSPF')
+    if not isinstance(policy.get('interfaces') or {}, dict):
+        raise ValueError('OSPF interfaces: an object of ports.')
     integer(policy.setdefault('process_id', 1), 1, 65535, 'OSPF process ID')
     guest = node['runtime'] == 'firecracker'
     if guest:

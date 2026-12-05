@@ -116,7 +116,8 @@ def validate_lan(node):
     canonical = {}
     for alias, interface in aliases.items():
         alias = port_name(alias)
-        if interface not in node['interfaces'] or alias in canonical or '.' in alias or re.fullmatch(r'vlan\d+', alias):
+        if not isinstance(interface, str) or interface not in node['interfaces'] or alias in canonical or '.' in alias \
+                or re.fullmatch(r'vlan\d+', alias):
             raise ValueError('Interface alias must identify a physical interface uniquely.')
         canonical[alias] = interface
     if len(set(canonical.values())) != len(canonical):
@@ -126,7 +127,7 @@ def validate_lan(node):
     if not isinstance(clients, list) or len(clients) > 1:
         raise ValueError('Initial DHCP client support: at most one interface per node.')
     for interface in clients:
-        if interface not in all_interfaces or all_interfaces[interface] or node.get('gateway'):
+        if not isinstance(interface, str) or interface not in all_interfaces or all_interfaces[interface] or node.get('gateway'):
             raise ValueError('DHCP client interface requires an empty address and no static gateway.')
         if interface in subs and subs[interface]['vlan'] is None:
             raise ValueError('DHCP requires configured dot1Q encapsulation.')
@@ -146,7 +147,8 @@ def validate_lan(node):
             raise ValueError('Static routes must have unique non-default prefixes; use gateway for default.')
         destinations.add(route['destination'])
         interface = route.get('interface')
-        if (role == 'switch' and interface not in node['svis']) or interface not in all_interfaces or not all_interfaces[interface]:
+        if not isinstance(interface, str) or (role == 'switch' and interface not in node['svis']) or interface not in all_interfaces \
+                or not all_interfaces[interface]:
             raise ValueError('Static route requires a numbered routed interface or SVI.')
         local = ipaddress.IPv4Interface(all_interfaces[interface])
         gateway = ipaddress.IPv4Address(route.get('gateway'))

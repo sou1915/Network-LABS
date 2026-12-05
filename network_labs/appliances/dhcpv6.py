@@ -32,6 +32,8 @@ def validate_node(node):
     if clients and (node['runtime'] != 'oci' or node['role'] != 'host' or set(clients) != set(node['interfaces']) or
                     node['ipv6'] or node['ipv6_routes'] or node['ipv6_forwarding'] or node.get('slaac')):
         raise ValueError('DHCPv6 client requires a single-interface OCI host without static IPv6, routes or SLAAC.')
+    if not isinstance(node.get('shutdown', []), list):  # checked before the LAN fields: the same message
+        raise ValueError('shutdown: array of known interfaces.')
     if any(p in node.get('shutdown', []) for p in clients):
         raise ValueError('DHCPv6 client must be administratively UP.')
     if server is None:
@@ -39,7 +41,8 @@ def validate_node(node):
     keys(server, ('interface', 'start', 'end', 'lease_seconds'), 'DHCPv6 server')
     port = server.get('interface')
     if (node['runtime'] != 'oci' or node['role'] != 'router' or not node['ipv6_forwarding'] or
-            not isinstance(port, str) or port not in node['ipv6'] or port not in node.get('router_advertisements', [])):
+            not isinstance(port, str) or port not in node['ipv6'] or not isinstance(node.get('router_advertisements', []), list)
+            or port not in node.get('router_advertisements', [])):
         raise ValueError('DHCPv6 server requires a numbered IPv6-forwarding router port with router_advertisements enabled.')
     if not all(isinstance(server.get(k), str) and '%' not in server[k] for k in ('start', 'end')):
         raise ValueError('DHCPv6 start/end must be unscoped IPv6 address strings.')
