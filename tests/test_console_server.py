@@ -178,5 +178,46 @@ class ConsoleWindowTest(unittest.TestCase):
         self.assertTrue(window.text.get('1.0', 'end').rstrip().endswith('R1#'))
         window.close()
 
+    def test_a_juniper_terminal_keeps_its_prompt_space_and_pages_with_its_own_marker(self):
+        """Through the real console server: « admin@R2> show… » (the space Junos prints, which its carets count), and a
+        long reply stops at ---(more)--- as on a Juniper router."""
+        import tkinter as tk
+        from network_labs.appliances import console_server, guest_console, topology_edit
+        from network_labs.appliances.draft_lab import DraftLab
+        from network_labs.appliances.spec import validate
+        from network_labs.appliances.ui_cli import ConsoleWindow
+        from network_labs.appliances.ui_quick import blank_project
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        spec = topology_edit.add_microvm_node(blank_project(), name='R2', role='router', kernel='/k', disk='/d', ports=2,
+                                              model='juniper-mx204')
+        box = {'spec': validate(spec)}
+        lab = DraftLab(lambda: box['spec'], lambda changed: box.update(spec=validate(changed)))
+        server = console_server.Server('mon-lab', 0, console=lambda node: guest_console.Console('mon-lab', node, lambda _: lab))
+        window = ConsoleWindow(root, 'mon-lab', 'R2', request=server.answer, synchronous=True)
+        window.submit()
+        for line in ('configure', 'foo'):
+            window.set_typed(line)
+            window.submit()
+        root.update()
+        screen = window.text.get('1.0', 'end').splitlines()
+        self.assertIn('admin@R2# foo', screen)
+        self.assertEqual(screen[screen.index('admin@R2# foo') + 1], ' ' * 10 + '^')  # under the f
+        window.set_typed('show | display set | count')
+        window.submit()
+        self.assertIn('Count: ', window.text.get('1.0', 'end'))
+        for line in ['set interfaces xe-0/0/0 unit 0 family inet address 192.0.2.2/24'] + \
+                [f'set routing-options static route 10.{number}.0.0/16 next-hop 192.0.2.1' for number in range(30)]:
+            window.set_typed(line)  # a candidate longer than a screen
+            window.submit()
+        window.set_typed('show | display set')
+        window.submit()
+        self.assertTrue(window.text.get('1.0', 'end').rstrip().endswith('---(more)---'))
+        window.page('q')
+        self.assertIsNone(window.paging)
+        self.assertTrue(window.text.get('1.0', 'end').rstrip().endswith('admin@R2#'))
+        window.close()
+
 if __name__ == '__main__':
     unittest.main()

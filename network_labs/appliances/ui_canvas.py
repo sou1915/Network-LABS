@@ -1,5 +1,7 @@
-import math
 """The workbench's topology canvas: drawing the devices and cables, selection, zoom and pan. A mixin of ui.ApplianceWindow."""
+import math
+import tkinter as tk
+
 from .soft_widgets import rounded_box
 from .reference_theme import MUTED
 from .native_models import port_label
@@ -12,11 +14,30 @@ from .ui_bridge import public_topology, validate_topology
 
 class TopologyCanvas:
     def refit_topology(self):
+        self.topology_id=None
         if self.closed or not getattr(self,'graph',None):
             return
         self.draw(self.graph,self.states)
         if not getattr(self,'view_moved',False):
             self.fit_view()  # the whole lab in view, centred
+
+    def refit_later(self,delay=60):
+        """The whole lab in view again once the canvas has its new size: one pending fit at a time, none after closing."""
+        self.cancel_refit()
+        self.fit_timer=self.window.after(delay,self.run_refit)
+
+    def cancel_refit(self):
+        if getattr(self,'fit_timer',None):
+            try:
+                self.window.after_cancel(self.fit_timer)
+            except tk.TclError:
+                pass
+        self.fit_timer=None
+
+    def run_refit(self):
+        self.cancel_refit()  # called directly, it stands for the pending one
+        if not self.closed and getattr(self,'graph',None) and not getattr(self,'view_moved',False):
+            self.fit_view()
 
     def resize_graph(self,event=None):
         if hasattr(self,'graph'):
@@ -373,10 +394,12 @@ class TopologyCanvas:
             self.show_port_labels()
         self.inspect_button.state(['!disabled'] if node and node['runtime']=='oci' and not self.pending else ['disabled'])
         running=node and self.states.get(node['name'],{}).get('status')=='running' and not self.pending
-        # A micro-VM's terminal is its node console (typed requests to the agent, no shell); an OCI node's is a Linux shell.
-        self.console_button.state(['!disabled'] if running else ['disabled'])
+        # A micro-VM's terminal is its node console, in the workbench, lab stopped or running; an OCI node's is a Linux shell.
         guest=bool(node) and node['runtime']=='firecracker'
+        self.console_button.state(['!disabled'] if running or (guest and not self.pending) else ['disabled'])
         self.linux_console_title.configure(text='Terminal du nœud' if guest else 'Console Linux native')
+        from .ui import GUEST_CONSOLE_NOTE,OCI_CONSOLE_NOTE
+        self.console_note.configure(text=GUEST_CONSOLE_NOTE if guest else OCI_CONSOLE_NOTE)
         self.console_button.configure(text=f'Ouvrir le terminal de {node["name"]}' if guest else 'Ouvrir la console Linux')
         self.catalogue_button.state(['!disabled'] if guest else ['disabled'])
         self.capture_button.state(['!disabled'] if running else ['disabled'])
@@ -435,17 +458,27 @@ class TopologyCanvas:
         if bounds is None:
             return self.view_origin(0,0)
         x1,y1,x2,y2=bounds
-        wanted=max(.45,min(1.,width/max(1,x2-x1),height/max(1,y2-y1)))
+
+        def zoom_for(w,h):
+            return max(.45,min(1.,w/max(1,x2-x1),h/max(1,y2-y1)))
+        # The « what next » card sits at the bottom right. A lab that would reach under it goes above it or beside it,
+        # whichever leaves it larger; one that ends before it keeps the whole canvas.
+        guide=getattr(self,'guide',None)
+        corner=guide.corner(self.canvas) if guide is not None else None
+        area=(width,height)
+
+        def clear(w,h):  # centred in W x H, the lab ends left of the card or above it
+            z=zoom_for(w,h)
+            return (x2-x1)*z/2+w/2+8<=corner[0]-4 or (y2-y1)*z/2+h/2+8<=corner[1]-4
+        if corner is not None and not clear(width,height):
+            beside,above=(corner[0]-12,height),(width,corner[1]-12)
+            area=beside if zoom_for(*beside)>zoom_for(*above) else above
+        wanted=zoom_for(*area)
         if abs(wanted-self.zoom)>.001:
             self.zoom=wanted
             self.draw(self.graph,self.states)
         z=self.zoom
-        # The « what next » card at the bottom right: the lab moves up, above it, as far as the canvas leaves room (the
-        # zoom stays what the canvas allows).
-        guide=getattr(self,'guide',None)
-        room=guide.room() if guide is not None else 0
-        lift=min(room/2,max(0.,(height-(y2-y1)*z)/2))
-        self.view_origin(((x1+x2)/2)*z-width/2-8,((y1+y2)/2)*z-height/2-8+lift)
+        self.view_origin(((x1+x2)/2)*z-area[0]/2-8,((y1+y2)/2)*z-area[1]/2-8)
         self.zoom_label.set(f'{round(self.zoom*100)} %')
 
     def view_origin(self,x,y):

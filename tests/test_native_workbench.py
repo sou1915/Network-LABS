@@ -27,6 +27,7 @@ class BridgeTests(unittest.TestCase):
             value['id']=request['id'];bridge.private_json(path,value);path.chmod(0o644)
             with self.assertRaises(ValueError):bridge.read_result(path,request)
 
+    @patch.object(bridge,'start_consoles',new=Mock(return_value=True))  # no console server for a pretend lab
     def test_sudo_auth_uses_terminal_then_typed_argv_without_shell_or_password_capture(self):
         request=self.request('start');request['target']='/tmp/lab with spaces;$(literal).json'
         graph=bridge.public_topology(example('/rootfs'));graph['name']='gui-lab'
@@ -315,8 +316,149 @@ class WorkbenchGUITests(unittest.TestCase):
         pc.submit()
         type_lines(pc, 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1', 'ping 192.168.1.1')
         self.assertIn('4 packets received', pc.text.get('1.0', 'end'))  # the network model's answer
+        window.mark_saved()
+        type_lines(router, 'conf t', 'int g0/0/1', 'ip add 10.0.0.1 255.255.255.252', 'end')
+        self.assertTrue(window.unsaved())  # typed in the CLI: the project changed, closing will ask to save it
         router.close()
         pc.close()
+
+    def test_unsaved_changes_are_asked_about_before_another_project_or_closing(self):
+        from network_labs.appliances import progress, ui_quick
+        window = self.window
+        self.assertFalse(window.unsaved())  # as opened
+        for mode in ('simulate', 'design'):
+            window.choose_mode(mode)
+        window.reset_view()
+        self.root.update()
+        self.assertFalse(window.unsaved())  # looking around (modes, zoom, the automatic layout) changes nothing
+        paths = {'missions': {}, 'paths': {'kernel': '/assets/vmlinux', 'disk': '/assets/guest.ext4'}, 'seen': []}
+        with patch.object(progress, 'load', return_value=paths):
+            window.quick_add('host')
+        count = len(window.manifest()['nodes'])
+        self.assertTrue(window.unsaved())
+        with patch('tkinter.messagebox.askyesnocancel', return_value=None) as ask:  # Annuler
+            self.assertFalse(window.new())
+            window.request_close()
+        self.assertEqual(ask.call_count, 2)
+        self.assertTrue(window.window.winfo_exists())
+        self.assertEqual(len(window.manifest()['nodes']), count)  # nothing replaced
+        with tempfile.TemporaryDirectory() as directory, patch.object(ui_quick, 'projects_dir', return_value=Path(directory)), \
+                patch('tkinter.messagebox.askyesnocancel', return_value=True):  # Oui: saved, then it may go
+            self.assertTrue(window.keep_or_save('quitter'))
+            self.assertEqual([p.name for p in Path(directory).iterdir()], [window.manifest()['name'] + '.json'])
+        self.assertFalse(window.unsaved())
+        with patch('tkinter.messagebox.askyesnocancel') as ask:
+            window.request_close()  # nothing left to save: it closes without a question
+        ask.assert_not_called()
+        self.assertFalse(window.window.winfo_exists())
+
+    def test_fitting_the_view_keeps_every_device_clear_of_the_next_step_card(self):
+        """On a laptop screen too, « Ajuster » puts the lab above or beside the « what next » card, never under it."""
+        window, canvas = self.window, self.window.canvas
+        for size in ('1280x690', '1366x740', '1600x900'):
+            with self.subTest(size=size):
+                window.window.geometry(size)
+                self.root.update()
+                window.guide.refresh()
+                window.fit_view()
+                self.root.update()
+                card = window.guide.card
+                self.assertEqual(card.winfo_manager(), 'place')  # the example lab is not started: the card says so
+                cx1, cy1 = card.winfo_x() - canvas.winfo_x(), card.winfo_y() - canvas.winfo_y()
+                cx2, cy2 = cx1 + card.winfo_width(), cy1 + card.winfo_height()
+                left, top = canvas.canvasx(0), canvas.canvasy(0)
+                for item in canvas.find_withtag('node'):
+                    x1, y1, x2, y2 = canvas.bbox(item)
+                    x1, x2, y1, y2 = x1 - left, x2 - left, y1 - top, y2 - top
+                    self.assertFalse(x1 < cx2 and x2 > cx1 and y1 < cy2 and y2 > cy1, (canvas.gettags(item), size))
+                    self.assertTrue(0 <= x1 and x2 <= canvas.winfo_width() and 0 <= y1 and y2 <= canvas.winfo_height())
+
+    def test_another_project_closes_the_previous_projects_terminals_and_the_cli_button_opens_the_docked_cli(self):
+        from network_labs.appliances import progress, ui
+        from network_labs.appliances.ui_quick import blank_project
+        window = self.window
+        window.choose_node('PC1')  # an OCI node: its Linux shell, as before
+        self.assertEqual(window.console_note.cget('text'), ui.OCI_CONSOLE_NOTE)
+        window.load_spec(blank_project())
+        paths = {'missions': {}, 'paths': {'kernel': '/assets/vmlinux', 'disk': '/assets/guest.ext4'}, 'seen': []}
+        with patch.object(progress, 'load', return_value=paths):
+            window.quick_add('router', 'cisco-isr4331')
+        self.root.update()
+        window.choose_node('R1')
+        self.assertNotIn('disabled', window.console_button.state())  # a stopped micro-VM: its CLI, on the project
+        self.assertEqual(window.console_note.cget('text'), ui.GUEST_CONSOLE_NOTE)
+        with patch('network_labs.appliances.ui.launch_terminal') as launch:
+            self.assertTrue(window.open_node_terminal())
+            launch.assert_not_called()  # no xterm: a tab under the drawing
+        router = window.cli_windows['R1']
+        window.open_simulation()
+        self.root.update()
+        self.assertEqual(sorted(window.console_dock.pages), ['cli:R1', 'simulation'])
+        window.load_spec(blank_project())  # another project: its devices are not these
+        self.root.update()
+        self.assertEqual((window.console_dock.pages, window.cli_windows), ({}, {}))
+        self.assertFalse(router.window.winfo_exists())
+        self.assertFalse(window.console_dock.shown())
+
+    def test_an_open_terminal_follows_its_device_when_the_lab_starts_and_stops(self):
+        """Opened on the stopped lab, R1's terminal types into the project. Once the lab runs, the same tab talks to the
+        micro-VM (not the project); once it stops, to the project again. The panel keeps its size and tab throughout."""
+        import tkinter as tk
+        from network_labs.appliances import console_server, progress
+        from network_labs.appliances.ui_quick import blank_project
+        window = self.window
+
+        def chips(cli):
+            found, todo = [], [cli.window]
+            while todo:
+                widget = todo.pop()
+                todo.extend(widget.winfo_children())
+                if isinstance(widget, tk.Label):
+                    found.append(widget.cget('text'))
+            return found
+        window.load_spec(blank_project())
+        paths = {'missions': {}, 'paths': {'kernel': '/assets/vmlinux', 'disk': '/assets/guest.ext4'}, 'seen': []}
+        with patch.object(progress, 'load', return_value=paths):
+            window.quick_add('router', 'cisco-isr4331')
+        self.root.update()
+        project = window.open_cli('R1')
+        self.assertFalse(project.live)
+        self.assertIn('○ lab arrêté · projet', chips(project))
+        dock = window.console_dock
+        tab = dock.pages['cli:R1'][1]
+        dock.resize('tall')
+        graph = bridge.public_topology(window.manifest())
+        lab = graph['name']
+        started = {'ok': True, 'lab': lab, 'action': 'start', 'topology': graph, 'consoles': True,
+                   'data': {'name': lab, 'phase': 'running', 'nodes': [{'name': 'R1', 'state': {'status': 'running'}}]}}
+        with patch.object(console_server, 'available', return_value=True):
+            window.apply_response(started, {'lab': lab, 'action': 'start'})
+        self.root.update()
+        live = window.cli_windows['R1']
+        self.assertTrue(live.live)
+        self.assertFalse(project.window.winfo_exists())
+        self.assertIn('● équipement en marche', chips(live))
+        self.assertTrue(live.window.winfo_ismapped())  # in the same tab, in front
+        self.assertEqual((dock.pages['cli:R1'][1], dock.size, list(dock.pages)), (tab, 'tall', ['cli:R1']))
+        self.assertTrue(window.note.get().startswith('Lab démarré · double-clic'))  # not overwritten by a plain « done »
+        with patch.object(console_server, 'request', return_value={'ok': True}) as request:
+            live.request({'op': 'ping'})
+        request.assert_called_once_with(lab, {'op': 'ping'})  # the lab's console server, not the project
+        stopped = {'ok': True, 'lab': lab, 'action': 'stop', 'topology': graph, 'data': {'stopped': lab}}
+        with patch.object(console_server, 'request', side_effect=FileNotFoundError):  # the server left with the lab
+            window.apply_response(stopped, {'lab': lab, 'action': 'stop'})
+        self.root.update()
+        back = window.cli_windows['R1']
+        self.assertFalse(back.live)
+        self.assertFalse(live.window.winfo_exists())
+        self.assertEqual((dock.pages['cli:R1'][1], dock.size), (tab, 'tall'))
+        self.assertEqual(window.note.get(), 'Lab arrêté · ' + lab)
+        with patch.object(console_server, 'available', return_value=False):  # a lab whose terminals are not served
+            window.apply_response(started, {'lab': lab, 'action': 'start'})
+        self.root.update()
+        self.assertNotIn('R1', window.cli_windows)  # closed, rather than edit the project of a running lab
+        self.assertFalse(dock.shown())
+        self.assertTrue(window.note.get().startswith('Terminal de R1 fermé'))
 
     def test_command_catalogue_window_lists_the_nodes_commands_and_copies_an_example(self):
         from network_labs.appliances.microvm import bgp_example
@@ -339,6 +481,16 @@ class WorkbenchGUITests(unittest.TestCase):
         self.root.update()
         self.assertIn('set interfaces xe-0/0/0 unit 0 family inet address', catalogue.copy())
         self.assertEqual(self.root.clipboard_get(), catalogue.copy())
+        catalogue.window.geometry('640x420')  # its smallest: the list and the example shrink, « Copier l’exemple » stays
+        self.root.update()
+        button = catalogue.copy_button
+        self.assertTrue(button.winfo_ismapped())
+        self.assertLessEqual(button.winfo_rooty() + button.winfo_height(),
+                             catalogue.window.winfo_rooty() + catalogue.window.winfo_height())
+        from tkinter import font as tkfont
+        line = tkfont.Font(font=catalogue.example['font']).metrics('linespace')
+        self.assertGreaterEqual(catalogue.example.winfo_height(), 3 * line)  # the example still reads, the list gave way
+        self.assertGreaterEqual(catalogue.table.winfo_height(), 3 * 26)  # and the list keeps its heading and two rows
         catalogue.window.destroy()
 
     def test_firewall_policy_is_applied_to_the_running_lab_from_a_private_snapshot(self):
@@ -373,6 +525,7 @@ class WorkbenchGUITests(unittest.TestCase):
     def test_graphical_edit_click_drag_and_pending_or_mismatched_view_guards(self):
         from network_labs.appliances import topology_edit as edit
         window=self.window
+        window.guide.put_away()  # the fitted view at 100 %: drags move devices pixel for pixel
         spec=window.manifest()
         window.commit_edit(edit.add_node(spec,name='SW2',role='switch',rootfs='/tmp/rootfs',ports=4))
         self.root.update()
@@ -446,7 +599,11 @@ class WorkbenchGUITests(unittest.TestCase):
         finally:window.pending=None
 
     def test_viewport_gestures_preserve_draft_and_scale_drag_coordinates(self):
-        window=self.window;original=window.manifest();window.canvas.focus_set();self.root.update()
+        window=self.window
+        original=window.manifest()
+        window.canvas.focus_set()
+        window.guide.put_away()  # the whole canvas for the lab: « reset » comes back to 100 %
+        self.root.update()
         with patch('network_labs.appliances.ui.launch_terminal') as launch:
             window.canvas.event_generate('<MouseWheel>',x=200,y=150,delta=120);self.root.update()
             self.assertGreater(window.zoom,1)

@@ -6,7 +6,9 @@ and addresses, and « Copier l’exemple » puts the lines on the clipboard, rea
 import tkinter as tk
 from tkinter import ttk
 
+from ..layout import fit_dialog, fluid
 from . import command_catalogue
+from .design import COLOURS
 from .reference_theme import BG, BLUE, MUTED, PANEL, TEXT
 from .vendor_config import TITLES
 
@@ -21,14 +23,16 @@ class CatalogueWindow:
         title = TITLES.get(self.syntax, 'shell BusyBox')
         self.window.title(f'Catalogue de commandes · {node["name"]} ({title})')
         self.window.configure(bg=BG)
-        self.window.geometry('980x640')
-        self.window.minsize(720, 460)
+        fit_dialog(self.window, 980, 640)  # never taller than the screen: « Copier l’exemple » stays in view
+        self.window.minsize(640, 420)
         top = tk.Frame(self.window, bg=BG)
         top.pack(fill='x', padx=14, pady=(12, 6))
         tk.Label(top, text=f'{node["name"]} · {title}', bg=BG, fg=TEXT, font=(font, 13, 'bold')).pack(anchor='w')
-        tk.Label(top, text='Les commandes que le terminal du nœud accepte, vérifiées par les tests. Taper les commandes dans le '
-                 'terminal ; « ? » et « help SUJET » y donnent la même aide, Tab complète les mots.', bg=BG, fg=MUTED,
-                 font=(font, 9), justify='left', wraplength=900).pack(anchor='w', pady=(2, 8))
+        intro = tk.Label(top, text='Les commandes que le terminal du nœud accepte, vérifiées par les tests. Taper les commandes '
+                         'dans le terminal ; « ? » et « help SUJET » y donnent la même aide, Tab complète les mots.', bg=BG,
+                         fg=MUTED, font=(font, 9), justify='left', anchor='w')
+        intro.pack(fill='x', pady=(2, 8))
+        fluid(intro)  # a narrow window wraps it instead of cutting it
         filters = tk.Frame(top, bg=BG)
         filters.pack(fill='x')
         tk.Label(filters, text='Rechercher', bg=BG, fg=MUTED, font=(font, 9)).pack(side='left')
@@ -43,10 +47,15 @@ class CatalogueWindow:
         self.count = tk.StringVar()
         tk.Label(filters, textvariable=self.count, bg=BG, fg=MUTED, font=(font, 9)).pack(side='right')
 
+        buttons = tk.Frame(self.window, bg=BG)  # packed first, at the bottom: a short screen squeezes the panes, not it
+        buttons.pack(side='bottom', fill='x', padx=14, pady=(0, 10))
         body = ttk.PanedWindow(self.window, orient='vertical')
         body.pack(fill='both', expand=True, padx=14, pady=6)
         table = tk.Frame(body, bg=PANEL)
-        self.table = ttk.Treeview(table, columns=('mode', 'syntax', 'help'), show='tree headings', selectmode='browse')
+        # Five rows asked, the example four lines: past that, the list takes 3/4 of any extra height and gives it back
+        # first, so a short window still shows the example (ttk shares by the panes' requested sizes and weights).
+        self.table = ttk.Treeview(table, columns=('mode', 'syntax', 'help'), show='tree headings', selectmode='browse',
+                                  height=5)
         self.table.heading('#0', text='Sujet')
         self.table.heading('mode', text='Mode')
         self.table.heading('syntax', text='Commande')
@@ -62,21 +71,23 @@ class CatalogueWindow:
         body.add(table, weight=3)
         detail = tk.Frame(body, bg=BG)
         self.heading = tk.StringVar(value='Choisir une commande pour voir son exemple.')
-        tk.Label(detail, textvariable=self.heading, bg=BG, fg=TEXT, font=(font, 10, 'bold'), anchor='w',
-                 justify='left', wraplength=900).pack(fill='x', pady=(6, 2))
+        heading = tk.Label(detail, textvariable=self.heading, bg=BG, fg=TEXT, font=(font, 10, 'bold'), anchor='w',
+                           justify='left')
+        heading.pack(fill='x', pady=(6, 2))
         self.where = tk.StringVar()
-        tk.Label(detail, textvariable=self.where, bg=BG, fg=MUTED, font=(font, 9), anchor='w', justify='left',
-                 wraplength=900).pack(fill='x')
-        self.example = tk.Text(detail, height=7, bg='#0b1220', fg='#d7e3f4', insertbackground='#d7e3f4',
-                               font=('DejaVu Sans Mono', 10), relief='flat', padx=10, pady=8)
+        where = tk.Label(detail, textvariable=self.where, bg=BG, fg=MUTED, font=(font, 9), anchor='w', justify='left')
+        where.pack(fill='x')
+        for label in (heading, where):
+            fluid(label)
+        self.example = tk.Text(detail, height=4, bg=COLOURS['SIDEBAR'], fg=TEXT, insertbackground=TEXT, relief='flat',
+                               font=('DejaVu Sans Mono', 10), padx=10, pady=8, highlightthickness=1,
+                               highlightbackground=COLOURS['LINE'], highlightcolor=COLOURS['LINE'])
         self.example.pack(fill='both', expand=True, pady=6)
-        buttons = tk.Frame(detail, bg=BG)
-        buttons.pack(fill='x')
         self.copy_button = ttk.Button(buttons, text='Copier l’exemple', command=self.copy)
         self.copy_button.pack(side='left')
         self.copied = tk.StringVar()
         tk.Label(buttons, textvariable=self.copied, bg=BG, fg=BLUE, font=(font, 9)).pack(side='left', padx=10)
-        body.add(detail, weight=2)
+        body.add(detail, weight=1)
 
         self.rows = {}
         self.query.trace_add('write', lambda *_: self.fill())

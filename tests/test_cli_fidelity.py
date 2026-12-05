@@ -206,6 +206,28 @@ class JunosTest(unittest.TestCase):
         self.assertEqual(self.type('exit')[0], 'Exiting configuration mode')
         self.assertEqual(self.console.prompt(), 'admin@R1> ')
 
+    def test_leaving_with_uncommitted_changes_asks_and_keeps_the_shared_candidate(self):
+        self.type('configure', 'set interfaces xe-0/0/0 unit 0 family inet address 10.0.0.2/30')
+        self.assertEqual(self.type('exit')[0], 'The configuration has been changed but not committed')
+        self.assertEqual(self.console.prompt(), 'Exit with uncommitted changes? [yes,no] (yes) ')
+        self.assertEqual(self.type('no')[0], 'Exit aborted\n\n[edit]')
+        self.assertEqual(self.console.prompt(), 'admin@R1# ')
+        self.type('exit')
+        self.assertEqual(self.type('maybe')[0], '')  # asked again
+        self.assertEqual(self.type('')[0], 'Exiting configuration mode')  # Enter: the default, yes
+        self.assertEqual(self.console.prompt(), 'admin@R1> ')
+        self.assertEqual(self.box['spec']['nodes'][0]['interfaces']['eth0'], '')  # nothing committed
+        self.assertEqual(self.type('configure')[0],
+                         'Entering configuration mode\nThe configuration has been changed but not committed\n\n[edit]')
+        self.assertIn('+                   address 10.0.0.2/30;', self.type('show | compare')[0])
+        self.type('commit and-quit')
+        self.assertEqual(self.box['spec']['nodes'][0]['interfaces']['eth0'], '10.0.0.2/30')
+        # configure private: its changes go with it
+        self.assertTrue(self.type('configure private')[0].startswith('warning: uncommitted changes will be discarded on exit\n'))
+        self.type('set interfaces xe-0/0/1 unit 0 family inet address 10.0.1.2/30', 'exit configuration-mode', 'yes')
+        self.assertEqual(self.console.pending, [])
+        self.assertEqual(self.type('configure')[0], 'Entering configuration mode\n\n[edit]')
+
     def test_operational_pipes_version_ping_and_carets(self):
         self.type('configure', 'set interfaces xe-0/0/0 unit 0 family inet address 10.0.0.2/30', 'commit and-quit')
         self.assertEqual(self.type('show interfaces terse | match inet')[0], 'xe-0/0/0.0              up    down inet     10.0.0.2/30')

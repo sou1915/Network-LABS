@@ -19,6 +19,10 @@ class App:
         width, height, x, y = initial_geometry(root.winfo_screenwidth(), root.winfo_screenheight())
         root.geometry(f'{width}x{height}+{x}+{y}')
         root.configure(bg=BG)
+        try:  # Tk's own dialogs in the app's language: « Oui / Non / Annuler », « Ouvrir », not the system's
+            root.tk.call('::msgcat::mclocale', 'fr')
+        except tk.TclError:
+            pass
 
     def style(self):
         s = ttk.Style(self.root)

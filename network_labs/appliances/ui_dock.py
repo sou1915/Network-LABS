@@ -35,6 +35,8 @@ class Dock:
         self.pages = {}  # key: (page, tab, its title, its ×, its underline, close)
         self.current = None
         self.size = 'normal'  # normal, tall or folded
+        self.fit_id = None  # a fit waiting for Tk to be idle
+        self.frame.bind('<Destroy>', self.cancel_fit, add='+')
         self.paint_buttons()
 
     # ---- tabs ----
@@ -51,10 +53,22 @@ class Dock:
         for widget in (tab, label):
             widget.bind('<Button-1>', lambda event, key=key: self.select(key))
         cross.bind('<Button-1>', lambda event: close())
-        page.bind('<Destroy>', lambda event, key=key, page=page: event.widget is page and self.forget(key), add='+')
+        self.watch(key, page)
         self.pages[key] = (page, tab, label, cross, line, close)
         self.show()
         self.select(key)
+
+    def watch(self, key, page):
+        page.bind('<Destroy>', lambda event: event.widget is page and self.forget(key, page), add='+')
+
+    def replace(self, key, page, close):
+        """Another page under KEY's tab (a terminal that follows its device): the tab, its place and the panel stay."""
+        old = self.pages[key]
+        self.watch(key, page)
+        self.pages[key] = (page,) + old[1:5] + (close,)
+        if self.current == key:
+            old[0].pack_forget()
+            page.pack(in_=self.body, fill='both', expand=True)
 
     def has(self, key):
         return key in self.pages and self.pages[key][0].winfo_exists()
@@ -80,11 +94,13 @@ class Dock:
         self.show()
         self.page_changed()
 
-    def forget(self, key):
-        """A page went (its × or its own close): its tab goes; the panel leaves the window with its last tab."""
-        found = self.pages.pop(key, None)
-        if found is None:
+    def forget(self, key, page=None):
+        """A page went (its × or its own close): its tab goes; the panel leaves the window with its last tab. A page
+        already replaced under its tab (replace) takes nothing with it."""
+        found = self.pages.get(key)
+        if found is None or (page is not None and found[0] is not page):
             return
+        del self.pages[key]
         try:
             found[1].destroy()
             if self.current == key:
@@ -116,8 +132,26 @@ class Dock:
             self.paned.add(self.frame, weight=0)
         self.size = 'normal'
         self.paint_buttons()
-        self.paned.after_idle(self.fit)
+        self.fit_later()
         self.page_changed()
+
+    def fit_later(self):
+        """fit() once Tk is idle (the panes have their sizes then): one at a time, none left when the workbench closes."""
+        if self.fit_id is None:
+            self.fit_id = self.paned.after_idle(self.fit_now)
+
+    def fit_now(self):
+        self.fit_id = None
+        self.fit()
+
+    def cancel_fit(self, event=None):
+        if (event is not None and event.widget is not self.frame) or self.fit_id is None:
+            return
+        try:
+            self.paned.after_cancel(self.fit_id)
+        except tk.TclError:
+            pass
+        self.fit_id = None
 
     def hide(self):
         if self.shown():
@@ -136,9 +170,7 @@ class Dock:
         self.refit_canvas()
 
     def refit_canvas(self):
-        workbench = self.workbench
-        if getattr(workbench, 'graph', None) and not getattr(workbench, 'view_moved', False):
-            workbench.window.after(80, workbench.fit_view)  # the canvas changed height: the whole lab in view again
+        self.workbench.refit_later(80)  # the canvas changed height: the whole lab in view again
 
     def fit(self):
         """The sash above the panel (and the one above the log): set from the panel's size, each time the window

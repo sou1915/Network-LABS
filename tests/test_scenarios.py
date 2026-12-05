@@ -164,6 +164,7 @@ class UniqueTest(unittest.TestCase):
 class WorkbenchTest(unittest.TestCase):
     def test_load_help_and_grade_a_scenario(self):
         import tkinter as tk
+        from unittest.mock import patch
         from network_labs.__main__ import App
         from test_missions import setUpModule, tearDownModule  # noqa: F401
         setUpModule()
@@ -183,7 +184,12 @@ class WorkbenchTest(unittest.TestCase):
             self.assertEqual(window.mission_help_button.cget('text'), 'Un peu d’aide (2/5)')
             window.commit_edit(window.scenario['original'])
             self.assertEqual(window.show_mission_results()['results'][0]['status'], 'ok')
-            window.new_unique_scenario()
+            with patch('tkinter.messagebox.askyesnocancel', return_value=None) as ask:
+                self.assertFalse(window.new_unique_scenario())  # the lab was repaired: save it first? Cancel stays
+                ask.assert_called_once()
+            self.assertEqual(window.manifest()['name'], 'scenario-0004')
+            with patch('tkinter.messagebox.askyesnocancel', return_value=False):
+                window.new_unique_scenario()  # « Non »: the repair is left behind
             first = window.scenario['code']
             self.assertEqual(window.manifest()['name'], window.scenario['id'])
             key = window.keep_scenario()

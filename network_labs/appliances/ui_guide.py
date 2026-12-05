@@ -139,10 +139,16 @@ class Guide:
             self.tested = True
             self.refresh()
 
-    def room(self):
-        """The height the card takes at the canvas's bottom (0 when it is put away), for the view to leave free."""
-        return self.card.winfo_reqheight() + 30 if self.card.winfo_manager() == 'place' else 0
+    def corner(self, canvas):
+        """Where the card starts (its top left corner) in CANVAS's window coordinates, for the view to leave it free; None
+        when it is put away. Computed from its placement, so it holds before the card is drawn."""
+        if self.card.winfo_manager() != 'place':
+            return None
+        parent = self.card.master
+        return (parent.winfo_width() - 30 - self.card.winfo_reqwidth() - canvas.winfo_x(),
+                parent.winfo_height() - 26 - self.card.winfo_reqheight() - canvas.winfo_y())
 
     def put_away(self):
         self.shown.set(False)
         self.refresh()
+        self.workbench.run_refit()  # the room it took goes back to the lab (unless the user moved the view)

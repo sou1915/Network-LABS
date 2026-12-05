@@ -21,6 +21,7 @@ class SimulationWindow:
         font = font or getattr(workbench, 'font', 'DejaVu Sans')
         self.workbench, self.font = workbench, font
         self.events, self.steps, self.position, self.playing = [], [], 0, False
+        self.timers = set()  # pending frames and steps: cancelled when the panel goes away
         docked = parent is not None
         if docked:
             self.window = tk.Frame(parent, bg=BG)
@@ -37,6 +38,7 @@ class SimulationWindow:
             tk.Label(band, text='chaque trame du ping, câble par câble · calculée par le modèle du projet', bg='#223344',
                      fg='#a9bccf', font=(font, 8)).pack(side='left', padx=12)
             self.legend(band, '#223344', '#d6e2ee')
+        self.window.bind('<Destroy>', self.cancel_timers, add='+')  # closed with the workbench, or its tab
         card = tk.Frame(self.window, bg=PANEL, padx=12, pady=6 if docked else 8, highlightthickness=0 if docked else 1,
                         highlightbackground='#dfe7f0')
         card.pack(fill='x', padx=10, pady=(4, 2) if docked else (10, 6))
@@ -207,7 +209,25 @@ class SimulationWindow:
             self.play.configure(text='▶▶ Lecture')
             return self.finish()
         self.step_forward()
-        self.window.after(FRAMES * FRAME_MS + 450, self.tick)
+        self.later(FRAMES * FRAME_MS + 450, self.tick)
+
+    def later(self, delay, callback, *args):
+        """CALLBACK after DELAY ms, unless the panel goes away first (a timer left behind would call a deleted command)."""
+        def run():
+            self.timers.discard(handle[0])
+            callback(*args)
+        handle = [self.window.after(delay, run)]
+        self.timers.add(handle[0])
+
+    def cancel_timers(self, event=None):
+        if event is not None and event.widget is not self.window:
+            return
+        for timer in list(self.timers):
+            try:
+                self.window.after_cancel(timer)
+            except tk.TclError:
+                pass
+        self.timers.clear()
 
     def current(self):
         step = self.steps[self.position - 1]
@@ -313,10 +333,11 @@ class SimulationWindow:
             return
         self.draw_envelopes(events, frame / FRAMES)
         if frame < FRAMES:
-            self.window.after(FRAME_MS, self.animate, events, frame + 1)
+            self.later(FRAME_MS, self.animate, events, frame + 1)
 
     def close(self):
         self.playing = False
+        self.cancel_timers()
         self.clear_envelopes()
         if self.window.winfo_exists():
             self.window.destroy()

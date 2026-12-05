@@ -13,6 +13,9 @@ class ProjectFiles:
     def load_spec(self,spec,path=None):
         spec=validate(spec)
         self.path=Path(path) if path else None
+        dock=getattr(self,'console_dock',None)
+        if dock is not None:  # its terminals and simulation were the previous project's (Packet Tracer closes them too)
+            dock.close_all()
         # Output and observations of the previous lab do not describe this one.
         self.vendor_observation=None
         self.write_output('',{},'Diagnostic réseau · lecture seule')
@@ -25,9 +28,50 @@ class ProjectFiles:
         self.draw(public_topology(spec))
         self.fit_view()
         self.observation.set('Topologie déclarée · état runtime à actualiser.')
+        self.mark_saved()  # as on disk (or a new project): nothing to save yet
+
+    # ---- unsaved changes: asked about before closing, or before another project replaces this one ----
+
+    def snapshot(self):
+        """The project as « Enregistrer » would write it, less the automatic layout: its devices, cables and configuration,
+        and the places the user gave the devices."""
+        try:
+            spec=self.manifest()
+        except (ValueError,TypeError,KeyError):
+            return self.editor.get('1.0','end-1c')  # a project that does not read: its text
+        spec.pop('layout',None)
+        places={name:[round(x,1),round(y,1)] for name,(x,y) in getattr(self,'positions',{}).items()}
+        return json.dumps([spec,places],sort_keys=True)
+
+    def mark_saved(self):
+        self.saved_snapshot=self.snapshot()
+
+    def unsaved(self):
+        return getattr(self,'saved_snapshot',None) is not None and self.snapshot()!=self.saved_snapshot
+
+    def keep_or_save(self,leaving='quitter'):
+        """True when the current project may go: nothing changed since it was opened or saved, or the user chose (save it,
+        or leave it); False when the user cancels, or the save fails."""
+        if not self.unsaved():
+            return True
+        from tkinter import messagebox
+        try:
+            name=self.manifest()['name']
+        except (ValueError,TypeError,KeyError):
+            name='ce projet'
+        answer=messagebox.askyesnocancel('Network LABS',f'Enregistrer les modifications de « {name} » avant de {leaving} ?',
+                                         parent=self.window)
+        if answer is None:
+            return False
+        return self.save() if answer else True
+
+    def request_close(self):
+        """The window's close button: the project saved first if the user wants (as Packet Tracer asks)."""
+        if self.keep_or_save('quitter'):
+            (self.root if self.embedded else self.window).destroy()
 
     def new_campus(self,security=False):
-        if self.pending:
+        if self.pending or not self.keep_or_save('créer un autre projet'):
             return False
         rootfs=filedialog.askdirectory(parent=self.window,title='Rootfs Linux du laboratoire')
         if not rootfs:
@@ -47,7 +91,7 @@ class ProjectFiles:
 
     def new(self):
         """A new, empty project (no question asked): devices come from the library."""
-        if self.pending:
+        if self.pending or not self.keep_or_save('créer un nouveau projet'):
             return False
         used={p.stem for p in self.project_file(blank_project()).parent.glob('*.json')}
         name=next(n for n in ['mon-lab']+[f'mon-lab-{i}' for i in range(2,1000)] if n not in used)
@@ -72,7 +116,7 @@ class ProjectFiles:
         return True
 
     def open(self):
-        if self.pending:
+        if self.pending or not self.keep_or_save('ouvrir un autre projet'):
             return False
         path=filedialog.askopenfilename(parent=self.window,filetypes=[('Native lab JSON','*.json')])
         if path:
@@ -98,6 +142,7 @@ class ProjectFiles:
             spec['layout']={name:[round(x,1),round(y,1)] for name,(x,y) in drawn.items() if name in {n['name'] for n in spec['nodes']}}
             private_json(self.path,spec)
             self.project_title.set(spec['name']+' · '+self.path.name)
+            self.mark_saved()
             return True
         except (OSError,ValueError,TypeError,KeyError) as error:
             self.error(error)

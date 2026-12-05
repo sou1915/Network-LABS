@@ -21,7 +21,13 @@ class Tip:
 
     def later(self, widget, text, x, y):
         self.cancel()
-        self.pending = widget.after(380, lambda: self.show(text, x, y))
+        # On the root, which outlives the button: a button gone meanwhile shows nothing and leaves no timer behind.
+        self.pending = self.root.after(380, self.due, widget, text, x, y)
+
+    def due(self, widget, text, x, y):
+        self.pending = None
+        if widget.winfo_exists():
+            self.show(text, x, y)
 
     def show(self, text, x, y):
         self.hide()
@@ -246,7 +252,7 @@ class StudioChrome:
         shown = str(self.device_panel) in [str(pane) for pane in self.body.panes()]
         if page == 'topology' and not shown:
             self.body.add(self.device_panel, weight=0)
-            self.window.after_idle(self.fit_reference_layout)
+            self.schedule_reference_layout()
         elif page != 'topology' and shown:
             self.body.forget(self.device_panel)
 
@@ -366,13 +372,12 @@ class StudioChrome:
         shown = not self.log_shown if shown is None else shown
         if shown and not self.log_shown:
             self.content.add(self.lower, weight=1)
-            self.window.after_idle(self.fit_reference_layout)
+            self.schedule_reference_layout()
         elif not shown and self.log_shown:
             self.content.forget(self.lower)
-            self.window.after_idle(self.console_dock.fit)
+            self.console_dock.fit_later()
         self.log_shown = shown
-        if getattr(self, 'graph', None) and not getattr(self, 'view_moved', False):
-            self.window.after(60, self.fit_view)  # the canvas changed height: the whole lab in view again
+        self.refit_later(60)  # the canvas changed height: the whole lab in view again
 
     # The device dock ----------------------------------------------------------------------------------------------
     def dock_catalog(self):

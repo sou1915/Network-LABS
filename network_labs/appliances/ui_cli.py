@@ -31,9 +31,11 @@ class ConsoleWindow:
         self.started = False  # « Press RETURN to get started! » until the first Return
         self.prompt = ''
         self.paging = None  # lines still to show after « --More-- »
+        self.more = ' --More-- '  # the pager's marker, as the vendor prints it (Junos: ---(more)---)
         self.hidden = ''  # what is typed at « Password: », never shown
         self.opened_once = False
         self.pasted = []  # the lines of a paste still to send, one after the previous one's answer (as typed)
+        self.paste_id = None  # the timer that types the paste's next line
         self.on_close = on_close
         self.synchronous = synchronous  # the project's CLI answers at once, in Tk's thread (it may redraw the plan)
         if docked:  # a tab of the workbench's panel under the canvas (ui_dock)
@@ -86,7 +88,20 @@ class ConsoleWindow:
             self.text.bind(sequence, handler)
         self.write('\n\n\nPress RETURN to get started!\n\n\n')
         self.poll_id = self.window.after(50, self.poll)
+        self.window.bind('<Destroy>', self.stop_polling, add='+')  # closed with the workbench: no timer left behind
         self.text.focus_set()
+
+    def stop_polling(self, event=None):
+        if event is not None and event.widget is not self.window:
+            return
+        for ident in (self.poll_id, self.paste_id):  # no timer outlives the window
+            if ident is None:
+                continue
+            try:
+                self.window.after_cancel(ident)
+            except tk.TclError:
+                pass
+        self.paste_id = None
 
     # ---- the editable line ----
 
@@ -182,8 +197,14 @@ class ConsoleWindow:
             self.submit()
         return 'break'
 
+    def paste_soon(self):
+        """The paste's next line, once Tk is idle again: one timer at a time, cancelled with the window."""
+        if self.paste_id is None:
+            self.paste_id = self.window.after(1, self.next_pasted)
+
     def next_pasted(self):
         """The next line of a paste, once the previous one is answered (the last part, without a line break, is only typed)."""
+        self.paste_id = None
         if not self.pasted or self.busy or self.paging is not None or not self.started or not self.window.winfo_exists():
             return
         line = self.pasted.pop(0)
@@ -236,13 +257,13 @@ class ConsoleWindow:
             self.write(reply['error'] + '\n', 'error')
             self.started = False
             return
-        self.prompt = reply['prompt'].rstrip() if reply['prompt'].endswith('# ') or reply['prompt'].endswith('> ') \
-            else reply['prompt']
+        self.prompt = reply['prompt']  # as the device prints it: R1# (IOS), admin@R1> with its space (Junos), root@PC1:~#
+        self.more = reply.get('more') or ' --More-- '
         if reply.get('greeting'):
             self.write(reply['greeting'] + '\n')  # the banner motd, « User Access Verification », Windows' first lines
         self.write(self.prompt)
         if self.pasted:
-            self.window.after(1, self.next_pasted)
+            self.paste_soon()
 
     def answered(self, reply, keep=''):
         if not reply['ok']:
@@ -253,8 +274,7 @@ class ConsoleWindow:
             name = name[0] if name and not self.prompt.startswith('Password') else self.node
             self.started, self.prompt, self.pasted = False, '', []
             return self.write(f'\n{name} con0 is now available\n\n\n\n\n\nPress RETURN to get started.\n\n\n')
-        prompt = reply['prompt']
-        self.prompt = prompt[:-1] if prompt.endswith(('# ', '> ')) else prompt
+        self.prompt = reply['prompt']
         if reply.get('reply') == '\f':  # cls / clear: an empty screen, then the prompt
             self.text.delete('1.0', 'end')
             self.text.mark_set('input', 'end-1c')
@@ -268,7 +288,7 @@ class ConsoleWindow:
             for line in lines[:PAGE]:
                 self.write(line + '\n', 'error' if line.startswith('%') else None)
             self.paging = (lines[PAGE:], keep)
-            return self.write(' --More-- ')
+            return self.write(self.more)
         for line in lines:
             self.write(line + '\n', 'error' if line.startswith('%') else None)
         self.prompt_line(keep)
@@ -278,13 +298,13 @@ class ConsoleWindow:
         self.write(self.prompt)
         self.set_typed(keep)
         if self.pasted and not keep:
-            self.window.after(1, self.next_pasted)
+            self.paste_soon()
 
     def page(self, key):
         """At « --More-- »: space shows a page, Return one line, any other key stops (as on IOS)."""
         rest, keep = self.paging
         self.paging = None
-        self.text.delete('input-10c', 'input')  # the « --More-- » marker
+        self.text.delete(f'input-{len(self.more)}c', 'input')  # the « --More-- » marker
         self.text.mark_set('input', 'end-1c')
         if key == 'space':
             self.show(rest, keep)
@@ -292,7 +312,7 @@ class ConsoleWindow:
             self.write(rest[0] + '\n', 'error' if rest[0].startswith('%') else None)
             if rest[1:]:
                 self.paging = (rest[1:], keep)
-                self.write(' --More-- ')
+                self.write(self.more)
             else:
                 self.prompt_line(keep)
         else:

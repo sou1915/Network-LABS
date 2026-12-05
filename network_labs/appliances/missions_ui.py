@@ -303,12 +303,13 @@ class MissionsPanel:
         self.setup_thread=threading.Thread(target=work,daemon=True)
         self.setup_thread.start()
         def finish():
+            self.setup_id=None
             if self.setup_thread.is_alive():
-                self.window.after(200,finish)
+                self.setup_id=self.window.after(200,finish)
                 return
             self.setup_button.configure(state='normal')
             self.show_setup(holder)
-        self.window.after(200,finish)
+        self.setup_id=self.window.after(200,finish)  # cancelled if the workbench closes first (ui.destroyed)
         return True
 
     def show_setup(self,holder):
@@ -352,6 +353,7 @@ class MissionsPanel:
         self.load_spec(item['spec'])
         graph=public_topology(item['spec'])
         self.positions=tree_layout(graph,access_vlans(graph,item['spec']))  # sites side by side, LANs under their router
+        self.mark_saved()  # the scenario as it starts: nothing to save yet
         widest=max(x for x,_ in self.positions.values())+90
         self.zoom=max(.65,min(1.,max(600,self.canvas.winfo_width())/widest))  # the whole network in view
         self.draw(graph)
@@ -365,7 +367,7 @@ class MissionsPanel:
         from . import progress
         from .scenarios import unique
         paths=self.scenario_paths()
-        if paths is None:
+        if paths is None or not self.keep_or_save('charger un scénario'):
             return False
         try:
             item=unique(*paths,seen=progress.seen())
@@ -406,7 +408,7 @@ class MissionsPanel:
         from .scenarios import load_saved
         key=self.chosen_saved()
         paths=self.scenario_paths() if key else None
-        if paths is None:
+        if paths is None or not self.keep_or_save('charger un scénario'):
             return False
         try:
             item=load_saved(key,*paths)
@@ -444,6 +446,8 @@ class MissionsPanel:
         kernel,disk=self.mission_kernel.get().strip(),self.mission_disk.get().strip()
         if not kernel or not disk:
             self.mission_status.set('Indiquer le noyau et le disque des micro-VM (les mêmes que pour un lab micro-VM).')
+            return False
+        if not self.keep_or_save('charger la mission'):  # asked once the mission can load, not before a missing path
             return False
         try:
             from . import progress

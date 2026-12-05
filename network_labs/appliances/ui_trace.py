@@ -15,7 +15,10 @@ class PacketTrace:
         self.trace_button.pack(fill='x',padx=14,pady=(4,2))
         note=('Chaque câble est enregistré pendant un ping réel ; l’animation rejoue ce que chaque fil a porté '
               '(adresses, étiquette VLAN, NAT). Authentification sudo dans le terminal.')
-        tk.Label(parent,text=note,bg=BG,fg=MUTED,font=(self.font,8),justify='left',wraplength=275).pack(fill='x',padx=14,pady=(2,10))
+        from ..layout import fluid
+        note=tk.Label(parent,text=note,bg=BG,fg=MUTED,font=(self.font,8),justify='left',anchor='w')
+        note.pack(fill='x',padx=14,pady=(2,10))
+        fluid(note)
         self.trace_after=None
 
     def trace_packet(self):

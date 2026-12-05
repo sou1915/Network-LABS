@@ -56,7 +56,7 @@ class DeviceForm:
         ports_card=SoftCard(form,PANEL)
         ports_card.pack(fill='x',padx=7)
         self.port_table=ttk.Treeview(ports_card.inner,columns=('address','admin'),show='tree headings',height=3,style='Native.Treeview')
-        for key,label,width in [('#0','Nom',96),('address','Adresse IPv4',96),('admin','Admin',58)]:  # fits the panel's default width
+        for key,label,width in [('#0','Nom',76),('address','Adresse IPv4',118),('admin','Admin',62)]:  # fits the panel's default width
             self.port_table.heading(key,text=label)
             self.port_table.column(key,width=width,minwidth=35)
         self.port_table.tag_configure('enabled',foreground='#168942')

@@ -20,7 +20,8 @@ def capabilities():
              'scope': 'Persistent Linux containers; VLAN access/trunk, LACP port-channels and classic common STP, optional in-container Open vSwitch RSTP on access ports, dot1Q routing and Linux L3-switch SVIs with explicit IPv4 forwarding, BusyBox DHCP with explicit MAC/IP reservations, optional in-container dnsmasq local DNS (UDP/TCP, static A/PTR) and managed static resolvers, optional in-container lldpd neighbor discovery on physical access ports, optional nftables IPv4 firewall/NAT and static access-port source-MAC security, access-only DHCPv4 trust filtering with volatile request/ACK bindings and kernel ARP/IPv4 source admission, optional single-access-VLAN IGMPv2 snooping/querier, partial IOS-style configuration including on-link IPv4 static/default routes and saved startup manifests, optional in-container BIRD 2 OSPFv2 area-zero point-to-point/passive routing, real kernel route/FIB lookups with observed neighbor/rp_filter/ingress-forwarding context. Shared host kernel.'},
             {'id': 'firecracker', 'implementation': 'experimental',
              'prerequisites_detected': bool(linux and tools['ip'] and tools['firecracker'] and kvm),
-             'scope': 'One Ethernet NIC, dedicated guest kernel and disk. Guest console log; no exec agent.'},
+             'scope': 'Target runtime: one micro-VM per node with its own kernel and disk, 1 to 16 Ethernet ports; host, router, '
+                      'firewall, switch and DHCP guests; a guest agent applies typed configuration (no shell).'},
             {'id': 'wasm', 'implementation': 'existing',
              'prerequisites_detected': importlib.util.find_spec('wasmtime') is not None,
              'scope': 'Existing Wasm LAN backend; separate fabric, instances recreated per test.'},

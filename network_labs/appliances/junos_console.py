@@ -40,6 +40,8 @@ class JunosConsole:
     """Mixed into guest_console.Console for the nodes whose CLI is Junos."""
 
     junos_path, junos_stack = (), ()
+    junos_entered = junos_private = False  # « configure » just typed; « configure private » (its changes are its own)
+    junos_question = None  # « Exit with uncommitted changes? »: waiting for yes or no
 
     # ---- errors and levels ----
 
@@ -120,17 +122,41 @@ class JunosConsole:
 
     # ---- configuration mode ----
 
+    def junos_enter(self, low):
+        """« configure » (or « edit », « configure private », « configure exclusive ») from operational mode. The shared
+        candidate keeps what was typed and not committed; « configure private » starts from the committed configuration."""
+        self.mode, self.junos_path, self.junos_stack, self.junos_entered = 'config', [], [], True
+        self.junos_private = low == 'configure private'
+        if self.junos_private:
+            self.pending = []
+        return True
+
+    def junos_answer(self, text):
+        """The answer to « Exit with uncommitted changes? [yes,no] (yes) »: yes (or Enter) leaves, no stays."""
+        answer = text.strip().lower()
+        if answer in ('', 'y', 'yes'):
+            self.junos_question, self.mode, self.junos_path, self.junos_stack = None, 'exec', [], []
+            if self.junos_private:  # a private candidate goes with its session
+                self.pending = []
+            return 'Exiting configuration mode'
+        if answer in ('n', 'no'):
+            self.junos_question = None
+            return 'Exit aborted\n\n' + self.junos_level()
+        return ''  # anything else: the same question again
+
     def junos_configure(self, command, low):
         """One line in configuration mode; while it lasts, each reply ends with the « [edit …] » line, as Junos prints it."""
         words = command.split()
-        if low in ('configure', 'edit', 'configure private', 'configure exclusive') and not self.pending and not self.junos_path:
-            self.junos_path, self.junos_stack = [], []
-            return 'Entering configuration mode\n\n[edit]'
+        if self.junos_entered:
+            self.junos_entered = False
+            changed = '\nThe configuration has been changed but not committed' if self.pending else ''
+            private = 'warning: uncommitted changes will be discarded on exit\n' if self.junos_private else ''
+            return private + 'Entering configuration mode' + changed + '\n\n[edit]'
         if low == 'exit configuration-mode' or (low in ('exit', 'quit') and not self.junos_path):
-            self.mode, dropped, self.pending = 'exec', self.pending, []
-            if dropped:
-                return ('The configuration has been changed but not committed\nExiting configuration mode\n'
-                        '% Network LABS : modifications non validées (commit) abandonnées.')
+            if self.pending:  # Junos asks first (yes keeps the shared candidate for the next « configure »)
+                self.junos_question = 'exit'
+                return 'The configuration has been changed but not committed'
+            self.mode = 'exec'
             return 'Exiting configuration mode'
         try:
             reply = self.junos_statement(command, words)

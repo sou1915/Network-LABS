@@ -17,6 +17,26 @@ CLEAR = '\f'  # a reply that empties the terminal's screen (cls on Windows, clea
 # What « ver » and the Command Prompt's first lines say, per Windows model.
 WINDOWS_VERSIONS = {'windows-11': '10.0.22631.4460', 'windows-10': '10.0.19045.5131', 'windows-server': '10.0.20348.2849'}
 
+# VRP's names in a view's prompt: a port's full name (its tables say GE0/0/1), its logical interfaces as it writes them.
+VRP_PORTS = {'GE': 'GigabitEthernet', 'XGE': 'XGigabitEthernet', 'Eth': 'Ethernet'}
+VRP_LOGICAL = {'vlanif': 'Vlanif', 'loopback': 'LoopBack', 'eth-trunk': 'Eth-Trunk', 'tunnel': 'Tunnel', 'null': 'NULL'}
+
+
+def vrp_view_name(node, typed):
+    """The interface a VRP view is in, as its prompt shows it: g0/0/1, GE0/0/1 or « GigabitEthernet 0/0/1 » give
+    GigabitEthernet0/0/1, « vlanif 10 » Vlanif10. Another name stays as typed."""
+    from .native_models import port_names
+    try:
+        label = port_names(node)[vendor_config._port(node, typed)]
+    except (ValueError, KeyError):
+        label = None
+    match = re.fullmatch(r'([A-Za-z-]+?)(\d[\d/.:]*)', label or typed)
+    if match is None:
+        return typed
+    if label:
+        return VRP_PORTS.get(match[1], match[1]) + match[2]
+    return VRP_LOGICAL.get(match[1].lower(), match[1]) + match[2]
+
 
 class Console(JunosConsole):
     def __init__(self, lab, node, manager_factory=None):
@@ -236,8 +256,10 @@ class Console(JunosConsole):
             shown = {'config-rip': 'config-router', 'config-eigrp': 'config-router'}.get(self.context, self.context)
             config = f'{name}({shown or "config"})#'
             return {'exec': f'{name}>', 'enable': f'{name}#', 'config': config}[self.mode]
-        if self.syntax == 'vrp':
-            return (f'[{name}{"-" + self.label if self.label else ""}]' if self.mode == 'config' else f'<{name}>') + ' '
+        if self.syntax == 'vrp':  # typed straight after it, as on a Huawei console: <R1>display version
+            return f'[{name}{"-" + self.label if self.label else ""}]' if self.mode == 'config' else f'<{name}>'
+        if self.junos_question:
+            return 'Exit with uncommitted changes? [yes,no] (yes) '
         if self.syntax in ('junos', 'panos'):
             return f'admin@{name}' + ('# ' if self.mode == 'config' else '> ')
         return vendor_show.PROMPTS[self.syntax].format(name) + ' '
@@ -254,6 +276,8 @@ class Console(JunosConsole):
                 return f'\n[Connection to {address} closed by foreign host]'
         if self.login_state is not None:
             return self.remote_login(text)
+        if self.junos_question:
+            return self.junos_answer(text)
         if self.syntax in ('ios', 'eos'):
             reply = self.ios_line(text)
             from .service_commands import logged
@@ -604,6 +628,8 @@ class Console(JunosConsole):
         if low in starts.get(self.syntax, ()):
             if self.syntax in ('ios', 'eos') and self.mode == 'exec':
                 raise ValueError('% Commande réservée au mode privilégié : taper enable d’abord.')
+            if self.syntax == 'junos':
+                return self.junos_enter(low)
             self.mode, self.pending = 'config', []
             return True
         if self.syntax == 'fortios' and low.startswith('config '):
@@ -659,10 +685,15 @@ class Console(JunosConsole):
                 self.context = None  # IOS leaves the sub-mode for a global command
             return
         self.context = mode
-        if self.syntax == 'vrp':
+        if self.syntax == 'vrp':  # the view in the prompt, as VRP names it: [R1-GigabitEthernet0/0/1], [R1-ospf-1-area-0.0.0.1]
             words = command.split()
-            self.label = {'interface': words[-1], 'ospf': f'ospf-{words[1]}' if len(words) > 1 else 'ospf',
-                          'ospf-area': f'{self.label}-area-0.0.0.0', 'bgp': 'bgp', 'bgp-af-ipv4': 'bgp-af-ipv4'}[mode]
+            if mode == 'interface':
+                self.label = vrp_view_name(self.catalogue_node, ''.join(words[1:]))
+            elif mode == 'ospf-area':
+                area = words[-1]
+                self.label = f'{self.label}-area-{ipaddress.IPv4Address(int(area)) if area.isdigit() else area}'
+            else:
+                self.label = {'ospf': f'ospf-{words[1]}', 'bgp': 'bgp', 'bgp-af-ipv4': 'bgp-af-ipv4'}[mode]
 
     def up(self):
         """One sub-mode up: IOS exit returns to config, VRP quit to the parent view."""

@@ -287,6 +287,10 @@ class NativeGUITests(unittest.TestCase):
             with patch('subprocess.Popen', side_effect=AssertionError('unexpected launch')):
                 window = app.open_native_lab(); root.update()
                 self.assertEqual(len(window.table.get_children()), 8)
+                from network_labs.appliances.ui import SCOPES, STAGES
+                rows = [window.table.item(i)['values'] for i in window.table.get_children()]
+                self.assertEqual({row[0] for row in rows}, set(SCOPES))  # each runtime has its line in French
+                self.assertTrue(all(row[1] in STAGES.values() for row in rows))
                 self.assertTrue(window.preview()); root.update()
                 self.assertIn('allocated_node_mib', window.output.get('1.0', 'end'))
                 self.assertIs(app.open_native_lab(), window)
