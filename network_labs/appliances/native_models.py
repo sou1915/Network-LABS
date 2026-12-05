@@ -109,7 +109,7 @@ MODELS = _add_extra(_build())
 
 
 def model_info(model_id):
-    if model_id not in MODELS:
+    if not isinstance(model_id, str) or model_id not in MODELS:  # a project file can hold anything there
         raise ValueError('Modèle inconnu : ' + str(model_id))
     return MODELS[model_id]
 

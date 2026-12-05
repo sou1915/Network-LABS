@@ -78,7 +78,7 @@ def validate_lan(node):
         if not isinstance(name, str) or not re.fullmatch(r'eth\d{1,2}\.\d{1,4}', name):
             raise ValueError('Subinterface name: eth0.10, maximum 15 characters.')
         keys(sub, ('parent', 'vlan', 'address'), 'Subinterface')
-        if sub.get('parent') not in node['interfaces'] or name.split('.')[0] != sub['parent']:
+        if not isinstance(sub.get('parent'), str) or sub['parent'] not in node['interfaces'] or name.split('.')[0] != sub['parent']:
             raise ValueError('Unknown/mismatched subinterface parent.')
         vid = sub.setdefault('vlan', None)
         address = sub.setdefault('address', '')

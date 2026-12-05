@@ -26,6 +26,20 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(result['reserve_mib'], 512)
         self.assertTrue(all(n['exec'] for n in result['nodes']))
 
+    def test_a_list_where_a_name_belongs_is_a_clear_error(self):
+        """A hand-edited project with a list for a subinterface's parent, a node's model or an exit's node: a ValueError
+        the workbench shows, not « unhashable type: 'list' » from deep inside the checks."""
+        from network_labs.appliances import microvm
+        stick = microvm.router_on_a_stick_example('/k', '/d')
+        next(n for n in stick['nodes'] if n.get('subinterfaces'))['subinterfaces']['eth0.10']['parent'] = []
+        bgp = microvm.bgp_example('/k', '/d')
+        bgp['nodes'][0]['model'] = []
+        external = microvm.external_example('/k', '/d')
+        external['external'][0]['node'] = []
+        for spec in (stick, bgp, external):
+            with self.subTest(spec=spec['name']), self.assertRaises(ValueError):
+                validate(spec)
+
     def test_reject_unknown_runtime_budget_typos_and_bad_links(self):
         changes = [lambda s: s['nodes'][0].update(runtime='libkrun'),
                    lambda s: s.update(budget_mib=512),
