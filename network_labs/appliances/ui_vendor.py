@@ -96,8 +96,12 @@ class VendorConsole:
         """Apply the draft (vendor commands or forms) first, then send the saved node's static routes, gateway and OSPF
         to the running micro-VM: no restart. Other changes still need one; the bridge refuses them."""
         name=self.vendor_node
-        node=next((n for n in self.editing_spec()['nodes'] if n['name']==name),None)
-        running=self.view_lab==self.manifest()['name'] and self.states.get(name,{}).get('status')=='running'
+        try:
+            node=next((n for n in self.editing_spec()['nodes'] if n['name']==name),None)
+            running=self.view_lab==self.manifest()['name'] and self.states.get(name,{}).get('status')=='running'
+        except (ValueError,TypeError,KeyError) as error:  # the JSON draft no longer matches the drawing: say so
+            self.vendor_message.set(str(error))
+            return False
         if node is None or node['runtime']!='firecracker' or node['role']=='switch' or not running:
             self.vendor_message.set('À chaud : un poste, routeur ou pare-feu micro-VM d’un lab démarré. '
                                     'Sinon, enregistrer puis redémarrer.')

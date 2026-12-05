@@ -168,7 +168,12 @@ class QuickEditing:
             windows[name] = ConsoleWindow(dock.body, self.view_lab, name, on_close=close, docked=True,
                                           status='micro-VM en marche : chaque commande s’applique à l’équipement réel')
         else:
-            windows[name] = ConsoleWindow(dock.body, self.view_lab, name, on_close=close, request=self.draft_cli().answer,
+            try:
+                answer = self.draft_cli().answer
+            except (ValueError, TypeError, KeyError) as error:  # the JSON draft no longer matches the drawing: say so
+                self.error(error)
+                return None
+            windows[name] = ConsoleWindow(dock.body, self.view_lab, name, on_close=close, request=answer,
                                           synchronous=True, docked=True,
                                           status='lab arrêté : la configuration va dans le projet (appliquée au ▶ Démarrer) · '
                                                  'show et ping calculés par le modèle')

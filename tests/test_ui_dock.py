@@ -76,6 +76,25 @@ class DockTest(unittest.TestCase):
         self.assertEqual([str(pane) for pane in window.content.panes()][1:], [str(dock.frame)])
         self.assertFalse(window.device_dock.winfo_ismapped())  # the terminal is still open under the canvas
 
+    def test_a_terminal_on_a_json_draft_that_differs_from_the_drawing_says_why(self):
+        """The JSON editor changed but not validated: the Terminal button tells why instead of failing silently."""
+        import json
+        from unittest.mock import patch
+        window = self.window
+        spec = json.loads(window.editor.get('1.0', 'end'))
+        next(n for n in spec['nodes'] if n['name'] == 'VM1')['interfaces']['eth0'] = '192.0.2.99/24'  # valid, not drawn
+        window.editor.delete('1.0', 'end')
+        window.editor.insert('1.0', json.dumps(spec))
+        with patch('tkinter.messagebox.showerror') as shown:
+            self.assertIsNone(window.open_cli('VM1'))
+        self.assertIn('diffère du dessin', shown.call_args.args[1])
+        self.assertFalse(window.console_dock.shown())
+
+    def test_choosing_a_device_no_longer_in_the_drawing_is_ignored(self):
+        before = self.window.nodes.selection()
+        self.window.choose_node('GONE')  # another project was loaded meanwhile: nothing to select
+        self.assertEqual(self.window.nodes.selection(), before)
+
 
 if __name__ == '__main__':
     unittest.main()
