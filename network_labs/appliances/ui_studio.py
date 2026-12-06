@@ -6,7 +6,7 @@ hides the ones it replaces."""
 import tkinter as tk
 from tkinter import font as tkfont, ttk
 
-from . import studio_art
+from . import smooth_art, studio_art
 from .design import CANVAS, COLOURS
 from .soft_widgets import rounded_box
 
@@ -508,8 +508,8 @@ class StudioChrome:
         strip.xview_moveto(0)
 
     def dock_hover(self, tag, inside):
-        self.dock_strip.itemconfigure(tag + '-face', fill=COLOURS['HOVER'] if inside else COLOURS['CARD'],
-                                      outline=COLOURS['HOVER_LINE'] if inside else COLOURS['CARD_LINE'])
+        smooth_art.recolour(self.dock_strip, tag + '-face', fill=COLOURS['HOVER'] if inside else COLOURS['CARD'],
+                            outline=COLOURS['HOVER_LINE'] if inside else COLOURS['CARD_LINE'])
         self.dock_strip.configure(cursor='hand2' if inside else '')
 
     def dock_released(self, event, kind, model):

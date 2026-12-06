@@ -123,7 +123,8 @@ class TopologyCanvas:
             zone=self.canvas.create_text(xx-50,yy-46,text='Zone pare-feu',anchor='w',fill=zone_ink,font=(self.font,7,'bold'),
                                          tags=('zone-label',))
             bx1,by1,bx2,by2=self.canvas.bbox(zone)  # on a card of its own: the firewall's cable passes behind it
-            card=rounded_box(self.canvas,bx1-3,by1-1,bx2+3,by2+1,r=5,fill=zone_fill,outline='',tags=('zone-label',))
+            card=rounded_box(self.canvas,bx1-3,by1-1,bx2+3,by2+1,r=5,fill=zone_fill,outline='',tags=('zone-label',),
+                             scale=self.zoom)
             self.canvas.tag_lower(card,zone)
         graph_nodes={n['name']:n for n in graph['nodes']}
         port_labels=[]
@@ -171,9 +172,9 @@ class TopologyCanvas:
                 light=tuple(endpoint)
                 if light in blocked or light in shut:  # amber: blocked by spanning tree; red: shutdown
                     colour='#e8a317' if light in blocked else '#d64541'
-                    self.canvas.create_oval(px-4,py-4,px+4,py+4,fill=colour,outline=CANVAS['light_ring'],tags=('port-light',tag))
+                    self.dot(px,py,4,colour,CANVAS['light_ring'],('port-light',tag))
                 else:
-                    self.canvas.create_oval(px-2,py-2,px+2,py+2,fill=CANVAS['link_end'],outline='',tags=('link-end',tag))
+                    self.dot(px,py,2,CANVAS['link_end'],'',('link-end',tag))
                 # The port's name a little way along its cable, beside it.
                 tx,ty=px+sign*ux*16-uy*10,py+sign*uy*16+ux*10
                 port_labels.append(dict(x=tx,y=ty,text=port_label(graph_nodes[endpoint[0]],endpoint[1]),anchor='center',
@@ -187,7 +188,7 @@ class TopologyCanvas:
                            ((ax+bx)/2,(ay+by)/2))
                 self.link_caption(cx,cy,caption,'center',tag=tag)
         for x1,y1,x2,bg,ink,vid,subnets in captions:
-            rounded_box(self.canvas,x1+3,y1+3,x2-3,y1+41,r=9,fill=bg,outline='')
+            rounded_box(self.canvas,x1+3,y1+3,x2-3,y1+41,r=9,fill=bg,outline='',scale=self.zoom)
             self.canvas.create_text((x1+x2)/2,y1+14,text=f'VLAN {vid}',fill=ink,font=(self.font,8,'bold'),tags=('vlan-label',))
             self.canvas.create_text((x1+x2)/2,y1+30,text=subnets,fill=MUTED,font=(self.font,7),tags=('detail',))
         for node in graph['nodes']:
@@ -204,7 +205,7 @@ class TopologyCanvas:
             from .native_models import MODELS,label as model_label
             presentation=MODELS[node['model']]['presentation'] if node.get('model') in MODELS else None
             kind='server' if presentation=='server' or name in dmz or name.upper().startswith('SRV') else node['role']
-            studio_art.tile(self.canvas,kind,x,y,56,state if state in ('running','stopped') else 'unknown',tags=tags)
+            studio_art.tile(self.canvas,kind,x,y,56,state if state in ('running','stopped') else 'unknown',tags=tags,scale=self.zoom)
             if node['role']=='host':
                 self.canvas.create_text(x,y+44,text=name,fill=CANVAS['name'],font=(self.font,9,'bold'),tags=tags)
                 ips=[v.split('/')[0] for v in node['interfaces'].values() if v]
@@ -240,7 +241,7 @@ class TopologyCanvas:
             host=node['role']=='host'
             obstacles.append((x-32 if host else x-50,y-29,x+32 if host else x+50,y+24))
         chip=CANVAS['chip'] or ('#ffffff','#e0e9f2',MUTED)
-        draw_port_labels(self.canvas,port_labels,obstacles,(self.font,7),chip[2],chip[0],chip[1])
+        draw_port_labels(self.canvas,port_labels,obstacles,(self.font,7),chip[2],chip[0],chip[1],scale=self.zoom)
         self.show_port_labels()
         if graph['links']:
             self.canvas.tag_lower('glow','link')  # cables run over the tiles' glow, under the tiles
@@ -321,8 +322,11 @@ class TopologyCanvas:
             start=(x+(34 if dx>0 else -34 if dx<0 else 0),y+(32 if dy>0 else -32 if dy<0 else 0))
             end=(cx-(36 if dx>0 else -36 if dx<0 else 0),cy-(26 if dy>0 else -24 if dy<0 else 0))
             self.canvas.create_line(*start,*end,fill=CANVAS['link'],width=2,dash=(6,3),tags=tags+('exit-line:'+entry['node'],))
-            for box in ((cx-32,cy-6,cx-2,cy+18),(cx-16,cy-22,cx+16,cy+10),(cx,cy-12,cx+32,cy+16),(cx-24,cy+2,cx+24,cy+18)):
-                self.canvas.create_oval(*box,fill=TILE['face'],outline='',tags=tags)
+            def cloud(target,cx,cy,tags):
+                for box in ((cx-32,cy-6,cx-2,cy+18),(cx-16,cy-22,cx+16,cy+10),(cx,cy-12,cx+32,cy+16),(cx-24,cy+2,cx+24,cy+18)):
+                    target.create_oval(*box,fill=TILE['face'],outline='',tags=tags)
+            if not studio_art.pictures(self.canvas,lambda target:cloud(target,0,0,()),cx,cy,self.zoom,[(tags,lambda shape:True)]):
+                cloud(self.canvas,cx,cy,tags)
             self.canvas.create_text(cx,cy+2,text='⇅',fill='#ffffff',font=(self.font,10,'bold'),tags=tags)
             self.canvas.create_text(cx,cy+32,text=entry['name'],fill=CANVAS['name'],font=(self.font,9,'bold'),tags=tags)
             detail='NAT · '+entry['address'].split('/')[0] if entry['mode']=='nat' else 'Pont · '+entry.get('bridge','')
@@ -336,7 +340,8 @@ class TopologyCanvas:
         goes behind the title instead of across it."""
         x1,y1,x2,y2=self.canvas.bbox(title)
         bx1,by1,bx2,by2=self.canvas.bbox(detail)
-        patch=rounded_box(self.canvas,min(x1,bx1)-5,y1-1,max(x2,bx2)+5,by2+1,r=6,fill=CANVAS['background'],outline='',tags=tags)
+        patch=rounded_box(self.canvas,min(x1,bx1)-5,y1-1,max(x2,bx2)+5,by2+1,r=6,fill=CANVAS['background'],outline='',tags=tags,
+                          scale=self.zoom)
         self.canvas.tag_lower(patch,title)
 
     def show_port_labels(self):
@@ -368,7 +373,8 @@ class TopologyCanvas:
             fill,border,ink=CANVAS['chip']
             x1,y1,x2,y2=self.canvas.bbox(item)
             self.canvas.itemconfigure(item,fill=ink)
-            self.canvas.tag_lower(rounded_box(self.canvas,x1-7,y1-3,x2+7,y2+3,r=9,fill=fill,outline=border,tags=tags),item)
+            self.canvas.tag_lower(rounded_box(self.canvas,x1-7,y1-3,x2+7,y2+3,r=9,fill=fill,outline=border,tags=tags,scale=self.zoom),
+                                  item)
         return item
 
     def choose_node(self,name,panel=True):
@@ -383,8 +389,8 @@ class TopologyCanvas:
         if panel:
             self.select_node()
         else:
-            for key,shape in self.node_shapes.items():
-                self.canvas.itemconfigure(shape,outline=CANVAS['selection'] if key==name else '',width=2 if key==name else 1)
+            for key in self.node_shapes:
+                self.node_ring(key,key==name)
             self.show_port_labels()
 
     def select_node(self,event=None):
@@ -398,8 +404,8 @@ class TopologyCanvas:
             self.selected_title.set(name)
             if self.library.selection()!=(name,):
                 self.library.selection_set(name)
-            for key,shape in self.node_shapes.items():
-                self.canvas.itemconfigure(shape,outline=CANVAS['selection'] if key==name else '',width=2 if key==name else 1)
+            for key in self.node_shapes:
+                self.node_ring(key,key==name)
             self.show_port_labels()
         self.inspect_button.state(['!disabled'] if node and node['runtime']=='oci' and not self.pending else ['disabled'])
         running=node and self.states.get(node['name'],{}).get('status')=='running' and not self.pending
@@ -514,11 +520,31 @@ class TopologyCanvas:
         self.canvas.configure(cursor='crosshair' if self.edit_mode=='cable' else '')
         return 'break'
 
+    def node_ring(self,name,shown):
+        """NAME's outline, while it is selected or under the pointer: a smooth ring on its selection box (« ring:NAME »).
+        It moves with the device and lets the pointer through to what lies under it."""
+        self.canvas.delete('ring:'+name)
+        shape=self.node_shapes.get(name)
+        if not shown or shape is None:
+            return
+        points=self.canvas.coords(shape)
+        ring=rounded_box(self.canvas,min(points[0::2]),min(points[1::2]),max(points[0::2]),max(points[1::2]),r=16*self.zoom,
+                         fill='',outline=CANVAS['selection'],width=2,tags=('node:'+name,'ring:'+name))
+        self.canvas.itemconfigure(ring,state='disabled')
+        self.canvas.tag_raise(ring,shape)
+
+    def dot(self,x,y,radius,fill,outline,tags):
+        """A round light on the drawing (a port's state, a cable's end), smooth."""
+        def light(target,x,y,tags):
+            target.create_oval(x-radius,y-radius,x+radius,y+radius,fill=fill,outline=outline,tags=tags)
+        if not studio_art.pictures(self.canvas,lambda target:light(target,0,0,()),x,y,self.zoom,[(tags,lambda shape:True)]):
+            light(self.canvas,x,y,tags)
+
     def hover_node(self,name,active):
         if name not in self.node_shapes:
             return
         selected=self.nodes.selection()
-        self.canvas.itemconfigure(self.node_shapes[name],outline=CANVAS['selection'] if active or name in selected else '',width=2)
+        self.node_ring(name,active or name in selected)
         for index,link in enumerate(self.graph['links']):
             if any(end[0]==name for end in link) and index in self.link_shapes:
                 width=2.8 if active else 2

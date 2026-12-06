@@ -1,14 +1,20 @@
 """The workbench's devices on the canvas: a sky blue rounded tile with a white line icon (router,
-switch, firewall, PC, server), a soft glow under it and a status light at its corner. Drawn with canvas items only (no
-image files), so it scales with the zoom and needs nothing beyond Tk."""
+switch, firewall, PC, server), a soft glow under it and a status light at its corner. Drawn as shapes, which smooth_art
+turns into antialiased pictures at the size the zoom asks for (Tk draws a canvas's own shapes with stepped edges); no
+image files, nothing beyond Tk."""
 import math
+import tkinter as tk
+
+from . import smooth_art
 
 BACKGROUND = '#ffffff'
 
 
 
 def rounded(canvas, x1, y1, x2, y2, r, **options):
-    """A rounded rectangle as one smooth polygon."""
+    """A rounded rectangle as one smooth polygon (on a smooth_art.Recorder: the rectangle itself, drawn smooth)."""
+    if isinstance(canvas, smooth_art.Recorder):
+        return canvas.rounded_rect(x1, y1, x2, y2, r, **options)
     points = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r,
               x1, y1 + r, x1, y1]
     return canvas.create_polygon(points, smooth=True, splinesteps=16, **options)
@@ -76,13 +82,49 @@ def mono_tile(canvas, kind, x, y, size, status, tags, selected):
                            outline=SKY if fill == SKY else edge, width=max(1.5, size * .03), tags=tags)
 
 
-def tile(canvas, kind, x, y, size=60, status=None, tags=(), selected=False):
-    """One device: shadow, black tile, white icon, state dot. KIND: router, switch, firewall, host, server."""
-    return mono_tile(canvas, kind, x, y, size, status, tags, selected)
+def pictures(canvas, draw, x, y, scale, layers):
+    """What DRAW(target) draws around (0, 0), on CANVAS around (x, y) as antialiased pictures: one per layer of LAYERS,
+    a list of (the tags its items get, which of the recorded shapes it takes). SCALE: the zoom the canvas applies
+    afterwards. False (nothing on the canvas) when a shape cannot be drawn so: the caller draws the shapes themselves."""
+    recorder = smooth_art.Recorder(canvas)
+    try:
+        draw(recorder)
+        chosen = [(tags, [shape for shape in recorder.shapes if keep(shape)]) for tags, keep in layers]
+        for tags, shapes in chosen:  # every picture made before any goes on the canvas
+            if shapes:
+                smooth_art.photo(canvas, smooth_art.render(shapes, scale)[0])
+    except (smooth_art.Unsupported, tk.TclError):
+        return False
+    for tags, shapes in chosen:
+        if shapes:
+            smooth_art.place(canvas, shapes, x, y, scale, tags)
+    return True
 
 
-def icon(canvas, name, x, y, size, colour, tags=()):
-    """A small line icon for the studio chrome (rail, canvas tools), in a SIZE square centred on (x, y)."""
+def tile(canvas, kind, x, y, size=60, status=None, tags=(), selected=False, scale=1.):
+    """One device: glow, sky blue tile, white icon, state dot. KIND: router, switch, firewall, host, server. Two pictures:
+    the glow (tagged « glow », which the workbench puts under the cables) and the tile. SCALE: the canvas's zoom."""
+    tags = tuple(tags)
+    layers = [(tags + ('glow',), lambda shape: 'glow' in shape[-1]), (tags, lambda shape: 'glow' not in shape[-1])]
+    if not pictures(canvas, lambda target: mono_tile(target, kind, 0, 0, size, status, (), False), x, y, scale, layers):
+        return mono_tile(canvas, kind, x, y, size, status, tags, selected)
+    if selected:  # a dashed ring: Tk's own
+        from .design import SKY
+        half, r = size / 2, size * .3
+        rounded(canvas, x - half - 6, y - half - 6, x + half + 6, y + half + 6, r + 6, outline=SKY, fill='', width=2,
+                dash=(4, 3), tags=tags)
+
+
+def icon(canvas, name, x, y, size, colour, tags=(), scale=1.):
+    """A small line icon for the studio chrome (rail, canvas tools), in a SIZE square centred on (x, y): one antialiased
+    picture."""
+    if not pictures(canvas, lambda target: line_icon(target, name, 0, 0, size, colour, ()), x, y, scale,
+                    [(tuple(tags), lambda shape: True)]):
+        line_icon(canvas, name, x, y, size, colour, tags)
+
+
+def line_icon(canvas, name, x, y, size, colour, tags=()):
+    """The icon NAME drawn as canvas shapes."""
     s = size / 24
     p = lambda u, v: (x + (u - 12) * s, y + (v - 12) * s)
     width = max(1.3, 1.8 * s)
@@ -154,10 +196,14 @@ def icon(canvas, name, x, y, size, colour, tags=()):
 
 
 def logo(canvas, x, y, size, font):
-    """The application's mark on the rail: a black rounded square with a white N."""
+    """The application's mark on the rail: a sky blue rounded square with a white N."""
     half = size / 2
     from .design import SKY
-    rounded(canvas, x - half, y - half, x + half, y + half, size * .3, fill=SKY, outline='')
+
+    def square(target, x, y):
+        rounded(target, x - half, y - half, x + half, y + half, size * .3, fill=SKY, outline='')
+    if not pictures(canvas, lambda target: square(target, 0, 0), x, y, 1., [((), lambda shape: True)]):
+        square(canvas, x, y)
     canvas.create_text(x, y + 1, text='N', fill='white', font=(font, int(size * .36), 'bold'))
 
 
@@ -170,4 +216,4 @@ def kind_of(node, dmz=(), models=None):
     return node['role']
 
 
-__all__ = ['glyph', 'tile', 'icon', 'logo', 'kind_of', 'rounded']
+__all__ = ['glyph', 'tile', 'icon', 'line_icon', 'logo', 'kind_of', 'rounded', 'pictures']

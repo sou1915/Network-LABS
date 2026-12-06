@@ -110,6 +110,28 @@ for item in canvas.find_all():
             continue
         if value.startswith('#'):
             colours.add(value.lower())
+
+
+def opaque(png):
+    """The colours of a picture's opaque pixels (smooth_art's PNG: RGBA rows, no filter)."""
+    import struct, zlib
+    width, height = struct.unpack('!2I', png[16:24])
+    data, position = b'', 8
+    while position < len(png):
+        length, kind = struct.unpack('!I', png[position:position + 4])[0], png[position + 4:position + 8]
+        data += png[position + 8:position + 8 + length] if kind == b'IDAT' else b''
+        position += 12 + length
+    rows, stride = zlib.decompress(data), 1 + 4 * width
+    return {'#%02x%02x%02x' % tuple(rows[y * stride + 1 + 4 * x:y * stride + 4 + 4 * x]) for y in range(height)
+            for x in range(width) if rows[y * stride + 4 + 4 * x] == 255}
+
+
+pictures = {str(image): png for png, image in canvas.__dict__.get('_smooth_images', {}).items()}
+shown = [pictures[str(canvas.itemcget(item, 'image'))] for item in canvas.find_all() if canvas.type(item) == 'image'
+         and str(canvas.itemcget(item, 'image')) in pictures]
+report['pictures'] = len(shown)  # the tiles, the lights, the chips: smooth pictures
+for png in shown:
+    colours |= opaque(png)
 report.update(canvas=canvas.cget('background'), panel=window.device_panel.cget('background'), colours=sorted(colours),
               rail=sorted(window.rail_buttons), tools=[tool[0] for tool in window.TOOLS],
               actions=[str(w.cget('text')) for w in window.overview_actions['cli'].master.grid_slaves(row=0)][::-1],
@@ -182,6 +204,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertTrue(report['missions_active'])
         self.assertEqual(report['canvas'], design.CANVAS['background'])
         self.assertEqual(report['panel'], '#ffffff')
+        self.assertGreater(report['pictures'], 8)  # drawn smooth (smooth_art), the tiles' colours read from their pixels
         self.assertIn(design.SKY, report['colours'])  # sky blue tiles
         self.assertIn(design.SKY_LIGHT, report['colours'])  # and cables
         self.assertTrue(all(bluish(c) for c in report['colours']), report['colours'])  # no grey, green or red

@@ -4,10 +4,19 @@ import struct
 import tkinter as tk
 import zlib
 from .design import COLOURS,surface as themed
+from . import smooth_art
 
 
-def rounded_box(c,x1,y1,x2,y2,r=8,**options):
+def rounded_box(c,x1,y1,x2,y2,r=8,scale=1.,**options):
+    """A rounded box: a smooth picture (smooth_art.box) when it can be one, else a smooth polygon (its corners stepped, as
+    Tk draws them). SCALE: the zoom the canvas applies to it afterwards. Returns its item, or its pieces' tag."""
     r=min(r,(x2-x1)/2,(y2-y1)/2)
+    try:
+        item=smooth_art.box(c,x1,y1,x2,y2,r,scale=scale,**options)
+    except tk.TclError:
+        item=None
+    if item is not None:
+        return item
     return c.create_polygon(x1+r,y1,x2-r,y1,x2,y1,x2,y1+r,x2,y2-r,x2,y2,x2-r,y2,x1+r,y2,x1,y2,x1,y2-r,x1,y1+r,x1,y1,smooth=True,splinesteps=24,**options)
 
 
