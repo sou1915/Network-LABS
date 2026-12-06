@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 from .reference_theme import BG, TEXT, MUTED
+from . import studio_art
 
 
 class PacketTrace:
@@ -99,8 +100,11 @@ class PacketTrace:
                 target-=length
                 x,y=x2,y2
             colour='#ff8a1f' if step['type']=='request' else '#21c66b'
-            self.canvas.create_oval(x-11,y-11,x+11,y+11,fill='',outline=colour,width=2,tags=('trace',))
-            self.canvas.create_oval(x-6,y-6,x+6,y+6,fill=colour,outline='white',width=2,tags=('trace',))
+            def marker(target,x,y,tags):
+                target.create_oval(x-11,y-11,x+11,y+11,fill='',outline=colour,width=2,tags=tags)
+                target.create_oval(x-6,y-6,x+6,y+6,fill=colour,outline='white',width=2,tags=tags)
+            if not studio_art.pictures(self.canvas,lambda target:marker(target,0,0,()),x,y,1.,[(('trace',),lambda shape:True)]):
+                marker(self.canvas,x,y,('trace',))
             text=f"{'requête' if step['type']=='request' else 'réponse'} · {step['source']} → {step['destination']}"
             text+=(f" · VLAN {step['vlan']}" if step['vlan'] else '')+(' · NAT' if step['nat'] else '')
             label=self.canvas.create_text(x+14,y-14,text=text,anchor='w',fill='#13324b',font=(self.font,8,'bold'),tags=('trace',))

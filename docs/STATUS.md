@@ -136,6 +136,18 @@ configuration, and real pings once the lab runs) and « Indice », its kernel an
 them. The Network LABS web pages (Network LABS view, Simple design, PC desktop) stay black and white. Copies of products'
 own pages keep theirs.
 
+**Smooth edges** (`appliances/smooth_art.py`). On Linux Tk draws a canvas's lines, ovals and polygons without
+antialiasing, so up close a tile's corners, its icon, a state light and a card's corners had stepped edges. The device
+tiles (their glow apart, under the cables), their icons and lights, the Internet cloud, the selection ring, the rail and
+tool icons, the logo, the trace markers and every rounded box (cards, chips, pills, the segmented switch, the guide) are
+now antialiased pictures, made in pure Python from the same shapes: each pixel takes its share of each shape from its
+distance to the shape's edge, straight strokes land on whole pixels (hinted, as fonts are), corners keep the shape Tk gave
+them, colours go through the design as the shapes' did, and the workbench makes each picture at its zoom (canvas.scale
+moves a picture, never resizes it). Pictures are cached by shape, colour and size, so a redraw costs no more than before
+(fewer canvas items); a new zoom level costs a few dozen milliseconds the first time. A large box is drawn in pieces (its
+corners as pictures, the rest as rectangles). Still drawn by Tk: the cables (straight lines, which hover, drag and the
+simulation use as shapes), dashed boxes (VLAN groups, firewall zones) and text, which Xft already smooths.
+
 **Canvas, panel and guide.** Cables run straight between device tiles (parallel ones side by side); port names show for
 the selected device, the cable under the pointer and while cabling (or always, from ⚙); a loaded lab is fitted and
 centred. Device terminals and the packet simulation open as tabs of one panel under the canvas (`appliances/ui_dock.py`),

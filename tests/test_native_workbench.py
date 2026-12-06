@@ -738,8 +738,9 @@ class WorkbenchGUITests(unittest.TestCase):
         window.canvas.event_generate('<Motion>',warp=True,x=round(x),y=round(y))
         self.root.update()
         self.assertEqual(window.nodes.selection(),('SW1',),'Hover must not replace the selected form')
-        from network_labs.appliances.reference_theme import BLUE
-        self.assertEqual(window.canvas.itemcget(window.node_shapes['PC1'],'outline'),BLUE)
+        ring=window.canvas.find_withtag('ring:PC1')  # its outline: a smooth ring, which lets the pointer through
+        self.assertEqual(len(ring),1)
+        self.assertEqual(window.canvas.itemcget(ring[0],'state'),'disabled')
         window.device_tabs.select(window.device_tabs.tabs()[0])
         for kind,stamp in [('<ButtonPress-1>',1000),('<ButtonRelease-1>',1010),('<ButtonPress-1>',1100),('<ButtonRelease-1>',1110)]:
             window.canvas.event_generate(kind,x=round(x),y=round(y),time=stamp)
