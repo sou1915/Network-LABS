@@ -344,7 +344,10 @@ Unrecognized command found at '^' position.` (Incomplete, Ambiguous), RouterOS `
 (a menu it does not have too, `/ip ad foo`), FortiOS `Unknown action 0` or `command parse error before 'X'`, PAN-OS
 `Unknown command: X` or `Invalid syntax.`, as IOS and Junos already did. On a router-on-a-stick the ARP tables of every
 brand list the subinterfaces' addresses and neighbours, and Junos names each VLAN subinterface as the port's unit
-(`xe-0/0/0.10`). Tests `test_vendor_status`, `test_vendor_arp`.
+(`xe-0/0/0.10`). The RouterOS terminal moves into a menu as RouterOS 6 does: `/ip address` (or `ip ad`) changes the
+prompt to `[admin@R1] /ip address>`, where `print`, `add …` and `export` run; `..` goes up a menu (`.. route print`
+runs the menu above's command), `/` back to the top, a `/…` command runs from the root and Tab completes from the menu.
+Tests `test_vendor_status`, `test_vendor_arp`.
 Route tables list what OSPF, BGP or RIP learned beside connected and static routes (RouterOS `ADo`, `ADb`, `ADr`) and go by
 network, as the devices print them; EOS puts the default route under « Gateway of last resort: », FortiOS prints its
 « Routing table for VRF=0 » line and each static route's priority and weight. One sudo-confirmed

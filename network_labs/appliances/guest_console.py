@@ -55,7 +55,8 @@ class Console(JunosConsole):
         from . import ios_store
         self.hostname = ios_store.hostname(node)
         self.typed, self.clock_offset, self.started = [], 0.0, __import__('time').monotonic()
-        self.bare = False  # the RouterOS line was typed without its leading « / » (refused() counts columns on it)
+        self.ros_menu = ''  # the RouterOS menu the prompt is in (« ip address »: [admin@R1] /ip address>), '' the root
+        self.shift = 0  # how far the RouterOS line, read from the root, puts each word from where it was typed
         self.attempts = 0
         self.remote = self.remote_address = self.login_state = None  # telnet / ssh into another device
         self.dialog = None  # the questions of « copy running-config tftp: » (service_commands)
@@ -272,6 +273,8 @@ class Console(JunosConsole):
             return 'Exit with uncommitted changes? [yes,no] (yes) '
         if self.syntax in ('junos', 'panos'):
             return f'admin@{name}' + ('# ' if self.mode == 'config' else '> ')
+        if self.syntax == 'routeros':  # the menu it is in, as RouterOS 6 shows it: [admin@R1] /ip address>
+            return f'[admin@{name}] ' + (f'/{self.ros_menu}' if self.ros_menu else '') + '> '
         return vendor_show.PROMPTS[self.syntax].format(name) + ' '
 
     # ---- one line ----
@@ -299,19 +302,17 @@ class Console(JunosConsole):
             return ''
         if self.mode != 'config' and (low in ('exit', 'quit', 'logout') or self.syntax == 'routeros' and low == '/quit'):
             raise EOFError  # as on a real console: exit ends the session (disable goes back to user mode)
+        if low == '?' and self.syntax == 'routeros' and self.ros_menu:
+            return self.context_help('/' + self.ros_menu)  # « ? » in a menu: its commands
         if low in ('?', 'help'):
             return self.help()
         if low.startswith(('help ', '? ')):
             return self.topic_help(command.split(None, 1)[1])
-        self.bare = self.syntax == 'routeros' and not low.startswith('/')
-        if self.bare:  # RouterOS' root menu takes « ping … », « ip address print »
-            command, low = '/' + command, '/' + low
-        self.as_typed = ('/' if self.bare else '') + text.strip()  # where each word stands on the line (carets, columns)
-        if self.syntax == 'routeros' and not command.endswith('?'):
-            full, wrong = vendor_routeros.full_menu(self.as_typed)  # « /ip ad pr », or « /ip ad foo » refused
-            if wrong is not None:
-                return self.routeros_refused(self.as_typed, wrong)
-            command = ' '.join(full.split())
+        self.as_typed = text.strip()  # where each word stands on the line (carets, columns)
+        if self.syntax == 'routeros':
+            reply, command = self.routeros_line(text.strip())
+            if reply is not None:
+                return reply
             low = command.lower()
         if command.endswith('?'):
             return self.context_help(command[:-1])
@@ -634,6 +635,8 @@ class Console(JunosConsole):
         if self.syntax in ('ios', 'eos') and low == 'disable':
             self.mode = 'exec'
             return ''
+        if self.syntax == 'routeros' and low.startswith('/') and low.endswith(' export'):
+            return self.routeros_export(low[1:-len(' export')])
         if re.fullmatch(r'(show|sh) (running-config|run|configuration|full-configuration)|display current-configuration'
                         r'|show config running|/export', low):
             node = self.node()
@@ -686,10 +689,42 @@ class Console(JunosConsole):
         """RouterOS' « bad command name foo (line 1 column N) »: N counts from 1 on the line as typed, with or without
         its « / » (COMMAND has one either way; POSITION is the word's index in it)."""
         word = (command[position:].split() or [''])[0]
-        column = position + (0 if self.bare else 1)
+        column = position - self.shift + 1
         if word.startswith('/'):
             word, column = word[1:], column + 1
         return f'bad command name {word} (line 1 column {column})'
+
+    def routeros_line(self, typed):
+        """TYPED read from the menu the prompt is in, as RouterOS reads it (« print » in /ip address is « /ip address
+        print », « .. route print » the menu above's): (the reply, None) when the line only moves to a menu (« /ip
+        address », « ip ad », « .. », « / ») or is refused (« bad command name »), else (None, the line from the root,
+        its menu words in full)."""
+        menu, start = self.ros_menu.split(), 0
+        while typed[start:start + 2] == '..' and typed[start + 2:start + 3] in ('', ' '):  # « .. »: the menu above
+            menu, start = menu[:-1], len(typed) - len(typed[start + 2:].lstrip())
+        prefix = '' if typed[start:].startswith('/') else '/' + ''.join(word + ' ' for word in menu)
+        self.as_typed, self.shift = prefix + typed[start:], len(prefix) - start
+        if typed.endswith('?'):
+            return None, ' '.join(self.as_typed.split())
+        full, wrong = vendor_routeros.full_menu(self.as_typed)  # « /ip ad pr », or « /ip ad foo » refused
+        if wrong is not None:
+            return self.routeros_refused(self.as_typed, wrong), None
+        moved = vendor_routeros.menu_named(full)
+        if moved is not None:  # the prompt goes there, and nothing is printed, as on RouterOS
+            self.ros_menu = moved
+            return '', None
+        return None, ' '.join(full.split())
+
+    def routeros_export(self, menu):
+        """« /ip address export »: what « /export » prints for that menu, after its header."""
+        with self.manager().locked() as manager:
+            text = vendor_config.render(manager.read()['spec'], self.name)
+        section, kept = None, []
+        for line in text.splitlines():
+            section = line[1:] if line.startswith('/') else section
+            if line.startswith('#') and section is None or section is not None and (section + ' ').startswith(menu + ' '):
+                kept.append(line)
+        return '\n'.join(kept) + '\n'
 
     def entering(self, low):
         """True when LOW starts configuration (and switches mode), for the dialects that have a configuration mode."""
@@ -707,7 +742,7 @@ class Console(JunosConsole):
             self.mode, self.pending, self.depth = 'config', [], 0
             return True
         if self.syntax == 'routeros' and low.startswith('/') and not low.startswith(('/ping', '/tool traceroute', '/export')) \
-                and not any(len(word) > 1 and 'print'.startswith(word) for word in low.split()[1:]):  # « print », « pr »
+                and not any(len(word) > 1 and 'print'.startswith(word) or word == 'export' for word in low.split()[1:]):
             self.mode, self.pending = 'config', []
             return True
         return False
@@ -1012,6 +1047,10 @@ class Console(JunosConsole):
         """Tab completion: the words that can follow BUFFER in this mode."""
         if self.remote is not None:
             return self.remote.complete(buffer)
+        if self.syntax == 'routeros' and not buffer.lstrip().startswith('/'):  # read from the menu the prompt is in
+            menu = ''.join(word + ' ' for word in self.ros_menu.split())
+            found = command_catalogue.completions(self.catalogue_node, self.catalogue_mode(), '/' + menu + buffer.lstrip())
+            return [word.lstrip('/') for word in found]
         return command_catalogue.completions(self.catalogue_node, self.catalogue_mode(), buffer)
 
 

@@ -130,6 +130,26 @@ class TerminalTest(unittest.TestCase):
         self.assertIn('192.0.2.5/24', ros.line('ip ad pr'))
         self.assertRegex(ros.line('/sys clock pr'), r'^ +time: \d\d:\d\d:\d\d\n +date: [a-z]{3}/\d\d/\d{4}\n')
 
+    def test_routeros_moves_into_a_menu_and_runs_its_commands_there(self):
+        ros = self.console('mikrotik-ccr')
+        self.assertEqual([ros.line('/ip ad'), ros.prompt()], ['', '[admin@R1] /ip address> '])
+        ros.line('add address=192.0.2.5/24 interface=ether1')
+        self.assertIn('192.0.2.5/24', ros.line('pr'))
+        self.assertEqual(ros.line('export').splitlines()[2:], ['/ip address', 'add address=192.0.2.5/24 interface=ether1',
+                                                              'add address=203.0.113.1/30 interface=ether2'])
+        self.assertEqual(ros.line('foo'), 'bad command name foo (line 1 column 1)')
+        self.assertIn('/ip address print', ros.line('?'))
+        self.assertEqual(ros.complete('pr'), ['print'])
+        self.assertIn('DST-ADDRESS', ros.line('.. route print'))  # the menu above's command: the prompt stays
+        self.assertEqual([ros.line('..'), ros.prompt()], ['', '[admin@R1] /ip> '])
+        self.assertEqual([ros.line('route'), ros.prompt()], ['', '[admin@R1] /ip route> '])
+        self.assertIn('192.0.2.1', ros.line('/ping 192.0.2.1 count=1'))  # a command from the root: the prompt stays
+        self.assertEqual(ros.prompt(), '[admin@R1] /ip route> ')
+        self.assertEqual([ros.line('/'), ros.prompt()], ['', '[admin@R1] > '])
+        self.assertEqual(ros.complete('ip ad'), ['address'])
+        ros.line('system identity')
+        self.assertEqual([ros.line('print'), ros.line('ip address print')], ['  name: R1', 'bad command name ip (line 1 column 1)'])
+
     def test_shortened_words_on_routeros_fortios_and_junos(self):
         self.assertIn('192.0.2.1/24', self.console('mikrotik-ccr').line('/ip ad pr'))
         self.assertIn('name: port1', self.console('fortigate').line('get sys int'))
