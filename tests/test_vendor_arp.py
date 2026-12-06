@@ -1,10 +1,11 @@
-"""The ARP table on Junos, VRP, RouterOS, FortiOS and PAN-OS: the guest kernel's neighbours in each vendor's layout."""
+"""The ARP table on Junos, VRP, RouterOS, FortiOS and PAN-OS: the guest kernel's neighbours in each vendor's layout, on the
+ports and on the VLAN subinterfaces of a router-on-a-stick."""
 import unittest
 from unittest import mock
 
 from network_labs.appliances import guest_console, vendor_arp
 from network_labs.appliances.draft_lab import DraftLab
-from network_labs.appliances.microvm import router_chain_example
+from network_labs.appliances.microvm import router_chain_example, router_on_a_stick_example
 from network_labs.appliances.spec import validate
 
 ADDRESSES = ('1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n'
@@ -94,6 +95,27 @@ class TerminalTest(unittest.TestCase):
                     self.assertIn('203.0.113.2', shown)
                     self.assertIn('02:00:00:00:02:00' if model != 'huawei-ar6120' else '0200-0000-0200', shown)
         self.assertEqual(self.console('juniper-mx204').line('show arp').splitlines()[-1], 'Total entries: 0')  # nothing sent yet
+
+    def test_a_router_on_a_stick_lists_what_its_subinterfaces_learned(self):
+        cases = {'huawei-ar6120': ('ping 192.0.2.10', 'dis arp', 'GE0/0/0.10'),
+                 'juniper-mx204': ('ping 192.0.2.10 count 1', 'show arp', 'xe-0/0/0.10 '),
+                 'mikrotik-ccr': ('/ping 192.0.2.10 count=1', '/ip arp print', 'ether1.10')}
+        for model, (ping, command, port) in cases.items():
+            with self.subTest(model=model):
+                spec = router_on_a_stick_example('/k', '/d')
+                next(n for n in spec['nodes'] if n['name'] == 'R1')['model'] = model
+                box = {'spec': validate(spec)}
+                lab = DraftLab(lambda: box['spec'], lambda changed: box.update(spec=validate(changed)), learned={})
+                console = guest_console.Console('stick', 'R1', lambda name: lab)
+                console.line(ping)
+                learned = [line for line in console.line(command).splitlines() if '192.0.2.10 ' in line]
+                self.assertEqual(len(learned), 1)
+                self.assertIn(port, learned[0])
+                if model == 'juniper-mx204':  # a VLAN subinterface is the port's unit: xe-0/0/0.10, not xe-0/0/0.10.0
+                    self.assertEqual(console.line('show interfaces terse').splitlines()[1:],
+                                     ['xe-0/0/0                up    up', 'xe-0/0/0.10             up    up   inet     192.0.2.1/24',
+                                      'xe-0/0/0.20             up    up   inet     198.51.100.1/24'])
+                    self.assertIn('>  via xe-0/0/0.10\n', console.line('show route'))
 
 
 if __name__ == '__main__':

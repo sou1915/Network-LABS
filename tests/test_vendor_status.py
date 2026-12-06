@@ -1,12 +1,13 @@
-"""Each brand's first commands (vendor_status: version, identity, resources, status, system info, clock, uptime), IOS
-« show interfaces description », shortened words, and how each terminal refuses a command its device does not have."""
+"""Each brand's first commands (vendor_status: version, identity, resources, clock, status, system info, uptime), IOS
+« show interfaces » and « show interfaces description », shortened words, and how each terminal refuses a command its
+device does not have (where the shortened words stand on the line)."""
 import datetime
 import re
 import unittest
 
 from network_labs.appliances import guest_console, vendor_status
 from network_labs.appliances.draft_lab import DraftLab
-from network_labs.appliances.microvm import router_chain_example
+from network_labs.appliances.microvm import router_chain_example, router_on_a_stick_example, switch_example
 from network_labs.appliances.spec import validate
 
 NOW = datetime.datetime(2026, 12, 6, 1, 33, 56, tzinfo=datetime.timezone.utc)
@@ -34,6 +35,10 @@ class PrintersTest(unittest.TestCase):
                          '    board-name: CCR\n      platform: MikroTik')
         self.assertEqual([vendor_status._ros_span(s) for s in (0, 12, 3605)], ['0s', '12s', '1h0m5s'])
         self.assertIn('board-name: CHR', vendor_status.ros_resource(node('mikrotik-chr'), 0, NOW))
+        self.assertEqual(vendor_status.ros_clock(node('mikrotik-ccr'), 0, NOW),
+                         '                  time: 01:33:56\n                  date: dec/06/2026\n'
+                         '  time-zone-autodetect: yes\n        time-zone-name: manual\n            gmt-offset: +00:00\n'
+                         '            dst-active: no')
 
     def test_fortigate_status(self):
         self.assertEqual(vendor_status.forti_status(node('fortigate', 'firewall'), 0, NOW).splitlines()[:6],
@@ -107,6 +112,24 @@ class TerminalTest(unittest.TestCase):
         pan = self.console('palo-alto')
         self.assertEqual([pan.line(line) for line in ('show system foo', 'show')], ['Unknown command: foo', 'Invalid syntax.'])
 
+    def test_shortened_words_are_refused_where_they_stand(self):
+        vrp = self.console('huawei-ar6120')
+        self.assertEqual(vrp.line('dis ip'), ' ' * 10 + "^\nError: Incomplete command found at '^' position.")
+        self.assertEqual(vrp.line('dis  ip  foo'), ' ' * 13 + "^\nError: Unrecognized command found at '^' position.")
+        vrp.line('sys')
+        self.assertEqual(vrp.line('dis foo'), ' ' * 8 + "^\nError: Unrecognized command found at '^' position.")
+        ros = self.console('mikrotik-ccr')
+        self.assertEqual([ros.line(line) for line in ('/ip ad foo', 'ip ad foo', '/sys foo', '/ip print')],
+                         ['bad command name foo (line 1 column 8)', 'bad command name foo (line 1 column 7)',
+                          'bad command name foo (line 1 column 6)', 'bad command name print (line 1 column 5)'])
+        self.assertEqual(self.console('fortigate').line('get sys foo'), "command parse error before 'foo'\nCommand fail. Return code -61")
+
+    def test_routeros_takes_shortened_menus_to_change_and_to_print(self):
+        ros = self.console('mikrotik-ccr')
+        ros.line('/ip ad ad address=192.0.2.5/24 interface=ether1')
+        self.assertIn('192.0.2.5/24', ros.line('ip ad pr'))
+        self.assertRegex(ros.line('/sys clock pr'), r'^ +time: \d\d:\d\d:\d\d\n +date: [a-z]{3}/\d\d/\d{4}\n')
+
     def test_shortened_words_on_routeros_fortios_and_junos(self):
         self.assertIn('192.0.2.1/24', self.console('mikrotik-ccr').line('/ip ad pr'))
         self.assertIn('name: port1', self.console('fortigate').line('get sys int'))
@@ -122,6 +145,48 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(console.line('show interfaces description'), expected)
         self.assertEqual(console.line('sh int desc'), expected)
         self.assertEqual(console.line('show interfaces foo'), ' ' * 19 + "^\n% Invalid input detected at '^' marker.")
+
+
+class InterfacesTest(unittest.TestCase):
+    """IOS « show interfaces »: what each model's ports are, their MAC (the one « show arp » gives), why a switch port is
+    down, an 802.1Q subinterface; Arista's « Ethernet » ports."""
+    def console(self, spec, name):
+        box = {'spec': validate(spec)}
+        lab = DraftLab(lambda: box['spec'], lambda changed: box.update(spec=validate(changed)))
+        console = guest_console.Console('lab', name, lambda _: lab)
+        console.line('en')
+        return console
+
+    def test_router_ports_and_subinterfaces(self):
+        spec = router_on_a_stick_example('/k', '/d')
+        router = next(n for n in spec['nodes'] if n['role'] == 'router')
+        router['model'] = 'cisco-isr4331'
+        console = self.console(spec, router['name'])
+        shown = console.line('show interfaces g0/0/0.10').splitlines()
+        self.assertEqual(shown[0], 'GigabitEthernet0/0/0.10 is up, line protocol is up ')
+        mac = re.fullmatch(r'  Hardware is ISR4331-3x1GE, address is (\S+) \(bia \1\)', shown[1])[1]
+        self.assertRegex(mac, r'^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$')
+        self.assertEqual(shown[2:5], ['  Internet address is 192.0.2.1/24', '  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec,',
+                                      '  Encapsulation 802.1Q Virtual LAN, Vlan ID  10.'])
+        self.assertIn(f'192.0.2.1               -   {mac}', console.line('show arp'))
+
+    def test_switch_ports_say_why_they_are_down(self):
+        spec = switch_example('/k', '/d')
+        switch = next(n for n in spec['nodes'] if n['role'] == 'switch')
+        switch['model'] = 'cisco-2960'
+        console = self.console(spec, switch['name'])
+        for line in ('conf t', 'int fa0/2', 'shutdown', 'end'):
+            console.line(line)
+        self.assertEqual(console.line('show interfaces fa0/1').splitlines()[:3],
+                         ['FastEthernet0/1 is up, line protocol is up (connected)',
+                          console.line('show interfaces fa0/1').splitlines()[1], '  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec,'])
+        self.assertTrue(console.line('show interfaces fa0/1').splitlines()[1].startswith('  Hardware is Fast Ethernet, address is '))
+        self.assertEqual(console.line('show interfaces fa0/2').splitlines()[0],
+                         'FastEthernet0/2 is administratively down, line protocol is down (disabled)')
+        switch['model'] = 'arista-7050'
+        shown = self.console(spec, switch['name']).line('show interfaces Ethernet1').splitlines()
+        self.assertEqual(shown[0], 'Ethernet1 is up, line protocol is up (connected)')
+        self.assertTrue(shown[1].startswith('  Hardware is Ethernet, address is '))
 
 
 if __name__ == '__main__':

@@ -10,7 +10,7 @@ the agent's typed requests. The lab lock is held only while a command runs, so t
 import ipaddress
 import re
 
-from . import command_catalogue, vendor_config, vendor_show
+from . import command_catalogue, vendor_config, vendor_routeros, vendor_show
 from .junos_console import JunosConsole
 
 CLEAR = '\f'  # a reply that empties the terminal's screen (cls on Windows, clear on Linux)
@@ -306,6 +306,13 @@ class Console(JunosConsole):
         self.bare = self.syntax == 'routeros' and not low.startswith('/')
         if self.bare:  # RouterOS' root menu takes « ping … », « ip address print »
             command, low = '/' + command, '/' + low
+        self.as_typed = ('/' if self.bare else '') + text.strip()  # where each word stands on the line (carets, columns)
+        if self.syntax == 'routeros' and not command.endswith('?'):
+            full, wrong = vendor_routeros.full_menu(self.as_typed)  # « /ip ad pr », or « /ip ad foo » refused
+            if wrong is not None:
+                return self.routeros_refused(self.as_typed, wrong)
+            command = ' '.join(full.split())
+            low = command.lower()
         if command.endswith('?'):
             return self.context_help(command[:-1])
         if self.syntax is None:
@@ -656,22 +663,33 @@ class Console(JunosConsole):
         """A command the device does not know, refused as it says so: VRP's caret and « Error: … found at '^' position. »,
         RouterOS' « bad command name », FortiOS' parse error, PAN-OS' « Unknown command »."""
         mode = 'user' if self.syntax == 'vrp' else self.catalogue_mode()  # VRP's display commands work in every view
-        status, position = command_catalogue.check(self.catalogue_node, mode, command)
+        status, position = command_catalogue.check(self.catalogue_node, mode, command, abbreviated=self.syntax != 'panos')
+        typed = getattr(self, 'as_typed', '')
+        if typed and len(typed.split()) == len(command.split()):  # the same words as typed: « dis  foo », « [R1]dis foo »
+            index = len(command[:position].split())
+            starts = [found.start() for found in re.finditer(r'\S+', typed)]
+            position, command = starts[index] if index < len(starts) else len(typed.rstrip()), typed
         word = (command[position:].split() or [''])[0]
         if self.syntax == 'vrp':
             kind = {'incomplete': 'Incomplete', 'ambiguous': 'Ambiguous'}.get(status, 'Unrecognized')
             return ' ' * (len(self.prompt()) + position) + f"^\nError: {kind} command found at '^' position."
         if self.syntax == 'routeros':
-            column = position + (0 if self.bare else 1)  # 1-based, on the line as typed (with or without « / »)
-            if word.startswith('/'):
-                word, column = word[1:], column + 1
-            return f'bad command name {word} (line 1 column {column})'
+            return self.routeros_refused(command, position)
         if self.syntax == 'fortios':
             if status != 'incomplete' and position == 0:
                 return 'Unknown action 0'
             word = command.split()[-1] if status == 'incomplete' else word
             return f"command parse error before '{word}'\nCommand fail. Return code -61"
         return 'Invalid syntax.' if status == 'incomplete' else f'Unknown command: {word}'
+
+    def routeros_refused(self, command, position):
+        """RouterOS' « bad command name foo (line 1 column N) »: N counts from 1 on the line as typed, with or without
+        its « / » (COMMAND has one either way; POSITION is the word's index in it)."""
+        word = (command[position:].split() or [''])[0]
+        column = position + (0 if self.bare else 1)
+        if word.startswith('/'):
+            word, column = word[1:], column + 1
+        return f'bad command name {word} (line 1 column {column})'
 
     def entering(self, low):
         """True when LOW starts configuration (and switches mode), for the dialects that have a configuration mode."""

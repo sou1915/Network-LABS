@@ -571,6 +571,7 @@ CATALOGUES = {
         ('Vérification', 'exec', '/system identity print', 'Le nom de l’équipement.', ['/system identity print'], 'RS'),
         ('Vérification', 'exec', '/system resource print', 'La durée de fonctionnement, la version, la mémoire, la carte.',
          ['/system resource print'], 'RS'),
+        ('Vérification', 'exec', '/system clock print', 'L’heure et la date de l’équipement.', ['/system clock print'], 'RS'),
         ('Vérification', 'exec', '/interface print', 'Les ports et leur état.', ['/interface print'], 'RS'),
         ('Vérification', 'exec', '/ip address print', 'Les adresses des ports.', ['/ip address print'], 'RS'),
         ('Vérification', 'exec', '/ip route print', 'La table de routage réelle.', ['/ip route print'], 'RS'),
@@ -819,12 +820,15 @@ def _modes_visible(syntax, mode):
     return {mode}
 
 
+ABBREVIATING = ('ios', 'eos', 'vrp', 'junos', 'routeros', 'fortios')  # PAN-OS wants whole words
+
+
 def expand(node, line, mode=None):
     """IOS-style abbreviations: each keyword typed as a unique prefix of the words the catalogue allows at that place
     (« int g0/0/0 », « ip add », « no shut », « sw mo acc ») becomes the full word; values are left as typed. With MODE,
     only that mode's commands count (« sh » is show in EXEC, not shutdown)."""
     syntax = syntax_of(node)
-    if syntax not in ('ios', 'eos', 'vrp'):
+    if syntax not in ABBREVIATING:
         return line
     listed = entries(node) if mode is None else _ios_entries(node, mode, own=True)
     patterns = [v.split() for e in listed for v in _variants(e['syntax'])]  # keywords are lower case, placeholders upper case
@@ -993,10 +997,12 @@ def _ios_entries(node, mode, own=False):
     return [e for e in entries(node) if e['mode'] in visible]
 
 
-def check(node, mode, line):
+def check(node, mode, line, abbreviated=False):
     """('ok' | 'incomplete' | 'invalid' | 'ambiguous', position) for LINE against the catalogue at MODE: position is
-    the character index of the word at fault (the end of the line when it is incomplete)."""
-    words = line.split()
+    the character index of the word at fault (the end of the line when it is incomplete). ABBREVIATED: the words may be
+    the start of the keywords (« dis ip » on VRP), as the brands but PAN-OS take them."""
+    starts = [found.start() for found in re.finditer(r'\S+', line)]
+    words = (expand(node, line, mode) if abbreviated else line).split()  # one word for one: the positions still hold
     if not words:
         return 'ok', 0
     results = [_match(_tokens(v), words) for e in _ios_entries(node, mode) for v in _variants(e['syntax'])]
@@ -1005,12 +1011,7 @@ def check(node, mode, line):
     if any(status == 'incomplete' for status, _ in results):
         return 'incomplete', len(line.rstrip())
     furthest = max((index for _, index in results), default=0)
-    position = 0
-    for index, word in enumerate(words):
-        position = line.index(word, position)
-        if index == furthest:
-            break
-        position += len(word)
+    position = starts[furthest] if furthest < len(starts) else len(line.rstrip())
     if furthest < len(words):
         options = {o for e in _ios_entries(node, mode) for v in _variants(e['syntax'])
                    for o in _next_keywords(_tokens(v), words[:furthest])}

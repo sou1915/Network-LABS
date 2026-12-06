@@ -1,6 +1,7 @@
 """The first commands typed on a router or a firewall, as each brand prints them: Huawei « display version », MikroTik
-« /system identity print » and « /system resource print », FortiGate « get system status », Palo Alto « show system info »
-and « show clock », Juniper « show system uptime » (Cisco and Arista « show version »: ios_exec.version).
+« /system identity print », « /system resource print » and « /system clock print », FortiGate « get system status », Palo
+Alto « show system info » and « show clock », Juniper « show system uptime » (Cisco and Arista « show version »:
+ios_exec.version).
 
 The node's own values fill them: its name, its model, its memory, the clock (moved by « clock set » as on IOS) and the
 time since its terminal opened (IOS's « uptime is »). The software version is the one the CLI copies, marked as Network
@@ -9,7 +10,7 @@ LABS's; nothing else is made up (no serial number, licence, load or counter): th
 import datetime
 import time
 
-COMMANDS = {'vrp': ('display version',), 'routeros': ('/system identity print', '/system resource print'),
+COMMANDS = {'vrp': ('display version',), 'routeros': ('/system identity print', '/system resource print', '/system clock print'),
             'fortios': ('get system status',), 'panos': ('show system info', 'show clock'), 'junos': ('show system uptime',)}
 NOTE = 'Network LABS : micro-VM Linux, CLI {} (sous-ensemble).'
 
@@ -94,6 +95,13 @@ def ros_resource(node, seconds, now):
                        ('platform', 'MikroTik')])
 
 
+def ros_clock(node, seconds, now):
+    """« /system clock print »: the time and the date (« dec/06/2026 »), on UTC as the lab's clock is."""
+    return _ros_items([('time', now.strftime('%H:%M:%S')), ('date', now.strftime('%b/%d/%Y').lower()),
+                       ('time-zone-autodetect', 'yes'), ('time-zone-name', 'manual'), ('gmt-offset', '+00:00'),
+                       ('dst-active', 'no')])
+
+
 def forti_status(node, seconds, now):
     """« get system status »: the firmware line of a FortiGate VM, the name, the mode, the clock."""
     return '\n'.join(['Version: FortiGate-VM64 v7.2.5,build1517,230606 (GA.F)', f'Hostname: {node["name"]}',
@@ -134,5 +142,6 @@ def junos_uptime(node, seconds, now):
 
 
 PRINTERS = {'display version': vrp_version, '/system identity print': ros_identity, '/system resource print': ros_resource,
+            '/system clock print': ros_clock,
             'get system status': forti_status, 'show system info': panos_info, 'show clock': panos_clock,
             'show system uptime': junos_uptime}

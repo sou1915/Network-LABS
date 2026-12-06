@@ -32,7 +32,7 @@ def answer(console, command):
 def _entries(node, addresses_text, neighbors_text):
     """(own, learned): own [(ip, mac, port)] for each address of the node's ports, learned [(ip, mac, port, state)]."""
     from .pc_commands import interfaces, neighbors
-    ports = set(node.get('interfaces') or {})
+    ports = {*(node.get('interfaces') or {}), *(node.get('subinterfaces') or {})}  # a subinterface's too (Gi0/0/0.10)
     own = [(address.ip, item['mac'], item['name']) for item in interfaces(addresses_text) if item['mac'] and item['name'] in ports
            for address in item['addresses']]
     learned = [(ipaddress.IPv4Address(e['address']), e['mac'], e['port'], e['state']) for e in neighbors(neighbors_text)

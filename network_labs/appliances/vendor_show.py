@@ -395,29 +395,43 @@ def _forti_routes(node, observation, name):
                                                                    _by_network(entries)])
 
 
+def _unit(name, port):
+    """A Junos logical interface: a port's unit 0 (xe-0/0/0.0), a VLAN subinterface's own unit (xe-0/0/0.10)."""
+    return name(port) if '.' in port else name(port) + '.0'
+
+
 def _junos_terse(node, observation, name):
-    """« show interfaces terse »: a port shut from the GUI is down in Admin too (its unit stays up, as on Junos)."""
+    """« show interfaces terse »: each port, then its logical units (unit 0, or each VLAN subinterface's own unit) with
+    their addresses; a port shut from the GUI is down in Admin too (its unit stays up, as on Junos)."""
     lines = [f'{"Interface":<24}{"Admin":<6}{"Link":<5}{"Proto":<9}{"Local":<22}Remote']
-    for interface in observation['interfaces']:
-        state = 'up' if interface['up'] else 'down'
-        admin = 'down' if interface['port'] in (node.get('shutdown') or []) else 'up'
-        lines.append(f'{name(interface["port"]):<24}{admin:<6}{state}')
-        for address in interface['addresses']:
-            lines.append(f'{name(interface["port"]) + ".0":<24}{"up":<6}{state:<5}{"inet":<9}{address}')
+    interfaces = observation['interfaces']
+    for interface in [i for i in interfaces if '.' not in i['port']]:
+        port, state = interface['port'], 'up' if interface['up'] else 'down'
+        admin = 'down' if port in (node.get('shutdown') or []) else 'up'
+        lines.append(f'{name(port):<24}{admin:<6}{state}')
+        lines += [f'{name(port) + ".0":<24}{"up":<6}{state:<5}{"inet":<9}{address}' for address in interface['addresses']]
+        units = sorted((i for i in interfaces if i['port'].partition('.')[0] == port and '.' in i['port']),
+                       key=lambda unit: int(unit['port'].partition('.')[2]))
+        for unit in units:
+            link = 'up' if unit['up'] else 'down'
+            lines += [(f'{name(unit["port"]):<24}{"up":<6}{link:<5}' + (f'{"inet":<9}{address}' if address else '')).rstrip()
+                      for address in unit['addresses'] or [None]]
     return '\n'.join(lines)
 
 
 def _junos_route(node, observation, name):
     entries = []
     for network, address, port in _connected(observation):
-        entries += [(network, '*[Direct/0]', f'>  via {name(port)}.0'), (f'{address}/32', '*[Local/0]', f'   Local via {name(port)}.0')]
+        entries += [(network, '*[Direct/0]', f'>  via {_unit(name, port)}'),
+                    (f'{address}/32', '*[Local/0]', f'   Local via {_unit(name, port)}')]
     for route in _static(observation):
-        entries.append((route['network'], '*[Static/5]', f'>  to {route["gateway"]} via {name(route["port"])}.0'))
+        entries.append((route['network'], '*[Static/5]', f'>  to {route["gateway"]} via {_unit(name, route["port"])}'))
     for route in _ospf(observation):
-        entries.append((route['network'], f'*[OSPF/10] metric {_metric(route)}', f'>  to {route["gateway"]} via {name(route["port"])}.0'))
+        entries.append((route['network'], f'*[OSPF/10] metric {_metric(route)}',
+                        f'>  to {route["gateway"]} via {_unit(name, route["port"])}'))
     for route in _bgp(observation):
         entries.append((route['network'], f'*[BGP/170] AS path: {route.get("path") or ""} I',
-                        f'>  to {route["gateway"]} via {name(route["port"])}.0'))
+                        f'>  to {route["gateway"]} via {_unit(name, route["port"])}'))
     entries.sort(key=lambda entry: ipaddress.IPv4Network(entry[0]))
     lines = [f'inet.0: {len(entries)} destinations, {len(entries)} routes ({len(entries)} active, 0 holddown, 0 hidden)',
              '+ = Active Route, - = Last Active, * = Both', '']
@@ -659,7 +673,7 @@ def _eos_ospf_brief(node, observation, name):
 def _junos_neighbors(node, observation, name):
     lines = [f'{"Address":<17}{"Interface":<23}{"State":<10}{"ID":<17}{"Pri":>3}  Dead']
     for row in observation['ospf']['neighbors']:
-        lines.append(f'{row["address"]:<17}{name(row["port"]) + ".0":<23}{row["state"].replace("-", ""):<10}{row["router_id"]:<17}'
+        lines.append(f'{row["address"]:<17}{_unit(name, row["port"]):<23}{row["state"].replace("-", ""):<10}{row["router_id"]:<17}'
                      f'{row["priority"]:>3}'
                      f'{int(row["dead"]):>6}')
     return '\n'.join(lines)
