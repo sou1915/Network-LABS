@@ -11,11 +11,12 @@ COMMANDS = {'junos': ('show arp', 'show arp no-resolve'), 'vrp': ('display arp',
 
 
 def wanted(syntax, command):
-    """The ARP command COMMAND stands for in SYNTAX (VRP takes abbreviations: dis arp), None for another command."""
+    """The ARP command COMMAND stands for in SYNTAX (all but PAN-OS take the start of each word: dis arp, sh arp, /ip arp pr),
+    None for another command."""
     typed = ' '.join(command.split()).lower()
     for known in COMMANDS.get(syntax, ()):
         words, full = typed.split(), known.split()
-        if typed == known or (syntax == 'vrp' and len(words) == len(full) and all(f.startswith(w) for w, f in zip(words, full))):
+        if typed == known or (syntax != 'panos' and len(words) == len(full) and all(f.startswith(w) for w, f in zip(words, full))):
             return known
     return None
 

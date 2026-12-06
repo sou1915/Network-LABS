@@ -55,6 +55,7 @@ class Console(JunosConsole):
         from . import ios_store
         self.hostname = ios_store.hostname(node)
         self.typed, self.clock_offset, self.started = [], 0.0, __import__('time').monotonic()
+        self.bare = False  # the RouterOS line was typed without its leading « / » (refused() counts columns on it)
         self.attempts = 0
         self.remote = self.remote_address = self.login_state = None  # telnet / ssh into another device
         self.dialog = None  # the questions of « copy running-config tftp: » (service_commands)
@@ -302,7 +303,8 @@ class Console(JunosConsole):
             return self.help()
         if low.startswith(('help ', '? ')):
             return self.topic_help(command.split(None, 1)[1])
-        if self.syntax == 'routeros' and not low.startswith('/'):  # RouterOS' root menu takes « ping … », « ip address print »
+        self.bare = self.syntax == 'routeros' and not low.startswith('/')
+        if self.bare:  # RouterOS' root menu takes « ping … », « ip address print »
             command, low = '/' + command, '/' + low
         if command.endswith('?'):
             return self.context_help(command[:-1])
@@ -636,11 +638,40 @@ class Console(JunosConsole):
         request = vendor_show.ping_request(self.node(), command)
         if request:
             return vendor_show.ping_text(self.node(), dict(self.ping(request[0], request[1]), rapid=request[2]))
-        from . import vendor_arp
+        from . import vendor_arp, vendor_status
         arp = vendor_arp.answer(self, command)  # show arp, display arp, /ip arp print, get system arp, show arp all
         if arp is not None:
             return arp
-        return vendor_show.show(self.node(), self.observe(), command)
+        status = vendor_status.answer(self, command)  # display version, /system resource print, get system status…
+        if status is not None:
+            return status
+        try:
+            return vendor_show.show(self.node(), self.observe(), command)
+        except ValueError as error:
+            if self.syntax not in ('vrp', 'routeros', 'fortios', 'panos') or not str(error).startswith('Commandes disponibles'):
+                raise  # Junos puts its own caret (junos_operational); a known command's reason stays as it is
+            return self.refused(command)
+
+    def refused(self, command):
+        """A command the device does not know, refused as it says so: VRP's caret and « Error: … found at '^' position. »,
+        RouterOS' « bad command name », FortiOS' parse error, PAN-OS' « Unknown command »."""
+        mode = 'user' if self.syntax == 'vrp' else self.catalogue_mode()  # VRP's display commands work in every view
+        status, position = command_catalogue.check(self.catalogue_node, mode, command)
+        word = (command[position:].split() or [''])[0]
+        if self.syntax == 'vrp':
+            kind = {'incomplete': 'Incomplete', 'ambiguous': 'Ambiguous'}.get(status, 'Unrecognized')
+            return ' ' * (len(self.prompt()) + position) + f"^\nError: {kind} command found at '^' position."
+        if self.syntax == 'routeros':
+            column = position + (0 if self.bare else 1)  # 1-based, on the line as typed (with or without « / »)
+            if word.startswith('/'):
+                word, column = word[1:], column + 1
+            return f'bad command name {word} (line 1 column {column})'
+        if self.syntax == 'fortios':
+            if status != 'incomplete' and position == 0:
+                return 'Unknown action 0'
+            word = command.split()[-1] if status == 'incomplete' else word
+            return f"command parse error before '{word}'\nCommand fail. Return code -61"
+        return 'Invalid syntax.' if status == 'incomplete' else f'Unknown command: {word}'
 
     def entering(self, low):
         """True when LOW starts configuration (and switches mode), for the dialects that have a configuration mode."""
@@ -658,7 +689,7 @@ class Console(JunosConsole):
             self.mode, self.pending, self.depth = 'config', [], 0
             return True
         if self.syntax == 'routeros' and low.startswith('/') and not low.startswith(('/ping', '/tool traceroute', '/export')) \
-                and ' print' not in low:
+                and not any(len(word) > 1 and 'print'.startswith(word) for word in low.split()[1:]):  # « print », « pr »
             self.mode, self.pending = 'config', []
             return True
         return False

@@ -235,7 +235,7 @@ def show(node, observation, command):
         raise ValueError('Pas de commandes constructeur pour ce nœud.')
     wanted = ' '.join(command.split()).lower()
     for known in COMMANDS[syntax]:
-        if wanted == known or (syntax in ('ios', 'eos', 'vrp') and _abbreviates(wanted, known)):
+        if wanted == known or (syntax != 'panos' and _abbreviates(wanted, known)):  # PAN-OS wants whole words
             if known in SWITCH_ONLY and observation.get('vlans') is None:
                 raise ValueError(known + ' : uniquement sur un switch.')
             if known in OSPF_ONLY and not observation.get('ospf'):
@@ -247,7 +247,7 @@ def show(node, observation, command):
 
 
 def _abbreviates(wanted, known):
-    """IOS-style abbreviations: 'sh ip int br' for 'show ip interface brief'."""
+    """The start of each word: 'sh ip int br' for 'show ip interface brief', '/ip ad pr', 'get sys int'."""
     words, full = wanted.split(), known.split()
     return len(words) == len(full) and all(target.startswith(word) for word, target in zip(words, full))
 

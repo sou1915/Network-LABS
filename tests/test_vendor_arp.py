@@ -59,8 +59,10 @@ class LayoutTest(unittest.TestCase):
                                       'ethernet1/1       192.0.2.20      02:00:00:00:04:00 ethernet1/1         s      1800'])
 
     def test_which_commands(self):
-        self.assertEqual(vendor_arp.wanted('vrp', 'dis   arp'), 'display arp')  # VRP abbreviates
-        self.assertIsNone(vendor_arp.wanted('junos', 'sh arp'))  # Junos does not, here
+        self.assertEqual(vendor_arp.wanted('vrp', 'dis   arp'), 'display arp')  # VRP abbreviates, as do Junos and RouterOS
+        self.assertEqual(vendor_arp.wanted('junos', 'sh arp no-r'), 'show arp no-resolve')
+        self.assertEqual(vendor_arp.wanted('routeros', '/ip arp pr'), '/ip arp print')
+        self.assertIsNone(vendor_arp.wanted('panos', 'sh arp all'))  # PAN-OS wants whole words
         self.assertIsNone(vendor_arp.wanted('ios', 'show arp'))  # ios_exec answers IOS and EOS
         self.assertEqual(vendor_arp.wanted('panos', 'show arp all'), 'show arp all')
 

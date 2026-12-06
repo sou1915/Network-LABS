@@ -1,0 +1,128 @@
+"""Each brand's first commands (vendor_status: version, identity, resources, status, system info, clock, uptime), IOS
+« show interfaces description », shortened words, and how each terminal refuses a command its device does not have."""
+import datetime
+import re
+import unittest
+
+from network_labs.appliances import guest_console, vendor_status
+from network_labs.appliances.draft_lab import DraftLab
+from network_labs.appliances.microvm import router_chain_example
+from network_labs.appliances.spec import validate
+
+NOW = datetime.datetime(2026, 12, 6, 1, 33, 56, tzinfo=datetime.timezone.utc)
+
+
+def node(model, role='router', **extra):
+    return {'name': 'R1', 'role': role, 'model': model, 'interfaces': {}, **extra}
+
+
+class PrintersTest(unittest.TestCase):
+    def test_huawei_display_version(self):
+        seconds = 9 * 86400 + 3 * 3600 + 65
+        self.assertEqual(vendor_status.vrp_version(node('huawei-ar6120'), seconds, NOW).splitlines()[:4],
+                         ['Huawei Versatile Routing Platform Software',
+                          'VRP (R) software, Version 5.170 (AR6120 V300R021C10, modèle Network LABS)',
+                          'Copyright (C) 2000-2021 HUAWEI TECH CO., LTD',
+                          'Huawei AR6120 Router uptime is 1 week, 2 days, 3 hours, 1 minute'])
+        self.assertEqual(vendor_status.vrp_version(node('huawei-s5700', 'switch'), 60, NOW).splitlines()[3],
+                         'HUAWEI S5700 Routing Switch uptime is 0 week, 0 day, 0 hour, 1 minute')
+
+    def test_mikrotik_identity_and_resources(self):
+        self.assertEqual(vendor_status.ros_identity(node('mikrotik-ccr'), 0, NOW), '  name: R1')
+        self.assertEqual(vendor_status.ros_resource(node('mikrotik-ccr', memory_mib=256), 2 * 604800 + 86400 + 3 * 3600 + 245, NOW),
+                         '        uptime: 2w1d3h4m5s\n       version: 6.49.10 (long-term)\n  total-memory: 256.0MiB\n'
+                         '    board-name: CCR\n      platform: MikroTik')
+        self.assertEqual([vendor_status._ros_span(s) for s in (0, 12, 3605)], ['0s', '12s', '1h0m5s'])
+        self.assertIn('board-name: CHR', vendor_status.ros_resource(node('mikrotik-chr'), 0, NOW))
+
+    def test_fortigate_status(self):
+        self.assertEqual(vendor_status.forti_status(node('fortigate', 'firewall'), 0, NOW).splitlines()[:6],
+                         ['Version: FortiGate-VM64 v7.2.5,build1517,230606 (GA.F)', 'Hostname: R1', 'Operation Mode: NAT',
+                          'Current virtual domain: root', 'Current HA mode: standalone', 'System time: Sun Dec 06 01:33:56 2026'])
+
+    def test_palo_alto_system_info_and_clock(self):
+        self.assertEqual(vendor_status.panos_info(node('palo-alto', 'firewall'), 86400 + 7384, NOW).splitlines()[:8],
+                         ['', 'hostname: R1', 'time: Sun Dec  6 01:33:56 2026', 'uptime: 1 days, 2:03:04', 'family: vm',
+                          'model: PA-VM', 'sw-version: 10.2.4', 'operational-mode: normal'])
+        self.assertEqual(vendor_status.panos_clock(node('palo-alto', 'firewall'), 0, NOW), 'Sun Dec  6 01:33:56 UTC 2026')
+
+    def test_junos_system_uptime(self):
+        self.assertEqual(vendor_status.junos_uptime(node('juniper-mx204'), 300, NOW),
+                         'Current time: 2026-12-06 01:33:56 UTC\nTime Source:  LOCAL CLOCK\n'
+                         'System booted: 2026-12-06 01:28:56 UTC (00:05:00 ago)\n 1:33AM  up 5 mins, 1 user')
+        last = {seconds: vendor_status.junos_uptime(node('juniper-mx204'), seconds, NOW).splitlines()[-2:]
+                for seconds in (0, 3600, 7500, 93900, 9 * 86400 + 7500)}
+        self.assertEqual(last[0][1], ' 1:33AM  up 0 secs, 1 user')
+        self.assertEqual(last[3600][1], ' 1:33AM  up 1 hr, 1 user')
+        self.assertEqual(last[7500][1], ' 1:33AM  up  2:05, 1 user')
+        self.assertEqual(last[93900], ['System booted: 2026-12-04 23:28:56 UTC (1d 02:05 ago)', ' 1:33AM  up 1 day,  2:05, 1 user'])
+        self.assertTrue(last[9 * 86400 + 7500][0].endswith('(1w2d 02:05 ago)'))
+
+    def test_which_commands(self):
+        self.assertEqual(vendor_status.wanted('vrp', 'dis ver'), 'display version')
+        self.assertEqual(vendor_status.wanted('routeros', '/sys res pr'), '/system resource print')
+        self.assertEqual(vendor_status.wanted('fortios', 'get sys stat'), 'get system status')
+        self.assertEqual(vendor_status.wanted('junos', 'sh sys up'), 'show system uptime')
+        self.assertIsNone(vendor_status.wanted('panos', 'sh sys info'))  # PAN-OS wants whole words
+        self.assertIsNone(vendor_status.wanted('ios', 'show version'))  # ios_exec's
+
+
+class TerminalTest(unittest.TestCase):
+    """R1 of the router chain as each brand, answered by the stopped lab."""
+    def console(self, model):
+        spec = router_chain_example('/k', '/d')
+        r1 = next(n for n in spec['nodes'] if n['name'] == 'R1')
+        r1['model'] = model
+        if model in ('fortigate', 'palo-alto'):
+            r1.update(role='firewall', firewall={'default': 'accept', 'stateful': True, 'rules': [], 'nat': []})
+        box = {'spec': validate(spec)}
+        lab = DraftLab(lambda: box['spec'], lambda changed: box.update(spec=validate(changed)))
+        return guest_console.Console('chain', 'R1', lambda name: lab)
+
+    def test_each_brand_answers_its_first_commands(self):
+        cases = {'huawei-ar6120': ('dis ver', r'Huawei AR6120 Router uptime is 0 week, 0 day, 0 hour, 0 minute'),
+                 'mikrotik-ccr': ('/sys res pr', r'^ +uptime: \d+s\n'), 'fortigate': ('get sys stat', r'^Version: FortiGate-VM64 v7'),
+                 'palo-alto': ('show system info', r'\nhostname: R1\n'), 'juniper-mx204': ('show system uptime | match booted',
+                                                                                         r'^System booted: .* ago\)$')}
+        for model, (command, expected) in cases.items():
+            with self.subTest(model=model):
+                console = self.console(model)
+                self.assertRegex(console.line(command), re.compile(expected, re.M))
+                self.assertNotEqual(console.mode, 'config')  # RouterOS: « pr » prints, it changes nothing
+        self.assertEqual(self.console('mikrotik-ccr').line('system identity print'), '  name: R1')
+
+    def test_a_command_the_device_does_not_have_is_refused_as_it_refuses_it(self):
+        vrp = self.console('huawei-ar6120')
+        self.assertEqual(vrp.line('display foo'), ' ' * 12 + "^\nError: Unrecognized command found at '^' position.")
+        self.assertEqual(vrp.line('display ip'), ' ' * 14 + "^\nError: Incomplete command found at '^' position.")
+        vrp.line('system-view')
+        self.assertEqual(vrp.line('display bar'), ' ' * 12 + "^\nError: Unrecognized command found at '^' position.")
+        ros = self.console('mikrotik-ccr')
+        self.assertEqual([ros.line(line) for line in ('/foo print', '/ip foo print', 'ip foo print')],
+                         ['bad command name foo (line 1 column 2)', 'bad command name foo (line 1 column 5)',
+                          'bad command name foo (line 1 column 4)'])
+        forti = self.console('fortigate')
+        self.assertEqual(forti.line('foo'), 'Unknown action 0')
+        self.assertEqual(forti.line('get system foo'), "command parse error before 'foo'\nCommand fail. Return code -61")
+        pan = self.console('palo-alto')
+        self.assertEqual([pan.line(line) for line in ('show system foo', 'show')], ['Unknown command: foo', 'Invalid syntax.'])
+
+    def test_shortened_words_on_routeros_fortios_and_junos(self):
+        self.assertIn('192.0.2.1/24', self.console('mikrotik-ccr').line('/ip ad pr'))
+        self.assertIn('name: port1', self.console('fortigate').line('get sys int'))
+        self.assertIn('xe-0/0/0.0', self.console('juniper-mx204').line('sh int ter'))
+
+    def test_ios_lists_each_port_with_its_description(self):
+        console = self.console('cisco-isr4331')
+        for line in ('en', 'conf t', 'int g0/0/0', 'description vers R2', 'int g0/0/1', 'shutdown', 'end'):
+            console.line(line)
+        expected = ('Interface                      Status         Protocol Description\n'
+                    'Gi0/0/0                        up             up       vers R2\n'
+                    'Gi0/0/1                        admin down     down')
+        self.assertEqual(console.line('show interfaces description'), expected)
+        self.assertEqual(console.line('sh int desc'), expected)
+        self.assertEqual(console.line('show interfaces foo'), ' ' * 19 + "^\n% Invalid input detected at '^' marker.")
+
+
+if __name__ == '__main__':
+    unittest.main()

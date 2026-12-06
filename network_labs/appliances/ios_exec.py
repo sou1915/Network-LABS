@@ -14,7 +14,8 @@ from .vendor_config import ios_name
 
 SHOWS = ['show ip nat translations', 'show ip nat statistics', 'show version', 'show cdp neighbors', 'show cdp neighbors detail',
          'show interfaces', 'show startup-config', 'show history', 'show clock', 'show users', 'show privilege', 'show ip protocols',
-         'show interfaces trunk', 'show interfaces status', 'show ip dhcp binding', 'show arp', 'show ip arp',
+         'show interfaces trunk', 'show interfaces status', 'show interfaces description', 'show ip dhcp binding', 'show arp',
+         'show ip arp',
          'show mac address-table', 'show ip route static', 'show ip eigrp neighbors', 'show spanning-tree',
          'show etherchannel summary', 'show port-security', 'show port-security interface {p0}', 'show port-security address',
          'show standby', 'show standby brief', 'show vrrp', 'show vrrp brief', 'show hosts', 'show ntp status', 'show ntp associations',
@@ -62,8 +63,12 @@ def answer(console, low):
     kinds = [k for k in ROUTE_CODES if match and k.startswith(words[-1])]  # the word as typed (« stat » is not statistics)
     if len(kinds) == 1:  # « sh ip ro stat »: only the static routes
         return routes_of(console, ROUTE_CODES[kinds[0]])
+    if full == 'show interfaces description':
+        return descriptions(console)
     if full == 'show interfaces' or re.fullmatch(r'show interfaces \S+', full) and words[-1] not in ('trunk',):
-        return interfaces(console, None if full == 'show interfaces' else low.split()[-1])
+        shown = interfaces(console, None if full == 'show interfaces' else low.split()[-1])
+        typed = console.typed[-1] if getattr(console, 'typed', None) else low
+        return shown or console.marker(len(typed) - len(typed.split()[-1]))  # a port it does not have: ^ under it
     if full == 'show interfaces trunk':
         return trunks(console)
     if re.fullmatch(r'show running-config interface \S+', full):
@@ -118,7 +123,8 @@ WORDS = {'sh': 'show', 'sho': 'show', 'ver': 'version', 'vers': 'version', 'vers
          'stan': 'standby', 'stand': 'standby', 'standby': 'standby', 'vrr': 'vrrp', 'vrrp': 'vrrp', 'br': 'brief', 'bri': 'brief',
     'brief': 'brief',
          'host': 'hosts', 'hosts': 'hosts', 'ntp': 'ntp', 'assoc': 'associations', 'associations': 'associations',
-         'logg': 'logging', 'logging': 'logging', 'log': 'logging'}
+         'logg': 'logging', 'logging': 'logging', 'log': 'logging', 'des': 'description', 'desc': 'description',
+         'descr': 'description', 'description': 'description'}
 
 
 def _expand(words):
@@ -224,7 +230,23 @@ def interfaces(console, wanted=None):
             lines.append(f'  Internet address is {address}')
         lines += ['  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec,', '  Encapsulation ARPA, loopback not set',
                   '  (compteurs de paquets non relevés par Network LABS)']
-    return '\n'.join(lines) if lines else "% Invalid input detected at '^' marker."
+    return '\n'.join(lines)
+
+
+def descriptions(console):
+    """« show interfaces description »: each port (subinterfaces too), its state and the description typed on it."""
+    from .vendor_config import ios_short
+    node = console.node()
+    lines = [f'{"Interface":<31}{"Status":<15}{"Protocol":<9}Description']
+    for interface in console.observe()['interfaces']:
+        port = interface['port']
+        name = ios_short(_label(node, port.split('.')[0])) + (('.' + port.split('.')[1]) if '.' in port else '')
+        shut = port in (node.get('shutdown') or [])
+        state, protocol = ('admin down', 'down') if shut else ('up', 'up') if interface['up'] else ('down', 'down')
+        description = next((line[12:] for line in ios_store.config(node)['interfaces'].get(port, [])
+                            if line.lower().startswith('description ')), '')
+        lines.append(f'{name:<31}{state:<15}{protocol:<9}{description}'.rstrip())
+    return '\n'.join(lines)
 
 
 def _short(name):

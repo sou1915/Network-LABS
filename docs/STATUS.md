@@ -330,6 +330,15 @@ The ARP table on every brand (`network_labs/appliances/vendor_arp.py`, IOS and E
 [no-resolve]`, VRP `display arp` (its own addresses as type I too), RouterOS `/ip arp print`, FortiOS `get system arp`, PAN-OS
 `show arp all`: what the guest kernel resolved, or in a stopped lab what its pings and traceroutes resolved. Tests
 `test_vendor_arp`, `test_draft_arp`.
+Each brand's first commands (`network_labs/appliances/vendor_status.py`): VRP `display version`, RouterOS `/system
+identity print` and `/system resource print`, FortiOS `get system status`, PAN-OS `show system info` and `show clock`,
+Junos `show system uptime`, in each device's layout with the node's own name, model, memory, clock and uptime (the
+terminal's, as IOS `show version`); the software version is the CLI's, and no serial number, licence or load is made
+up. IOS `show interfaces description` lists each port, its state and its description. All brands but PAN-OS take
+the start of each word (`/ip ad pr`, `get sys int`, `sh int ter`). A command the device does not have is refused as
+the device refuses it: VRP's caret and `Error: Unrecognized command found at '^' position.` (Incomplete, Ambiguous),
+RouterOS `bad command name X (line 1 column N)`, FortiOS `Unknown action 0` or `command parse error before 'X'`,
+PAN-OS `Unknown command: X` or `Invalid syntax.`, as IOS and Junos already did. Test `test_vendor_status`.
 Route tables list what OSPF, BGP or RIP learned beside connected and static routes (RouterOS `ADo`, `ADb`, `ADr`) and go by
 network, as the devices print them; EOS puts the default route under « Gateway of last resort: », FortiOS prints its
 « Routing table for VRF=0 » line and each static route's priority and weight. One sudo-confirmed
