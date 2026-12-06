@@ -225,7 +225,7 @@ class Console(JunosConsole):
         if not matched:
             return None
         if destination is None:
-            return trace.unknown(syntax)
+            return trace.unknown(syntax, command)
         from .service_commands import windows
         return trace.text(syntax, self.trace(destination), command, french=syntax == 'host' and windows(self.node()))
 
@@ -296,12 +296,14 @@ class Console(JunosConsole):
         low = command.lower()
         if not command:
             return ''
-        if self.mode != 'config' and low in ('exit', 'quit', 'logout'):
+        if self.mode != 'config' and (low in ('exit', 'quit', 'logout') or self.syntax == 'routeros' and low == '/quit'):
             raise EOFError  # as on a real console: exit ends the session (disable goes back to user mode)
         if low in ('?', 'help'):
             return self.help()
         if low.startswith(('help ', '? ')):
             return self.topic_help(command.split(None, 1)[1])
+        if self.syntax == 'routeros' and not low.startswith('/'):  # RouterOS' root menu takes « ping … », « ip address print »
+            command, low = '/' + command, '/' + low
         if command.endswith('?'):
             return self.context_help(command[:-1])
         if self.syntax is None:
@@ -314,8 +316,8 @@ class Console(JunosConsole):
         if self.mode == 'config' and self.syntax in ('ios', 'eos', 'vrp'):
             command = command_catalogue.expand(self.catalogue_node, command)
             low = command.lower()
-        if self.mode == 'config' and self.syntax == 'vrp' and low.startswith('display '):
-            return self.vrp_display(command, low)  # VRP displays from any view, no « do »: never a configuration line
+        if self.mode == 'config' and self.syntax == 'vrp' and low.startswith(('display ', 'ping ', 'tracert ')):
+            return self.vrp_display(command, low)  # VRP displays, pings and traces from any view, no « do »: never configuration
         if self.mode == 'config' or self.entering(low):
             return self.configure(command, low)
         return self.execute(command)
@@ -634,6 +636,10 @@ class Console(JunosConsole):
         request = vendor_show.ping_request(self.node(), command)
         if request:
             return vendor_show.ping_text(self.node(), dict(self.ping(request[0], request[1]), rapid=request[2]))
+        from . import vendor_arp
+        arp = vendor_arp.answer(self, command)  # show arp, display arp, /ip arp print, get system arp, show arp all
+        if arp is not None:
+            return arp
         return vendor_show.show(self.node(), self.observe(), command)
 
     def entering(self, low):
@@ -651,7 +657,8 @@ class Console(JunosConsole):
         if self.syntax == 'fortios' and low.startswith('config '):
             self.mode, self.pending, self.depth = 'config', [], 0
             return True
-        if self.syntax == 'routeros' and low.startswith('/') and not low.startswith(('/ping', '/export')) and ' print' not in low:
+        if self.syntax == 'routeros' and low.startswith('/') and not low.startswith(('/ping', '/tool traceroute', '/export')) \
+                and ' print' not in low:
             self.mode, self.pending = 'config', []
             return True
         return False
@@ -694,9 +701,9 @@ class Console(JunosConsole):
         return ''
 
     def vrp_display(self, command, low):
-        """A display command typed in a VRP view runs at once. At the top of system view the lines typed so far take
-        effect first (each does on VRP); inside a view its block still waits for quit. « display this »: the view's
-        configuration, with what was typed in it."""
+        """A display (or ping, tracert) command typed in a VRP view runs at once. At the top of system view the lines typed
+        so far take effect first (each does on VRP); inside a view its block still waits for quit. « display this »: the
+        view's configuration, with what was typed in it."""
         if low == 'display this':
             return self.vrp_this()
         applied = self.apply(quiet=True) if self.context is None else ''

@@ -36,6 +36,10 @@ class FakeManager:
         return {'node': name, 'destination': destination,
                 'replies': [{'ok': True, 'ttl': 63, 'time_ms': 0.4, 'sequence': i} for i in range(count)]}
 
+    def trace_node(self, name, destination):
+        probe = {'address': destination, 'time_ms': 0.4, 'flag': None}
+        return {'node': name, 'destination': destination, 'hops': [{'ttl': 1, 'probes': [probe] * 3}], 'reached': True}
+
     def configure_routing(self, name, node):
         from network_labs.appliances.guest_startup import LIVE_ROUTING
         current = next(n for n in self.spec['nodes'] if n['name'] == name)
@@ -220,6 +224,22 @@ class CatalogueHelpTest(unittest.TestCase):
         self.assertIn('IP Address/Mask', console.line('display ip interface brief'))  # from system view, at once
         self.assertIn('#\n sysname R1\n#', console.line('display this'))  # system view: the whole configuration
         self.assertEqual(console.prompt(), '[R1]')
+        # ping and tracert run from any view too, and are no configuration line either
+        self.assertIn('Reply from 192.0.2.10: bytes=56 Sequence=1 ttl=63 time=1 ms', console.line('ping 192.0.2.10'))
+        self.assertEqual(console.line('tracert 192.0.2.10').splitlines()[1], ' 1 192.0.2.10 1 ms  1 ms  1 ms')
+        self.assertFalse(console.line('quit').startswith('%'))
+        self.assertEqual(console.prompt(), '<R1>')
+
+    def test_routeros_root_menu_takes_commands_without_the_slash(self):
+        console = self.console({'R1': 'mikrotik-ccr'})
+        self.assertEqual(console.line('ip address print'), console.line('/ip address print'))
+        self.assertIn('sent=2 received=2 packet-loss=0% min-rtt=0ms', console.line('ping 192.0.2.10 count=2'))
+        self.assertEqual(console.line('tool traceroute 192.0.2.10').splitlines()[1].split(), ['1', '192.0.2.10', '0%', '3', '0.4ms',
+                                                                                             '0.4', '0.4', '0.4', '0'])
+        console.line('ip route add dst-address=10.99.0.0/16 gateway=203.0.113.2')
+        self.assertIn('10.99.0.0/16', str(console.manager().changes))
+        with self.assertRaises(EOFError):
+            console.line('/quit')
 
     def test_unknown_topic_lists_the_topics(self):
         self.assertIn('Interfaces', self.console().line('help pizza'))

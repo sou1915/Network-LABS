@@ -1,9 +1,10 @@
-"""traceroute / tracert: BusyBox probes parsed, three per hop, printed as IOS, Huawei, BusyBox and a Windows PC print them;
-the stopped lab's trace from the network model."""
+"""traceroute / tracert: BusyBox probes parsed, three per hop, printed as IOS, Huawei, Junos, EOS, PAN-OS, FortiOS,
+MikroTik, BusyBox and a Windows PC print them; the stopped lab's trace from the network model."""
 import unittest
 
 from network_labs.appliances import guest_console, trace
 from network_labs.appliances.draft_lab import DraftLab
+from network_labs.appliances.microvm import router_chain_example
 from network_labs.appliances.spec import validate
 
 from tests.test_rip import TYPED, chain
@@ -58,6 +59,14 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(trace.parse('vrp', 'tracert 10.0.0.9'), (True, '10.0.0.9'))
         self.assertEqual(trace.parse('host', 'tracert 10.0.0.9'), (True, '10.0.0.9'))
         self.assertEqual(trace.parse('host', 'traceroute -n 10.0.0.9'), (True, '10.0.0.9'))
+        self.assertEqual(trace.parse('junos', 'traceroute 10.0.0.9 no-resolve'), (True, '10.0.0.9'))
+        self.assertEqual(trace.parse('junos', 'traceroute no-resolve 10.0.0.9'), (True, '10.0.0.9'))
+        self.assertEqual(trace.parse('panos', 'traceroute host 10.0.0.9'), (True, '10.0.0.9'))
+        self.assertEqual(trace.parse('panos', 'traceroute 10.0.0.9'), (False, None))  # PAN-OS wants « host »
+        self.assertEqual(trace.parse('fortios', 'execute traceroute 10.0.0.9'), (True, '10.0.0.9'))
+        self.assertEqual(trace.parse('routeros', '/tool traceroute address=10.0.0.9'), (True, '10.0.0.9'))
+        self.assertEqual(trace.unknown('junos', 'traceroute serveur no-resolve'), 'traceroute: unknown host serveur')
+        self.assertEqual(trace.unknown('fortios', 'execute traceroute serveur'), 'traceroute: unknown host serveur')
 
 
 class TextTest(unittest.TestCase):
@@ -72,6 +81,43 @@ class TextTest(unittest.TestCase):
                          '  1    <1 ms    <1 ms    <1 ms  192.168.1.1\n'
                          '  2     *        *        *     Request timed out.\n'
                          '  3    <1 ms    <1 ms    <1 ms  192.168.3.10\n\nTrace complete.')
+
+    def test_junos_eos_pan_os_and_fortios_print_freebsd_and_linux_traceroute(self):
+        walked = result('10.0.12.2', None, '192.168.3.10')
+        self.assertEqual(trace.text('junos', walked, 'traceroute 192.168.3.10').splitlines(),
+                         ['traceroute to 192.168.3.10 (192.168.3.10), 15 hops max, 40 byte packets',
+                          ' 1  10.0.12.2 (10.0.12.2)  0.400 ms  0.400 ms  0.400 ms', ' 2  * * *',
+                          ' 3  192.168.3.10 (192.168.3.10)  0.400 ms  0.400 ms  0.400 ms'])
+        self.assertEqual(trace.text('junos', walked, 'traceroute 192.168.3.10 no-resolve').splitlines()[1],
+                         ' 1  10.0.12.2  0.400 ms  0.400 ms  0.400 ms')
+        self.assertEqual(trace.text('fortios', walked, 'execute traceroute 192.168.3.10').splitlines()[:2],
+                         ['traceroute to 192.168.3.10 (192.168.3.10), 15 hops max, 3 probe packets per hop, 84 byte packets',
+                          ' 1  10.0.12.2  0.400 ms  0.400 ms  0.400 ms'])
+        for syntax, command in (('panos', 'traceroute host 192.168.3.10'), ('eos', 'traceroute 192.168.3.10')):
+            self.assertEqual(trace.text(syntax, walked, command).splitlines()[:2],
+                             ['traceroute to 192.168.3.10 (192.168.3.10), 15 hops max, 60 byte packets',
+                              ' 1  10.0.12.2 (10.0.12.2)  0.400 ms  0.400 ms  0.400 ms'])
+        # Probes of one hop answered by two routers: each is named where it starts; a lost probe is a star, a flag follows its time.
+        split = {'destination': '192.168.3.10', 'reached': False, 'hops': [{'ttl': 1, 'probes': [
+            {'address': '10.0.12.2', 'time_ms': 1.5, 'flag': None}, {'address': None, 'time_ms': None, 'flag': None},
+            {'address': '10.0.13.2', 'time_ms': 2.25, 'flag': '!H'}]}]}
+        self.assertEqual(trace.unix_text(split, '15 hops max, 60 byte packets', resolve=False).splitlines()[1],
+                         ' 1  10.0.12.2  1.500 ms * 10.0.13.2  2.250 ms !H')
+
+    def test_mikrotik_prints_a_table_of_hops(self):
+        self.assertEqual(trace.text('routeros', result('10.0.12.2', None, '192.168.3.10'), '/tool traceroute 192.168.3.10'),
+                         ' # ADDRESS                          LOSS SENT    LAST     AVG    BEST   WORST STD-DEV STATUS\n'
+                         ' 1 10.0.12.2                          0%    3   0.4ms     0.4     0.4     0.4       0\n'
+                         ' 2                                  100%    3 timeout\n'
+                         ' 3 192.168.3.10                       0%    3   0.4ms     0.4     0.4     0.4       0')
+        mixed = {'destination': '192.168.3.10', 'reached': False, 'hops': [
+            {'ttl': 1, 'probes': [{'address': '10.0.12.2', 'time_ms': 1.5, 'flag': None},
+                                  {'address': '10.0.12.2', 'time_ms': 11.62, 'flag': None},
+                                  {'address': None, 'time_ms': None, 'flag': None}]},
+            {'ttl': 2, 'probes': [{'address': '10.0.23.2', 'time_ms': 2.0, 'flag': '!N'}] * 3}]}
+        self.assertEqual(trace.routeros_text(mixed).splitlines()[1:],
+                         [' 1 10.0.12.2                         33%    3 timeout     6.6     1.5    11.6     5.1',
+                          ' 2 10.0.23.2                          0%    3     2ms       2       2       2       0 net unreachable'])
 
     def test_busybox_and_huawei(self):
         self.assertEqual(trace.busybox_text(result('192.168.1.1', None)).splitlines()[1:],
@@ -114,6 +160,36 @@ class DraftTraceTest(unittest.TestCase):
             pinged = self.type('PC1', f'ping -c 2 {address}')[0].splitlines()
             self.assertEqual(pinged[1:3], [f'64 bytes from {address}: seq={n} ttl={ttl} time=1.000 ms' for n in range(2)])
             self.assertEqual(pinged[-1], 'round-trip min/avg/max = 1.000/1.000/1.000 ms')
+
+
+class VendorTraceTest(unittest.TestCase):
+    """Each brand's traceroute from R1 of the router chain (two hops to VM3), answered by the stopped lab."""
+    def console(self, model):
+        spec = router_chain_example('/k', '/d')
+        node = next(n for n in spec['nodes'] if n['name'] == 'R1')
+        node['model'] = model
+        if model in ('fortigate', 'palo-alto'):
+            node.update(role='firewall', firewall={'default': 'accept', 'stateful': True, 'rules': [], 'nat': []})
+        box = {'spec': validate(spec)}
+        lab = DraftLab(lambda: box['spec'], lambda changed: box.update(spec=validate(changed)))
+        return guest_console.Console('chain', 'R1', lambda name: lab)
+
+    def test_each_brand_traces_in_its_own_layout(self):
+        resolved = ' 2  198.51.100.20 (198.51.100.20)  1.000 ms  1.000 ms  1.000 ms'
+        cases = {'juniper-mx204': ('traceroute 198.51.100.20', resolved),
+                 'palo-alto': ('traceroute host 198.51.100.20', resolved),
+                 'arista-7280r': ('traceroute 198.51.100.20', resolved),
+                 'fortigate': ('execute traceroute 198.51.100.20', ' 2  198.51.100.20  1.000 ms  1.000 ms  1.000 ms'),
+                 'mikrotik-ccr': ('/tool traceroute 198.51.100.20',
+                                  ' 2 198.51.100.20                      0%    3     1ms       1       1       1       0')}
+        for model, (command, last) in cases.items():
+            with self.subTest(model=model):
+                console = self.console(model)
+                traced = console.line(command).splitlines()
+                self.assertEqual((len(traced), traced[-1]), (3, last))
+                self.assertNotEqual(console.mode, 'config')  # RouterOS: « /tool traceroute » changes nothing
+        self.assertEqual(self.console('juniper-mx204').line('traceroute serveur'), 'traceroute: unknown host serveur')
+        self.assertEqual(self.console('mikrotik-ccr').line('/tool traceroute serveur'), 'invalid value for argument address')
 
 
 if __name__ == '__main__':

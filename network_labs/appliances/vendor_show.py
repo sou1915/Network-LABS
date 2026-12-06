@@ -836,42 +836,57 @@ def ping_text(node, result):
         if times:
             lines.append(f'    round-trip min/avg/max = {max(1, round(low))}/{max(1, round(mean))}/{max(1, round(high))} ms')
         return '\n'.join(lines)
-    if syntax == 'routeros':
-        lines = [f'  SEQ HOST{" " * 37}SIZE TTL TIME       STATUS']
+    if syntax == 'routeros':  # RouterOS 6: whole milliseconds (0ms on a LAN), the status column empty for a reply
+        lines = [f'{"SEQ":>5} {"HOST":<40} SIZE TTL TIME  STATUS']
         for reply in replies:
             if reply['ok']:
-                lines.append(f'{reply["sequence"]:>5} {destination:<40}{56:>5} {reply["ttl"]:>3} {round(reply["time_ms"] * 1000)}us')
+                lines.append(f'{reply["sequence"]:>5} {destination:<40} {56:>4} {reply["ttl"]:>3} {int(reply["time_ms"])}ms')
             else:
-                lines.append(f'{reply["sequence"]:>5} {destination:<40}{"":>5} {"":>3} {"":<10} timeout')
+                lines.append(f'{reply["sequence"]:>5} {destination:<40} {"":>4} {"":>3} {"":<5} timeout')
         summary = f'    sent={sent} received={received} packet-loss={loss}%'
         if times:
-            summary += f' min-rtt={round(low * 1000)}us avg-rtt={round(mean * 1000)}us max-rtt={round(high * 1000)}us'
+            summary += f' min-rtt={int(low)}ms avg-rtt={int(mean)}ms max-rtt={int(high)}ms'
         return '\n'.join(lines + [summary])
     deviation = (sum((t - mean) ** 2 for t in times) / len(times)) ** 0.5 if times else 0
-    if syntax == 'eos':  # EOS runs Linux' ping: 72-byte payload, sequence from 1, lost echoes print nothing
-        lines = [f'PING {destination} ({destination}) 72(100) bytes of data.']
-        lines += [f'80 bytes from {destination}: icmp_seq={r["sequence"] + 1} ttl={r["ttl"]} time={r["time_ms"]:.3f} ms'
+    if syntax in ('eos', 'panos'):  # Linux' ping (iputils): sequence from 1, a lost echo prints nothing
+        size = 72 if syntax == 'eos' else 56  # EOS sends 72 bytes of data, back to back (its total time stays small)
+        elapsed = max(0, sent - 1) if syntax == 'eos' else (sent - 1) * 1000 + round(mean)
+        lines = [f'PING {destination} ({destination}) {size}({size + 28}) bytes of data.']
+        lines += [f'{size + 8} bytes from {destination}: icmp_seq={r["sequence"] + 1} ttl={r["ttl"]} time={_iputils_time(r["time_ms"])} ms'
                   for r in replies if r['ok']]
         lines += ['', f'--- {destination} ping statistics ---',
-                  f'{sent} packets transmitted, {received} received, {loss}% packet loss, time {max(0, sent - 1)}ms']
+                  f'{sent} packets transmitted, {received} received, {loss}% packet loss, time {elapsed}ms']
         if times:
             lines.append(f'rtt min/avg/max/mdev = {low:.3f}/{mean:.3f}/{high:.3f}/{deviation:.3f} ms')
         return '\n'.join(lines)
-    # Junos, FortiOS and PAN-OS print the BSD layout; Junos' « rapid » prints one ! or . per echo.
+    # Junos (FreeBSD's ping) and FortiOS: « 56 data bytes », sequence from 0, a lost echo prints nothing (only macOS says
+    # « Request timeout »); FortiOS gives times to a tenth; Junos' « rapid » prints one ! or . per echo.
+    places = 1 if syntax == 'fortios' else 3
     lines = [f'PING {destination} ({destination}): 56 data bytes']
     if result.get('rapid'):
         lines.append(''.join('!' if r['ok'] else '.' for r in replies))
     else:
-        for reply in replies:
-            lines.append(f'64 bytes from {destination}: icmp_seq={reply["sequence"]} ttl={reply["ttl"]} time={reply["time_ms"]:.3f} ms'
-                         if reply['ok'] else f'Request timeout for icmp_seq {reply["sequence"]}')
+        lines += [f'64 bytes from {destination}: icmp_seq={r["sequence"]} ttl={r["ttl"]} time={r["time_ms"]:.{places}f} ms'
+                  for r in replies if r['ok']]
         lines.append('')
     lines += [f'--- {destination} ping statistics ---', f'{sent} packets transmitted, {received} packets received, {loss}% packet loss']
     if times and syntax == 'junos':
         lines.append(f'round-trip min/avg/max/stddev = {low:.3f}/{mean:.3f}/{high:.3f}/{deviation:.3f} ms')
     elif times:
-        lines.append(f'round-trip min/avg/max = {low:.3f}/{mean:.3f}/{high:.3f} ms')
+        lines.append(f'round-trip min/avg/max = {low:.{places}f}/{mean:.{places}f}/{high:.{places}f} ms')
     return '\n'.join(lines)
+
+
+def _iputils_time(time_ms):
+    """A reply time as iputils' ping prints it, three significant digits: 0.612, 1.00, 17.0, 170."""
+    micro = round(time_ms * 1000)
+    if micro >= 99950:
+        return str((micro + 500) // 1000)
+    if micro >= 9995:
+        return f'{(micro + 50) // 1000}.{(micro + 50) % 1000 // 100}'
+    if micro >= 1000:
+        return f'{(micro + 5) // 1000}.{(micro + 5) % 1000 // 10:02d}'
+    return f'0.{micro:03d}'
 
 
 # ---- firewall sessions ----

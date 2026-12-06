@@ -6,6 +6,10 @@ without a route with net unreachable (!N). walk() asks three probes per hop, as 
 the first stays silent. A stopped lab answers from the network model (the path a probe would take, each router's
 address on the port it arrives by). Unlike a real IOS, which goes on to 30 hops until Ctrl+Shift+6, the trace stops
 after a few silent hops in a row: the terminal waits for the whole answer.
+
+Each device prints the same hops its own way: IOS « msec », Huawei « tracert », Junos FreeBSD's traceroute, EOS and
+PAN-OS Linux' (« address (address) »: no name to show without reverse DNS), FortiOS its own header, MikroTik a table
+(« /tool traceroute », the rows after three probes, as count=3 leaves them), a PC BusyBox or Windows' tracert.
 """
 import ipaddress
 import re
@@ -13,7 +17,13 @@ import re
 MAX_HOPS = 15
 SILENT_STOP = 3
 _IOS = r'tr(?:a(?:c(?:e(?:r(?:o(?:u(?:t(?:e)?)?)?)?)?)?)?)?'  # tr … traceroute, as IOS abbreviates it
-SYNTAX = {'ios': rf'{_IOS}(?: ip)? (\S+)', 'eos': r'traceroute (\S+)', 'vrp': r'tracert (\S+)'}
+SYNTAX = {'ios': rf'{_IOS}(?: ip)? (\S+)', 'eos': r'traceroute (\S+)', 'vrp': r'tracert (\S+)',
+          'junos': r'traceroute (?:no-resolve )?(\S+)(?: no-resolve)?', 'panos': r'traceroute host (\S+)',
+          'fortios': r'execute traceroute (\S+)', 'routeros': r'/tool traceroute (?:address=)?(\S+)'}
+# After « traceroute to A (A), », as each one goes on: Junos FreeBSD's, EOS and PAN-OS Linux', FortiOS its own.
+UNIX_HEADERS = {'junos': '{} hops max, 40 byte packets', 'eos': '{} hops max, 60 byte packets',
+                'panos': '{} hops max, 60 byte packets', 'fortios': '{} hops max, 3 probe packets per hop, 84 byte packets'}
+ROUTEROS_STATUS = {'!N': 'net unreachable', '!H': 'host unreachable', '!X': 'admin prohibited', '!P': 'protocol unreachable'}
 
 
 def probe(code, output):
@@ -143,19 +153,81 @@ def windows_text(result, french=False):
     return '\n'.join(lines)
 
 
+def unix_text(result, header, resolve):
+    """FreeBSD's and Linux' traceroute: « ttl  address (address)  time ms … » (the address alone with no-resolve, or on
+    FortiOS), « * » for a silent probe, the address again when a probe of the hop answers from another router."""
+    destination = result['destination']
+    lines = [f'traceroute to {destination} ({destination}), {header}']
+    for hop in result['hops']:
+        line, last = f'{hop["ttl"]:>2} ', None
+        for p in hop['probes']:
+            if p['address'] is None:
+                line += ' *'
+                continue
+            if p['address'] != last:
+                line += f' {p["address"]} ({p["address"]})' if resolve else f' {p["address"]}'
+                last = p['address']
+            line += f'  {p["time_ms"]:.3f} ms' + (f' {p["flag"]}' if p['flag'] else '')
+        lines.append(line)
+    return '\n'.join(lines)
+
+
+def _ros_number(value):
+    """A time as RouterOS shows it: one decimal at most (0.4, 1, 11.6)."""
+    return f'{value:.1f}'.rstrip('0').rstrip('.')
+
+
+def _ros_row(*cells):
+    number, address, *rest = cells
+    middle = ' '.join(f'{cell:>{width}}' for cell, width in zip(rest[:-1], (4, 4, 7, 7, 7, 7, 7)))
+    return f'{number:>2} {address:<32} {middle} {rest[-1]}'.rstrip()
+
+
+def routeros_text(result):
+    """« /tool traceroute » on RouterOS 6: one row per hop, its loss, the last time, then average, best, worst and
+    standard deviation (ms); a silent hop reads 100% and timeout."""
+    lines = [_ros_row('#', 'ADDRESS', 'LOSS', 'SENT', 'LAST', 'AVG', 'BEST', 'WORST', 'STD-DEV', 'STATUS')]
+    for hop in result['hops']:
+        probes = hop['probes']
+        times = [p['time_ms'] for p in probes if p['address'] is not None]
+        loss = f'{round(100 * (len(probes) - len(times)) / len(probes))}%'
+        status = ROUTEROS_STATUS.get(next((p['flag'] for p in probes if p['flag']), None), '')
+        if not times:
+            lines.append(_ros_row(hop['ttl'], '', loss, len(probes), '' if status else 'timeout', '', '', '', '', status))
+            continue
+        mean = sum(times) / len(times)
+        deviation = (sum((t - mean) ** 2 for t in times) / len(times)) ** 0.5
+        last = probes[-1]['time_ms'] if probes[-1]['address'] is not None else None
+        lines.append(_ros_row(hop['ttl'], _first(hop), loss, len(probes), 'timeout' if last is None else f'{_ros_number(last)}ms',
+                              _ros_number(mean), _ros_number(min(times)), _ros_number(max(times)), _ros_number(deviation),
+                              status))
+    return '\n'.join(lines)
+
+
 def text(syntax, result, command='', french=False):
     if syntax == 'ios':
         return ios_text(result)
     if syntax == 'vrp':
         return vrp_text(result)
+    if syntax == 'routeros':
+        return routeros_text(result)
+    if syntax in UNIX_HEADERS:  # FortiOS prints addresses only; Junos too with « no-resolve »
+        resolve = syntax != 'fortios' and 'no-resolve' not in command.lower().split()
+        return unix_text(result, UNIX_HEADERS[syntax].format(MAX_HOPS), resolve)
     if syntax == 'host' and command.split()[0].lower() == 'tracert':
         return windows_text(result, french)
     return busybox_text(result)
 
 
-def unknown(syntax):
+def unknown(syntax, command=''):
+    """The reply to a traceroute whose destination is no IPv4 address (a router resolves no name here)."""
     if syntax == 'ios':
         return '% Unrecognized host or address, or protocol not running.'
     if syntax == 'vrp':
         return 'Error: The host name or IP address is invalid.'
+    if syntax == 'routeros':
+        return 'invalid value for argument address'
+    if syntax in ('junos', 'fortios', 'panos'):
+        match = re.fullmatch(SYNTAX[syntax], ' '.join(command.split()), re.IGNORECASE)
+        return f'traceroute: unknown host {match[1] if match else ""}'.rstrip()
     return 'traceroute: bad address'

@@ -345,6 +345,8 @@ CATALOGUES = {
         ('Vérification', 'user', 'display ip interface brief', 'Les ports, leur adresse et leur état.',
          ['display ip interface brief'], ALL),
         ('Vérification', 'user', 'display ip routing-table', 'La table de routage réelle.', ['display ip routing-table'], ALL),
+        ('Vérification', 'user', 'display arp', 'La table ARP : les adresses du routeur (I) et les voisines apprises (D).',
+         ['display arp'], ALL),
         ('Vérification', 'user', 'ping A.B.C.D', 'Envoyer des échos ICMP depuis ce nœud.', ['ping {gw}'], ALL),
         ('Vérification', 'user', 'tracert A.B.C.D', 'Le chemin jusqu’à la destination, routeur par routeur.', ['tracert {gw}'], ALL),
         ('Système', 'system', 'sysname NOM', 'Nom de l’équipement (il doit rester celui du lab).', ['sysname {name}'], ALL),
@@ -424,11 +426,15 @@ CATALOGUES = {
         ('Vérification', 'operational', 'show version', 'Le nom, le modèle et la version de Junos.', ['show version'], ALL),
         ('Vérification', 'operational', 'show interfaces terse', 'Les ports, leur adresse et leur état.', ['show interfaces terse'], ALL),
         ('Vérification', 'operational', 'show route', 'La table de routage réelle.', ['show route'], ALL),
+        ('Vérification', 'operational', 'show arp [no-resolve]', 'La table ARP : adresses voisines apprises et leur MAC.',
+         ['show arp'], ALL),
         ('Vérification', 'operational', 'show route | match TEXTE', 'Filtrer une sortie : match, except, find, last N, count.',
          ['show route | match {gw}'], ALL),
         ('Vérification', 'operational', 'ping A.B.C.D', 'Envoyer des échos ICMP.', ['ping {gw}'], ALL),
         ('Vérification', 'operational', 'ping A.B.C.D count N', 'N échos (1 à 100).', ['ping {gw} count 3'], ALL),
         ('Vérification', 'operational', 'ping A.B.C.D rapid', 'Un ! par écho reçu, un . par écho perdu.', ['ping {gw} rapid'], ALL),
+        ('Vérification', 'operational', 'traceroute A.B.C.D [no-resolve]', 'Le chemin jusqu’à la destination, routeur par routeur.',
+         ['traceroute {gw}'], ALL),
         ('Système', 'configuration', 'set system host-name NOM', 'Nom (il doit rester celui du lab).',
          ['set system host-name {name}'], ALL),
         ('Interfaces', 'configuration', 'set interfaces PORT unit 0 family inet address A.B.C.D/N', 'Adresse IPv4 du port.',
@@ -486,7 +492,11 @@ CATALOGUES = {
         ('Vérification', 'operational', 'show config running', 'La configuration courante (lignes set).', ['show config running'], 'F'),
         ('Vérification', 'operational', 'show interface all', 'Les ports et leur adresse.', ['show interface all'], 'F'),
         ('Vérification', 'operational', 'show routing route', 'La table de routage réelle.', ['show routing route'], 'F'),
+        ('Vérification', 'operational', 'show arp all', 'La table ARP : adresses voisines apprises et leur MAC.', ['show arp all'],
+         'F'),
         ('Vérification', 'operational', 'ping host A.B.C.D', 'Envoyer des échos ICMP.', ['ping host {gw}'], 'F'),
+        ('Vérification', 'operational', 'traceroute host A.B.C.D', 'Le chemin jusqu’à la destination, routeur par routeur.',
+         ['traceroute host {gw}'], 'F'),
         ('Système', 'configuration', 'set deviceconfig system hostname NOM', 'Nom (il doit rester celui du lab).',
          ['set deviceconfig system hostname {name}'], 'F'),
         ('Interfaces', 'configuration', 'set network interface ethernet PORT layer3 ip A.B.C.D/N', 'Adresse IPv4 du port.',
@@ -514,7 +524,11 @@ CATALOGUES = {
         ('Vérification', 'exec', 'get system interface', 'Les ports et leur adresse.', ['get system interface'], 'F'),
         ('Vérification', 'exec', 'get router info routing-table all', 'La table de routage réelle.',
          ['get router info routing-table all'], 'F'),
+        ('Vérification', 'exec', 'get system arp', 'La table ARP : adresses voisines apprises et leur MAC.', ['get system arp'],
+         'F'),
         ('Vérification', 'exec', 'execute ping A.B.C.D', 'Envoyer des échos ICMP.', ['execute ping {gw}'], 'F'),
+        ('Vérification', 'exec', 'execute traceroute A.B.C.D', 'Le chemin jusqu’à la destination, routeur par routeur.',
+         ['execute traceroute {gw}'], 'F'),
         ('Système', 'config', 'config system global / set hostname NOM / end', 'Nom (il doit rester celui du lab).',
          ['config system global', 'set hostname {name}', 'end'], 'F'),
         ('Interfaces', 'config', 'config system interface / edit PORT / set ip A.B.C.D MASQUE / next / end', 'Adresse IPv4 du port.',
@@ -546,7 +560,10 @@ CATALOGUES = {
         ('Vérification', 'exec', '/interface print', 'Les ports et leur état.', ['/interface print'], 'RS'),
         ('Vérification', 'exec', '/ip address print', 'Les adresses des ports.', ['/ip address print'], 'RS'),
         ('Vérification', 'exec', '/ip route print', 'La table de routage réelle.', ['/ip route print'], 'RS'),
+        ('Vérification', 'exec', '/ip arp print', 'La table ARP : adresses voisines apprises et leur MAC.', ['/ip arp print'], 'RS'),
         ('Vérification', 'exec', '/ping A.B.C.D', 'Envoyer des échos ICMP.', ['/ping {gw}'], 'RS'),
+        ('Vérification', 'exec', '/tool traceroute A.B.C.D', 'Le chemin jusqu’à la destination : un saut par ligne, sa perte et '
+         'ses temps.', ['/tool traceroute {gw}'], 'RS'),
         ('Système', 'config', '/system identity set name=NOM', 'Nom (il doit rester celui du lab).',
          ['/system identity set name={name}'], 'RS'),
         ('Interfaces', 'config', '/ip address add address=A.B.C.D/N interface=PORT', 'Adresse IPv4 du port (appliquée aussitôt).',
@@ -840,15 +857,16 @@ def completions(node, mode, buffer):
 def show_commands(syntax):
     """Every show command the catalogue lists for SYNTAX (tests check each against vendor_show)."""
     return [e[4][0] for e in CATALOGUES[syntax] if e[1] in ('exec', 'user', 'operational')
-            and e[4][0].startswith(('show ', 'display ', 'get ', '/')) and not e[4][0].startswith('/ping')]
+            and e[4][0].startswith(('show ', 'display ', 'get ', '/')) and not e[4][0].startswith(('/ping', '/tool traceroute'))]
 
 
 def check_known_shows():
     """Show commands the catalogue lists that the show code does not answer (empty when consistent)."""
     missing = []
     from .ios_exec import SHOWS
+    from .vendor_arp import COMMANDS as ARP
     running = {'show running-config', 'display current-configuration', 'show configuration', 'show config running',
-               'show full-configuration', '/export', *SHOWS}
+               'show full-configuration', '/export', *SHOWS, *(command for commands in ARP.values() for command in commands)}
     for syntax in CATALOGUES:
         if syntax == 'shell':
             continue
