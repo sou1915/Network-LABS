@@ -31,6 +31,15 @@ class CanvasDragTest(unittest.TestCase):
         canvas = self.window.canvas
         return [item for item in canvas.find_withtag(tag) if canvas.itemcget(item, 'state') != 'hidden']
 
+    def test_the_device_card_counts_one_port_in_the_singular(self):
+        window = self.window
+        window.nodes.selection_set('VM2')  # a PC: one port, cabled to R1
+        window.refresh_overview(next(n for n in window.graph['nodes'] if n['name'] == 'VM2'))
+        self.assertTrue(window.selected_details.get().startswith('1 port · 1 câblé · micro-VM'))
+        chips = [window.overview_header.itemcget(item, 'text') for item in window.overview_header.find_all()
+                 if window.overview_header.type(item) == 'text']
+        self.assertIn('1 port', chips)
+
     def test_the_grid_is_a_few_lines_not_a_canvas_item_per_dot(self):
         canvas = self.window.canvas
         self.assertLess(len(canvas.find_withtag('grid')), 120)
