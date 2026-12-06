@@ -640,8 +640,8 @@ class Console(JunosConsole):
         if re.fullmatch(r'(show|sh) (running-config|run|configuration|full-configuration)|display current-configuration'
                         r'|show config running|/export', low):
             node = self.node()
-            with self.manager().locked() as manager:
-                return vendor_config.render(manager.read()['spec'], node['name'])
+            with self.manager().locked() as manager:  # the prompt comes on the next line, no empty line before it
+                return vendor_config.render(manager.read()['spec'], node['name']).rstrip('\n')
         traced = self.traceroute(self.syntax, command)
         if traced is not None:
             return traced
@@ -724,7 +724,7 @@ class Console(JunosConsole):
             section = line[1:] if line.startswith('/') else section
             if line.startswith('#') and section is None or section is not None and (section + ' ').startswith(menu + ' '):
                 kept.append(line)
-        return '\n'.join(kept) + '\n'
+        return '\n'.join(kept)
 
     def entering(self, low):
         """True when LOW starts configuration (and switches mode), for the dialects that have a configuration mode."""

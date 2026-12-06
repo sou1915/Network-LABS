@@ -150,6 +150,14 @@ class TerminalTest(unittest.TestCase):
         ros.line('system identity')
         self.assertEqual([ros.line('print'), ros.line('ip address print')], ['  name: R1', 'bad command name ip (line 1 column 1)'])
 
+    def test_a_configuration_listing_ends_on_its_last_line(self):
+        cases = {'huawei-ar6120': ('display current-configuration', 'return'), 'fortigate': ('show full-configuration', 'end'),
+                 'palo-alto': ('show config running', 'nexthop ip-address 203.0.113.2'),
+                 'mikrotik-ccr': ('/export', 'add dst-address=198.51.100.0/24 gateway=203.0.113.2')}
+        for model, (command, last) in cases.items():
+            with self.subTest(model=model):
+                self.assertRegex(self.console(model).line(command), re.escape(last) + r'\Z')  # then the prompt, at once
+
     def test_shortened_words_on_routeros_fortios_and_junos(self):
         self.assertIn('192.0.2.1/24', self.console('mikrotik-ccr').line('/ip ad pr'))
         self.assertIn('name: port1', self.console('fortigate').line('get sys int'))
