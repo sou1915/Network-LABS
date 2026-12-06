@@ -241,7 +241,7 @@ def windows_ping(console, words):
         address = found[0]
     result = console.ping(address, count=count)
     shown = f'{target} [{address}]' if target != address else address
-    lines = [f'Envoi d’une requête \'Ping\'  {shown} avec 32 octets de données :']
+    lines = ['', f'Envoi d’une requête \'Ping\'  {shown} avec 32 octets de données :']  # after an empty line, as Windows
     times = []
     for reply in result['replies']:
         if reply['ok']:
@@ -265,8 +265,9 @@ def windows_nslookup(console, name, server=None):
     spec = console.spec_now()
     node = console.node(spec)
     server = server or guest_services.resolver(spec, node)
-    if server is None:
-        return '*** Le serveur par défaut n’est pas disponible\nServeur :  UnKnown\nAddress:  127.0.0.1'
+    if server is None:  # no DNS server on the PC: nslookup asks 127.0.0.1, where nothing answers
+        return ('*** Les serveurs par défaut ne sont pas disponibles\nServeur :   UnKnown\nAddress:  127.0.0.1\n\n'
+                f'*** UnKnown ne parvient pas à trouver {name} : No response from server')
     reply = console.service('resolve', [server, name])
     if reply is None:
         rows, error = guest_services.model_resolve(spec, console.name, server, name)

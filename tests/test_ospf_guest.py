@@ -2,6 +2,7 @@
 import copy
 import importlib.util
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -154,7 +155,7 @@ class VendorTest(unittest.TestCase):
                 self.assertEqual(apply(spec, name, render(spec, name)), spec)
         self.assertIn(' network 203.0.113.0 0.0.0.3 area 0', render(spec, 'R1'))
         self.assertIn('set protocols ospf area 0.0.0.0 interface xe-0/0/0.0 interface-type p2p', render(spec, 'R2'))
-        self.assertIn(' silent-interface GE0/0/1', render(spec, 'R3'))
+        self.assertIn(' silent-interface GigabitEthernet0/0/1', render(spec, 'R3'))  # VRP writes its ports in full
 
     def test_student_entry_in_ios_junos_vrp_and_eos(self):
         bare = copy.deepcopy(lab())
@@ -218,6 +219,21 @@ class ShowTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'OSPF n’est pas configuré'):
             vendor_show.show(node, plain, 'show ip ospf neighbor')
 
+
+    def test_mikrotik_and_arista_list_what_ospf_learned_with_every_route_by_network(self):
+        """« /ip route print » listed connected and static routes only: OSPF's are there too (ADo, distance 110). Both
+        tables go by network, as the devices print them."""
+        rows = {'mikrotik-ccr': ('/ip route print', r'\n 1 ADo  198\.51\.100\.0/24 +203\.0\.113\.2 +110\n'),
+                'arista-7280r': ('show ip route', r'\n O {8}198\.51\.100\.0/24 \[110/20\] via 203\.0\.113\.2, Ethernet2\n')}
+        for model, (command, row) in rows.items():
+            with self.subTest(model=model):
+                spec = lab()
+                spec['nodes'][0]['model'] = model
+                node = validate(spec)['nodes'][0]
+                text = vendor_show.show(node, self.observation(node), command)
+                self.assertRegex(text, row)
+                networks = re.findall(r'\d+\.\d+\.\d+\.\d+/\d+', text)
+                self.assertEqual(networks, ['192.0.2.0/24', '198.51.100.0/24', '203.0.113.0/30'])
 
 
 @unittest.skipUnless(importlib.util.find_spec('tkinter'), 'tkinter required for the workbench layout')

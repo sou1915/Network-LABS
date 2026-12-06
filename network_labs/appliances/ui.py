@@ -181,13 +181,16 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         lower.add(self.dock,weight=3)
         self.activity_book=ttk.Notebook(lower,height=155,style='Native.TNotebook')
         lower.add(self.activity_book,weight=2)
-        activity_card=SoftPanel(self.activity_book,BG)
+        # The events' card belongs to the pane: their own column beside the log, or its third tab when narrow (fit_log_tabs).
+        activity_card=self.activity_card=SoftPanel(lower,BG)
         self.activity_book.add(activity_card,text='Événements')
+        lower.bind('<Configure>',self.fit_log_tabs,add='+')
         activity=activity_card.inner
         self.activity=ttk.Treeview(activity,columns=('time','action','result'),show='headings',height=5,style='Native.Treeview')
-        for key,title,width in [('time','Heure',75),('action','Opération',85),('result','Résultat observé',280)]:
-            self.activity.heading(key,text=title)
-            self.activity.column(key,width=width,minwidth=60)
+        # The time and the operation (« simulation » the longest) keep their width; the result takes what is left.
+        for key,title,width in [('time','Heure',72),('action','Opération',96),('result','Résultat observé',280)]:
+            self.activity.heading(key,text=title,anchor='w')
+            self.activity.column(key,width=width,minwidth=width if key!='result' else 120,stretch=key=='result')
         self.activity.tag_configure('failed',foreground=RED)
         self.activity.tag_configure('passed',foreground=TEAL)
         self.activity.tag_configure('empty',foreground=MUTED)
@@ -222,7 +225,7 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         self.editor_tab=ttk.Frame(self.tabs)
         diagnostics=self.tools_tab=ttk.Frame(self.tabs)
         self.output_tab=ttk.Frame(self.dock)
-        self.dock.add(self.output_tab,text='Diagnostic réseau · lecture seule')
+        self.dock.add(self.output_tab,text='Diagnostic réseau')
         self.missions_tab=tk.Frame(self.tabs,bg=BG)
         self.raw_tab=ttk.Frame(self.dock)
         self.dock.add(self.raw_tab,text='Détails JSON')
@@ -344,7 +347,8 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
         self.output.configure(state='disabled',background='#ffffff',foreground='#16364f',insertbackground='#16364f')
         self.output.master.configure(bg='#ffffff')
         self.output.master.master.face='#ffffff'
-        self.output.tag_configure('empty',foreground='#56728a',font=(self.font,9))
+        # What the empty log says wraps to the pane (an output keeps its lines: wrap none, as a terminal).
+        self.output.tag_configure('empty',foreground='#56728a',font=(self.font,9),wrap='word',lmargin1=8,lmargin2=8,rmargin=8)
         self.raw_output=self.text_area(self.raw_tab)
         self.raw_output.configure(state='disabled')
         validate_button=ttk.Button(self.editor_tab,text='Valider / plan',command=self.preview,style='Native.TButton')
@@ -388,6 +392,29 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             self.window.after_cancel(self.layout_id)
         self.layout_id=self.window.after_idle(self.fit_reference_layout)
 
+    def split_log(self):
+        if len(self.lower.panes())>1:  # the events in their own column: 55% of the width for the log
+            self.lower.sashpos(0,int(self.content.winfo_width()*.55))
+
+    def fit_log_tabs(self,event=None):
+        """Under a narrow canvas (a 960-pixel window) the events are the log's third tab, not a second column too thin
+        to read; with room again, their own column beside it."""
+        width=self.lower.winfo_width()
+        if self.closed or width<=1:
+            return
+        together=str(self.activity_card) in [str(tab) for tab in self.dock.tabs()]
+        if (width<640)==together:
+            return
+        if together:
+            self.dock.forget(self.activity_card)
+            self.lower.add(self.activity_book,weight=2)
+            self.activity_book.add(self.activity_card,text='Événements')
+            self.split_log()
+        else:
+            self.activity_book.forget(self.activity_card)
+            self.lower.forget(self.activity_book)
+            self.dock.add(self.activity_card,text='Événements')
+
     def fit_reference_layout(self):
         self.layout_id=None
         if not self.closed and self.content.winfo_height()>350:
@@ -395,10 +422,10 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             if dock is not None and dock.shown():  # terminals under the canvas: they set the sashes
                 dock.fit()
                 if len(self.content.panes())>2:
-                    self.lower.sashpos(0,int(self.content.winfo_width()*.55))
+                    self.split_log()
             elif len(self.content.panes())>1:  # the log stays hidden until asked
                 self.content.sashpos(0,max(250,self.content.winfo_height()-210))
-                self.lower.sashpos(0,int(self.content.winfo_width()*.55))
+                self.split_log()
             # The device panel holds a section rail and a form: give it about 30% of the width (420-560 px)
             # so port names, addresses and action buttons are not cut off.
             width=self.body.winfo_width()
@@ -472,7 +499,7 @@ class ApplianceWindow(TopologyCanvas,DeviceForm,VendorConsole,PacketTrace,Topolo
             self.toggle_log(True)  # an operation's result: the log opens on it
         raw=json.dumps(value,ensure_ascii=False,indent=2)
         display=raw
-        self.dock.tab(self.output_tab,text='Diagnostic réseau · lecture seule')
+        self.dock.tab(self.output_tab,text='Diagnostic réseau')
         if isinstance(value,dict) and isinstance(value.get('directions'),list):
             if value['directions']:
                 first=value['directions'][0]

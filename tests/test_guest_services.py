@@ -13,7 +13,7 @@ import time
 import unittest
 from pathlib import Path
 
-from network_labs.appliances import guest_console, guest_services, topology_edit
+from network_labs.appliances import guest_console, guest_services, runtime, topology_edit
 from network_labs.appliances.draft_lab import DraftLab
 from network_labs.appliances.guest_control import service_command
 from network_labs.appliances.spec import validate
@@ -124,16 +124,46 @@ class ServicesModelTest(unittest.TestCase):
         self.assertIn('Connection refused', self.pc.line('curl http://192.168.1.1/'))
         self.assertEqual(self.pc.line('ping nobody.lab.local'), "ping: bad address 'nobody.lab.local'")
 
+    def test_a_linux_pc_shows_its_ports_as_busybox_does_and_a_router_its_own_arp_entries(self):
+        mac = runtime.guest_mac('PC1', 'eth0')
+        shown = self.pc.line('ifconfig').splitlines()  # the lab stopped: the MAC it will have, its address, no traffic yet
+        self.assertEqual(shown[:5], [f'eth0      Link encap:Ethernet  HWaddr {mac.upper()}',
+                                     '          inet addr:192.168.1.10  Bcast:192.168.1.255  Mask:255.255.255.0',
+                                     '          UP BROADCAST RUNNING MULTICAST  MTU:1500  Metric:1',
+                                     '          RX packets:0 errors:0 dropped:0 overruns:0 frame:0',
+                                     '          TX packets:0 errors:0 dropped:0 overruns:0 carrier:0'])
+        self.assertEqual(shown[8], 'lo        Link encap:Local Loopback')
+        self.assertEqual(self.pc.line('ip link show eth0'),
+                         f'2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500\n    link/ether {mac} brd ff:ff:ff:ff:ff:ff')
+        self.assertIn('    inet 192.168.1.10/24 brd 192.168.1.255 scope global eth0', self.pc.line('ip -4 a'))
+        self.assertNotIn('link/', self.pc.line('ip -4 a'))
+        with self.assertRaisesRegex(ValueError, "can't find device 'eth7'"):
+            self.pc.line('ip a s eth7')
+        self.assertEqual(self.pc.line('route').splitlines()[2:],
+                         ['default         192.168.1.1     0.0.0.0         UG    0      0        0 eth0',
+                          '192.168.1.0     *               255.255.255.0   U     0      0        0 eth0'])
+        router_mac = runtime.guest_mac('R1', 'eth0').replace(':', '')
+        self.assertIn(f'Internet  192.168.1.1             -   {router_mac[:4]}.{router_mac[4:8]}.{router_mac[8:]}  ARPA   '
+                      'GigabitEthernet0/0/0', self.router.line('show arp'))
+
     def test_a_windows_pc_answers_as_windows(self):
         self.node('PC1')['model'] = 'windows-11'
         self.box['spec'] = validate(self.box['spec'])
         pinged = self.pc.line('ping web.lab.local')
-        self.assertTrue(pinged.startswith("Envoi d’une requête 'Ping'  web.lab.local [10.0.0.10] avec 32 octets de données :"), pinged)
+        self.assertTrue(pinged.startswith("\nEnvoi d’une requête 'Ping'  web.lab.local [10.0.0.10] avec 32 octets de données :"), pinged)
         self.assertIn('Paquets : envoyés = 4, reçus = 4, perdus = 0 (perte 0%),', pinged)
         self.assertIn('La requête Ping n’a pas pu trouver l’hôte nobody.lab.local.', self.pc.line('ping nobody.lab.local'))
         self.assertEqual(self.pc.line('nslookup web.lab.local'),
                          'Serveur :   UnKnown\nAddress:  10.0.0.10\n\nNom :    www.lab.local\nAddress:  10.0.0.10\nAliases:  web.lab.local')
         self.assertIn('*** UnKnown ne parvient pas à trouver nope.lab.local : Non-existent domain', self.pc.line('nslookup nope.lab.local'))
+        prompt = guest_console.Console('svc', 'PC1', lambda _: self.draft)  # opened on the Windows PC: its Command Prompt
+        for command in ('ifconfig', 'ip a'):  # Linux's, unknown to cmd.exe
+            self.assertTrue(prompt.line(command).startswith(f"'{command.split()[0]}' n’est pas reconnu en tant que commande interne"))
+        self.node('PC1')['resolvers'] = []  # no DNS server: Windows asks 127.0.0.1 and says so
+        self.box['spec'] = validate(self.box['spec'])
+        self.assertEqual(self.pc.line('nslookup www.lab.local'),
+                         '*** Les serveurs par défaut ne sont pas disponibles\nServeur :   UnKnown\nAddress:  127.0.0.1\n\n'
+                         '*** UnKnown ne parvient pas à trouver www.lab.local : No response from server')
 
     def test_a_firewall_rule_or_a_stopped_service_breaks_the_lookup(self):
         server = self.node('SRV')

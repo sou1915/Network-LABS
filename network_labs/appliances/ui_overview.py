@@ -143,7 +143,8 @@ class DeviceOverview:
             self.overview_ports.insert('', 'end', text='Vlan' + name[4:], values=(svi.get('address') or '—', 'SVI', ''),
                                        tags=('down' if name in shut else 'cabled',))
         rows = len(self.overview_ports.get_children())
-        self.overview_ports.configure(height=max(2, min(6, rows)))  # more ports: the wheel scrolls (a 2960 has 16)
+        # Every port: the panel's height cuts what does not fit (a 16-port switch on a short screen) and the wheel scrolls it.
+        self.overview_ports.configure(height=max(2, rows))
         status = self.states.get(node['name'], {}).get('status', 'non observé')
         cabled = sum(1 for port in configured.get('interfaces', {}) if (node['name'], port) in peers)
         lines = [f"{len(configured.get('interfaces', {}))} ports · {cabled} câblé{'s' if cabled > 1 else ''} · "

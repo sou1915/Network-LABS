@@ -178,12 +178,15 @@ def _vlans(node, listing):
 
 # ---- formatting ----
 
-def _names(node):
+def _names(node, full=True):
     names = port_names(node)
     if dialect(node) == 'ios':
         from .vendor_config import ios_name
         names = {port: ios_name(label) for port, label in names.items()}  # IOS writes its ports in full
         names.update({svi: ios_name(svi) for svi in node.get('svis') or {}})  # vlan1 -> Vlan1
+    elif dialect(node) == 'vrp' and full:  # GigabitEthernet0/0/1; display vlan keeps GE0/0/1
+        from .vendor_config import vrp_name
+        names = {port: vrp_name(label) for port, label in names.items()}
 
     def name(port):
         parent, dot, vid = (port or '').partition('.')
@@ -367,21 +370,38 @@ def _forti_interfaces(node, observation, name):
     return '\n'.join(lines)
 
 
+FORTI_CODES = '\n'.join([
+    'Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP',
+    '       O - OSPF, IA - OSPF inter area',
+    '       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2',
+    '       E1 - OSPF external type 1, E2 - OSPF external type 2',
+    '       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area',
+    '       * - candidate default'])
+
+
+def _by_network(entries):
+    """Routes in the order a routing table lists them: by network address, then by mask."""
+    return sorted(entries, key=lambda entry: (int(ipaddress.IPv4Network(entry[1]).network_address),
+                                              ipaddress.IPv4Network(entry[1]).prefixlen))
+
+
 def _forti_routes(node, observation, name):
-    lines = ['Codes: K - kernel, C - connected, S - static', '']
-    for route in _static(observation):
-        code = 'S*' if route['network'] == '0.0.0.0/0' else 'S '
-        lines.append(f'{code}      {route["network"]} [10/0] via {route["gateway"]}, {name(route["port"])}')
-    for network, _, port in _connected(observation):
-        lines.append(f'C       {network} is directly connected, {name(port)}')
-    return '\n'.join(lines)
+    """« get router info routing-table all »: FortiOS 7's legend, its VRF line and the routes by network (a static route
+    ends with its priority and weight)."""
+    entries = [('S*' if r['network'] == '0.0.0.0/0' else 'S', r['network'], f'[10/0] via {r["gateway"]}, {name(r["port"])}, [1/0]')
+               for r in _static(observation)]
+    entries += [('C', network, f'is directly connected, {name(port)}') for network, _, port in _connected(observation)]
+    return '\n'.join([FORTI_CODES, '', 'Routing table for VRF=0'] + [f'{code:<8}{network} {rest}' for code, network, rest in
+                                                                   _by_network(entries)])
 
 
 def _junos_terse(node, observation, name):
-    lines = [f'{"Interface":<24}{"Admin":<6}{"Link":<5}{"Proto":<9}Local']
+    """« show interfaces terse »: a port shut from the GUI is down in Admin too (its unit stays up, as on Junos)."""
+    lines = [f'{"Interface":<24}{"Admin":<6}{"Link":<5}{"Proto":<9}{"Local":<22}Remote']
     for interface in observation['interfaces']:
         state = 'up' if interface['up'] else 'down'
-        lines.append(f'{name(interface["port"]):<24}{"up":<6}{state}')
+        admin = 'down' if interface['port'] in (node.get('shutdown') or []) else 'up'
+        lines.append(f'{name(interface["port"]):<24}{admin:<6}{state}')
         for address in interface['addresses']:
             lines.append(f'{name(interface["port"]) + ".0":<24}{"up":<6}{state:<5}{"inet":<9}{address}')
     return '\n'.join(lines)
@@ -423,11 +443,15 @@ def _ros_addresses(node, observation, name):
 
 
 def _ros_routes(node, observation, name):
-    lines = ['Flags: X - disabled, A - active, D - dynamic, C - connect, S - static',
+    """« /ip route print »: every active route by destination, the ones OSPF and BGP learned too (ADo, ADb)."""
+    lines = ['Flags: X - disabled, A - active, D - dynamic, C - connect, S - static, r - rip, b - bgp, o - ospf, m - mme, '
+             'B - blackhole, U - unreachable, P - prohibit',
              f' #      {"DST-ADDRESS":<19}{"PREF-SRC":<16}{"GATEWAY":<19}DISTANCE']
     rows = [('ADC', network, address, name(port), 0) for network, address, port in _connected(observation)]
     rows += [('A S', r['network'], '', r['gateway'], 1) for r in _static(observation)]
-    for index, (flags, network, source, gateway, distance) in enumerate(rows):
+    for flags, distance, found in (('ADr', 120, _rip), ('ADo', 110, _ospf), ('ADb', 20, _bgp)):
+        rows += [(flags, r['network'], '', r['gateway'], distance) for r in found(observation)]
+    for index, (flags, network, source, gateway, distance) in enumerate(_by_network(rows)):
         lines.append(f'{index:>2} {flags:<4} {network:<19}{source:<16}{gateway:<19}{distance:>8}')
     return '\n'.join(lines)
 
@@ -443,20 +467,30 @@ def _eos_brief(node, observation, name):
     return '\n'.join(lines)
 
 
+EOS_CODES = '\n'.join([
+    'Codes: C - connected, S - static, K - kernel,',
+    '       O - OSPF, IA - OSPF inter area, E1 - OSPF external type 1,',
+    '       E2 - OSPF external type 2, N1 - OSPF NSSA external type 1,',
+    '       N2 - OSPF NSSA external type2, B - Other BGP Routes,',
+    '       B I - iBGP, B E - eBGP, R - RIP, I L1 - IS-IS level 1,',
+    '       I L2 - IS-IS level 2, O3 - OSPFv3, A B - BGP Aggregate,',
+    '       A O - OSPF Summary, NG - Nexthop Group Static Route,',
+    '       V - VXLAN Control Service, M - Martian,',
+    '       DH - DHCP client installed default route,',
+    '       DP - Dynamic Policy Route, L - VRF Leaked'])
+
+
 def _eos_route(node, observation, name):
-    lines = ['VRF: default', 'Codes: C - connected, S - static, O - OSPF, B E - BGP external', '']
-    default = next((r for r in observation['routes'] if r['network'] == '0.0.0.0/0'), None)
-    lines += [f'Gateway of last resort is {default["gateway"]} to network 0.0.0.0/0' if default
-              else 'Gateway of last resort is not set', '']
-    for route in _static(observation):
-        lines.append(f' S        {route["network"]} [1/0] via {route["gateway"]}, {name(route["port"])}')
-    for route in _ospf(observation):
-        lines.append(f' O        {route["network"]} [110/{_metric(route)}] via {route["gateway"]}, {name(route["port"])}')
-    for route in _bgp(observation):
-        lines.append(f' B E      {route["network"]} [200/0] via {route["gateway"]}, {name(route["port"])}')
-    for network, _, port in _connected(observation):
-        lines.append(f' C        {network} is directly connected, {name(port)}')
-    return '\n'.join(lines)
+    """« show ip route »: the default route under « Gateway of last resort: », the others by network, as EOS 4.2x."""
+    entries = [('S', r['network'], f'[1/0] via {r["gateway"]}, {name(r["port"])}') for r in _static(observation)]
+    entries += [('O', r['network'], f'[110/{_metric(r)}] via {r["gateway"]}, {name(r["port"])}') for r in _ospf(observation)]
+    entries += [('B E', r['network'], f'[200/0] via {r["gateway"]}, {name(r["port"])}') for r in _bgp(observation)]
+    entries += [('C', network, f'is directly connected, {name(port)}') for network, _, port in _connected(observation)]
+    rows = [(network, f' {code:<9}{network} {rest}') for code, network, rest in _by_network(entries)]
+    default = [row for network, row in rows if network == '0.0.0.0/0']
+    lines = ['VRF: default', EOS_CODES, '']
+    lines += ['Gateway of last resort:', *default, ''] if default else ['Gateway of last resort is not set', '']
+    return '\n'.join(lines + [row for network, row in rows if network != '0.0.0.0/0'])
 
 
 def _vlan_members(observation, name):
@@ -480,11 +514,18 @@ def _eos_vlan(node, observation, name):
 
 
 def _vrp_brief(node, observation, name):
-    lines = ['*down: administratively down', f'{"Interface":<26}{"IP Address/Mask":<20}{"Physical":<10}Protocol']
+    """With VRP's legend and counts; a port shut by « shutdown » reads *down."""
+    up = sum(1 for interface in observation['interfaces'] if interface['up'])
+    down = len(observation['interfaces']) - up
+    lines = ['*down: administratively down', '^down: standby', '(l): loopback', '(s): spoofing']
+    lines += [f'The number of interface that is {state} in {layer} is {count}'
+              for layer in ('Physical', 'Protocol') for state, count in (('UP', up), ('DOWN', down))]
+    lines += ['', f'{"Interface":<34}{"IP Address/Mask":<21}{"Physical":<11}Protocol']
     for interface in observation['interfaces']:
         address = interface['addresses'][0] if interface['addresses'] else 'unassigned'
         state = 'up' if interface['up'] else 'down'
-        lines.append(f'{name(interface["port"]):<26}{address:<20}{state:<10}{state}')
+        physical = '*down' if interface['port'] in (node.get('shutdown') or []) else state
+        lines.append(f'{name(interface["port"]):<34}{address:<21}{physical:<11}{state}')
     return '\n'.join(lines)
 
 
@@ -504,12 +545,30 @@ def _vrp_route(node, observation, name):
 
 
 def _vrp_vlan(node, observation, name):
-    members, tagged = _vlan_members(observation, name)
-    lines = ['U: Up;  D: Down;  TG: Tagged;  UT: Untagged', f'{"VID":<5}{"Type":<10}Ports', '-' * 60]
-    for vid in sorted(members):
-        ports = [f'UT:{port}(U)' for port in members[vid]]
-        ports += [f'TG:{name(p)}(U)' for p in sorted(tagged) if any(e['port'] == p and e['vlan'] == vid for e in observation['vlans'])]
-        lines.append(f'{vid:<5}{"common":<10}' + '  '.join(ports))
+    """As an S-series switch prints it: each VLAN's untagged ports, then its tagged ones, four to a line, (U) or (D) as the
+    port is (a trunk's PVID VLAN is untagged on it); display vlan abbreviates the ports: GE0/0/1."""
+    name = _names(node, full=False)
+    up = {interface['port']: interface['up'] for interface in observation['interfaces']}
+    order = list(node['interfaces'])
+    vlans = {vid: ([], []) for vid in {1, *(node.get('vlans') or [])}}
+    for entry in sorted(observation['vlans'], key=lambda entry: order.index(entry['port'])):
+        vlans.setdefault(entry['vlan'], ([], []))[0 if entry['untagged'] else 1].append(entry['port'])
+    rule = '-' * 80
+    lines = [f'The total number of vlans is : {len(vlans)}', rule,
+             'U: Up;         D: Down;         TG: Tagged;         UT: Untagged;',
+             'MP: Vlan-mapping;               ST: Vlan-stacking;', '#: ProtocolTransparent-vlan;    *: Management-vlan;', rule, '',
+             'VID  Type    Ports', rule]
+    for vid in sorted(vlans):
+        head = f'{vid:<5}{"common":<8}'
+        for tag, ports in zip(('UT:', 'TG:'), vlans[vid]):
+            cells = [f'{name(port) + ("(U)" if up.get(port) else "(D)"):<16}' for port in ports]
+            for start in range(0, len(cells), 4):
+                lines.append((head + (tag if start == 0 else '   ') + ''.join(cells[start:start + 4])).rstrip())
+                head = ' ' * 13
+        if head != ' ' * 13:  # a VLAN without ports
+            lines.append(head.rstrip())
+    lines += ['', 'VID  Status  Property      MAC-LRN Statistics Description', rule]
+    lines += [f'{vid:<5}{"enable":<8}{"default":<14}{"enable":<8}{"disable":<11}VLAN {vid:04d}' for vid in sorted(vlans)]
     return '\n'.join(lines)
 
 

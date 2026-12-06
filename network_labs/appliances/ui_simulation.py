@@ -7,6 +7,7 @@ same path as « ping », a lab running or not.
 import tkinter as tk
 from tkinter import ttk
 
+from ..layout import fluid
 from . import packet_sim
 
 COLOURS = {'ARP': '#e8a317', 'ICMP': '#c2187a', 'DROP': '#d64541'}
@@ -53,25 +54,35 @@ class SimulationWindow:
             # The device chosen on the canvas if it is a host, else the first host (a ping starts from a PC), else the first.
             self.source.set(selected[0] if selected and selected[0] in hosts else hosts[0] if hosts else names[0])
         tk.Label(card, text='Destination · adresse IP ou équipement', bg=PANEL, fg=MUTED, font=(font, 8, 'bold')).grid(
-            row=0, column=1, sticky='w')
+            row=0, column=1, columnspan=2, sticky='w')  # over the button too: the box's column is no wider than the box
         self.destination = ttk.Combobox(card, values=self.targets(), width=30, style='Native.TCombobox', font=(font, 9))
         self.destination.grid(row=1, column=1, sticky='w', padx=(0, 12))
         ttk.Button(card, text='✉  Ajouter le ping', command=self.load, style='Native.Primary.TButton').grid(row=1, column=2, sticky='w')
+        self.legend_box = None
         if docked:  # the colours' legend beside the choices: the line below keeps its room for the step's status
-            legend = tk.Frame(card, bg=PANEL)
+            self.legend_box = legend = tk.Frame(card, bg=PANEL)
             legend.grid(row=1, column=3, sticky='e')
             card.columnconfigure(3, weight=1)
             self.legend(legend, PANEL, MUTED)
+        self.full_row, self.narrow = None, False
+        card.bind('<Configure>', self.fit, add='+')
         controls = tk.Frame(self.window, bg=BG, padx=10)
         controls.pack(fill='x')
         self.back = ttk.Button(controls, text='◀  Retour', command=self.step_back, style='Native.TButton')
         self.forward = ttk.Button(controls, text='Capture / Avancer  ▶', command=self.step_forward, style='Native.Primary.TButton')
         self.play = ttk.Button(controls, text='▶▶  Lecture', command=self.toggle_play, style='Native.TButton')
         self.reset = ttk.Button(controls, text='⟲  Réinitialiser', command=self.restart, style='Native.TButton')
+        # In a narrow dock the buttons keep their symbol only (fit) and name themselves under the pointer.
+        self.labels = {self.back: ('◀  Retour', '◀'), self.forward: ('Capture / Avancer  ▶', 'Avancer  ▶'),
+                       self.play: ('▶▶  Lecture', '▶▶'), self.reset: ('⟲  Réinitialiser', '⟲')}
         for button in (self.back, self.forward, self.play, self.reset):
             button.pack(side='left', padx=(0, 6), pady=4)
+            button.bind('<Enter>', lambda event, button=button: self.tip(button), add='+')
+            button.bind('<Leave>', lambda event: self.untip(), add='+')
         self.status = tk.StringVar(value='Choisir la source et la destination, puis « Ajouter le ping ».')
-        tk.Label(controls, textvariable=self.status, bg=BG, fg=MUTED, font=(font, 9), anchor='w').pack(side='left', fill='x', padx=6)
+        status = tk.Label(controls, textvariable=self.status, bg=BG, fg=MUTED, font=(font, 9), anchor='w', justify='left')
+        status.pack(side='left', fill='x', expand=True, padx=6)
+        fluid(status)  # wrapped beside the buttons when the dock is narrow
         body = ttk.PanedWindow(self.window, orient='horizontal' if docked else 'vertical')  # docked: little height, much width
         body.pack(fill='both', expand=True, padx=10, pady=(2, 8) if docked else (4, 10))
         table = tk.Frame(body, bg=PANEL, highlightthickness=1, highlightbackground='#dfe7f0')
@@ -99,6 +110,34 @@ class SimulationWindow:
                                    's’affichent ici.')
         body.add(self.details, weight=2)
         self.update_buttons()
+
+    def fit(self, event):
+        """A narrow dock (a 960-pixel window): a shorter destination box, no legend and the step buttons by their symbol,
+        so « Ajouter le ping » and every step stay in sight."""
+        if self.full_row is None:
+            self.full_row = event.widget.winfo_reqwidth()  # the row as built: the legend and a 30-character destination
+        narrow = event.width < self.full_row
+        if narrow == self.narrow:
+            return
+        self.narrow = narrow
+        self.destination.configure(width=16 if narrow else 30)
+        for button, (full, short) in self.labels.items():  # the theme's 11-character minimum would keep them wide
+            button.configure(text=short if narrow else full, width=-4 if narrow else '')
+        if self.legend_box is not None and narrow:
+            self.legend_box.grid_remove()
+        elif self.legend_box is not None:
+            self.legend_box.grid()
+
+    def tip(self, button):
+        tips = getattr(self.workbench, 'tips', None)
+        full, short = self.labels[button]
+        if tips is not None and str(button.cget('text')) == short:
+            tips.later(button, full.strip('◀▶⟲ '), button.winfo_rootx(), button.winfo_rooty() - 30)
+
+    def untip(self):
+        tips = getattr(self.workbench, 'tips', None)
+        if tips is not None:
+            tips.cancel()
 
     def legend(self, parent, background, ink):
         legend = tk.Frame(parent, bg=background)

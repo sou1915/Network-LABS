@@ -9,7 +9,7 @@ from .design import CANVAS, COLOURS
 from .soft_widgets import rounded_box
 
 STEPS = ('Ajouter', 'Câbler', 'Démarrer', 'Tester')
-WIDTH = 470
+WIDTH = 470  # at most: on a narrow canvas the card takes the canvas's width less its margins
 
 
 def next_step(graph, states, model=False, tested=False, dhcp=()):
@@ -44,6 +44,8 @@ class Guide:
     def __init__(self, workbench, parent):
         self.workbench, self.font = workbench, workbench.font
         self.card = tk.Canvas(parent, width=WIDTH, height=80, bg=CANVAS['background'], highlightthickness=0, bd=0)
+        self.width = WIDTH
+        parent.bind('<Configure>', self.resized, add='+')
         self.shown = tk.BooleanVar(value=True)
         self.tested, self.project, self.step, self.action = False, None, None, None
         self.bold = tkfont.Font(root=parent, family=self.font, size=9, weight='bold')
@@ -65,6 +67,20 @@ class Guide:
             dhcp = set()
         return next_step(graph, getattr(workbench, 'states', {}) or {}, model_mode(), self.tested, dhcp)
 
+    def resized(self, event):
+        if event.widget is self.card.master and self.card.winfo_ismapped() and self.fitted_width() != self.width:
+            self.refresh()
+
+    def fitted_width(self):
+        """The card's width: WIDTH, or what a narrow canvas (a 960-pixel window) leaves between the drawing tools, which
+        share its bottom edge, and the scroll bar's 30 pixels."""
+        parent = self.card.master
+        tools = getattr(self.workbench, 'tool_bar', None)
+        placed = tools.place_info() if tools is not None and tools.master is parent else {}
+        left = int(placed['x']) + tools.winfo_reqwidth() + 12 if placed else 30
+        room = parent.winfo_width() - left - 30
+        return WIDTH if parent.winfo_width() <= 1 else max(240, min(WIDTH, room))
+
     def refresh(self):
         dock = getattr(self.workbench, 'console_dock', None)
         busy = dock is not None and dock.shown() and dock.size != 'folded'  # a terminal or the simulation is open
@@ -72,21 +88,23 @@ class Guide:
             self.card.place_forget()
             return
         step, sentence, action = self.where()
-        self.step, self.action = step, action
+        self.step, self.action, self.width = step, action, self.fitted_width()
         self.paint(step, sentence, action)
         if not self.card.winfo_ismapped():
             self.card.place(relx=1., rely=1., x=-30, y=-26, anchor='se')  # beside the scroll bar, level with the tools
 
     def paint(self, step, sentence, action):
-        card, bold = self.card, self.bold
+        card, bold, size = self.card, self.bold, self.width
         card.delete('all')
         if step >= len(STEPS):
             return self.paint_done(action)
-        card.configure(width=WIDTH)
+        card.configure(width=size)
+        labels = [('✓  ' if index < step else f'{index + 1}  ') + name for index, name in enumerate(STEPS)]
+        if 44 + sum(bold.measure(label) + 28 for label in labels) > size:  # narrow: the other steps by their number only
+            labels = [label if index == step else label.split()[0] for index, label in enumerate(labels)]
         x = 14
-        for index, name in enumerate(STEPS):
+        for index, label in enumerate(labels):
             done, current = index < step, index == step
-            label = ('✓  ' if done else f'{index + 1}  ') + name
             width = bold.measure(label) + 22
             fill = COLOURS['BLUE'] if current else COLOURS['SELECTED'] if done else COLOURS['PANEL']
             if index:
@@ -95,8 +113,8 @@ class Guide:
             card.create_text(x + width / 2, 26, text=label, font=bold,
                              fill='#ffffff' if current else COLOURS['BLUE'] if done else COLOURS['MUTED'])
             x += width + 6
-        card.create_text(WIDTH - 18, 26, text='×', fill=COLOURS['MUTED'], font=(self.font, 13), tags=('close',))
-        text = card.create_text(16, 50, text=sentence, anchor='nw', width=WIDTH - 32, fill=COLOURS['TEXT'], font=(self.font, 9))
+        card.create_text(size - 18, 26, text='×', fill=COLOURS['MUTED'], font=(self.font, 13), tags=('close',))
+        text = card.create_text(16, 50, text=sentence, anchor='nw', width=size - 32, fill=COLOURS['TEXT'], font=(self.font, 9))
         bottom = card.bbox(text)[3]
         if action is not None:
             link = card.create_text(16, bottom + 6, text=action[1] + '  →', anchor='nw', fill=COLOURS['BLUE'], font=bold,
@@ -104,7 +122,7 @@ class Guide:
             bottom = card.bbox(link)[3]
         height = bottom + 12
         card.configure(height=height)
-        shape = rounded_box(card, 1, 1, WIDTH - 1, height - 1, r=14, fill=COLOURS['PANEL'], outline=COLOURS['CARD_LINE'])
+        shape = rounded_box(card, 1, 1, size - 1, height - 1, r=14, fill=COLOURS['PANEL'], outline=COLOURS['CARD_LINE'])
         card.tag_lower(shape)
 
     def paint_done(self, action):

@@ -68,7 +68,7 @@ class TextTest(unittest.TestCase):
 
     def test_windows_pc(self):
         self.assertEqual(trace.windows_text(result('192.168.1.1', None, '192.168.3.10')),
-                         'Tracing route to 192.168.3.10 over a maximum of 15 hops:\n\n'
+                         '\nTracing route to 192.168.3.10 over a maximum of 15 hops:\n\n'
                          '  1    <1 ms    <1 ms    <1 ms  192.168.1.1\n'
                          '  2     *        *        *     Request timed out.\n'
                          '  3    <1 ms    <1 ms    <1 ms  192.168.3.10\n\nTrace complete.')
@@ -103,6 +103,17 @@ class DraftTraceTest(unittest.TestCase):
                   'ip access-group 1 in', 'end')
         dropped = self.type('PC1', 'traceroute 192.168.3.10')[0].splitlines()
         self.assertEqual(dropped[1:], [' 1  192.168.1.1  1.000 ms  1.000 ms  1.000 ms', ' 2  *  *  *', ' 3  *  *  *', ' 4  *  *  *'])
+
+    def test_a_ping_reply_loses_one_ttl_per_router_on_the_way_as_busybox_shows_it(self):
+        self.assertEqual(self.type('PC1', 'ping -c 2 192.168.3.10')[0],  # no route yet: BusyBox prints no line for a lost echo
+                         'PING 192.168.3.10 (192.168.3.10): 56 data bytes\n\n--- 192.168.3.10 ping statistics ---\n'
+                         '2 packets transmitted, 0 packets received, 100% packet loss')
+        for name, lines in TYPED.items():
+            self.type(name, *lines)
+        for address, ttl in (('192.168.1.1', 64), ('10.0.12.2', 63), ('192.168.3.10', 61)):  # R1 itself, R2 past R1, PC past three
+            pinged = self.type('PC1', f'ping -c 2 {address}')[0].splitlines()
+            self.assertEqual(pinged[1:3], [f'64 bytes from {address}: seq={n} ttl={ttl} time=1.000 ms' for n in range(2)])
+            self.assertEqual(pinged[-1], 'round-trip min/avg/max = 1.000/1.000/1.000 ms')
 
 
 if __name__ == '__main__':

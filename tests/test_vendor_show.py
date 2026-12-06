@@ -60,19 +60,24 @@ class FormatTest(unittest.TestCase):
         expectations = {'juniper-mx204': ('show route', '198.51.100.0/24    *[Static/5]'),
                         'mikrotik-ccr': ('/ip route print', 'A S  198.51.100.0/24'),
                         'mikrotik-chr': ('/ip address print', '192.0.2.1/24'),
-                        'juniper-vsrx': ('show interfaces terse', 'ge-0/0/1.0')}
+                        'juniper-vsrx': ('show interfaces terse', 'ge-0/0/1.0'),
+                        'fortigate': ('get router info routing-table all',  # FortiOS 7: the VRF, then by network
+                                      'Routing table for VRF=0\nC       192.0.2.0/24 is directly connected, port1\n'
+                                      'S       198.51.100.0/24 [10/0] via 203.0.113.2, port2, [1/0]\n'
+                                      'C       203.0.113.0/30 is directly connected, port2')}
         for model, (command, expected) in expectations.items():
             with self.subTest(model=model):
                 lab = router_chain_example(KERNEL, DISK)
                 lab['nodes'][0]['model'] = model
-                if model == 'juniper-vsrx':
+                if model in ('juniper-vsrx', 'fortigate'):
                     lab['nodes'][0].update(role='firewall', firewall={'default': 'drop', 'stateful': True, 'rules': [], 'nat': []})
                 node = validate(lab)['nodes'][0]
                 self.assertIn(expected, vendor_show.show(node, observed(node), command))
 
     def test_eos_vrp_panos_layouts(self):
         expectations = {'arista-7280r': ('sh ip ro', ' S        198.51.100.0/24 [1/0] via 203.0.113.2, Ethernet2'),
-                        'huawei-ar6120': ('dis ip routing-table', '198.51.100.0/24     Static  60   0     RD    203.0.113.2     GE0/0/1'),
+                        'huawei-ar6120': ('dis ip routing-table',
+                                          '198.51.100.0/24     Static  60   0     RD    203.0.113.2     GigabitEthernet0/0/1'),
                         'palo-alto': ('show routing route', '198.51.100.0/24     203.0.113.2      10      A S    ethernet1/2')}
         for model, (command, expected) in expectations.items():
             with self.subTest(model=model):
@@ -82,6 +87,38 @@ class FormatTest(unittest.TestCase):
                     lab['nodes'][0].update(role='firewall', firewall={'default': 'drop', 'stateful': True, 'rules': [], 'nat': []})
                 node = validate(lab)['nodes'][0]
                 self.assertIn(expected, vendor_show.show(node, observed(node), command))
+
+    def test_junos_terse_shows_a_shut_port_down_in_admin(self):
+        lab = router_chain_example(KERNEL, DISK)
+        lab['nodes'][0].update(model='juniper-mx204', shutdown=['eth1'])
+        node = validate(lab)['nodes'][0]
+        replies = {'addresses': ADDRESSES.replace('eth1: <BROADCAST,MULTICAST,UP,LOWER_UP>', 'eth1: <BROADCAST,MULTICAST>'),
+                   'routes': ROUTES}
+        text = vendor_show.show(node, observed(node, replies), 'show interfaces terse')
+        self.assertTrue(text.startswith('Interface               Admin Link Proto    Local                 Remote\n'), text)
+        self.assertRegex(text, r'\nxe-0/0/0 +up +up\n')
+        self.assertRegex(text, r'\nxe-0/0/1 +down +down\nxe-0/0/1\.0 +up +down +inet +203\.0\.113\.1/30$')
+
+    def test_vrp_writes_its_ports_in_full_except_in_display_vlan(self):
+        _, node = router('huawei-ar6120')
+        node['shutdown'] = ['eth1']
+        replies = {'addresses': ADDRESSES.replace('eth1: <BROADCAST,MULTICAST,UP,LOWER_UP>', 'eth1: <BROADCAST,MULTICAST>'),
+                   'routes': ROUTES}
+        brief = vendor_show.show(node, observed(node, replies), 'dis ip int br')
+        self.assertIn('The number of interface that is UP in Physical is 1\nThe number of interface that is DOWN in Physical is 1', brief)
+        self.assertRegex(brief, r'\nGigabitEthernet0/0/0 {14}192\.0\.2\.1/24 {9}up {9}up\n')
+        self.assertRegex(brief, r'\nGigabitEthernet0/0/1 +203\.0\.113\.1/30 +\*down +down$')  # shut by « shutdown »
+        lab = switch_vlan_example(KERNEL, DISK)
+        lab['nodes'][0]['model'] = 'huawei-s5700'
+        node = validate(lab)['nodes'][0]
+        links = ''.join(f'{n + 2}: eth{n}: <BROADCAST,MULTICAST{",UP,LOWER_UP" if n != 2 else ""}>\n' for n in range(4))
+        text = vendor_show.show(node, observed(node, {'addresses': links, 'routes': '', 'bridge-vlans': VLANS}), 'display vlan')
+        self.assertIn('The total number of vlans is : 3\n', text)
+        self.assertIn('\n1    common  UT:GE0/0/4(U)\n', text)  # the trunk's PVID VLAN goes untagged on it
+        self.assertIn('\n10   common  UT:GE0/0/1(U)      GE0/0/2(U)\n             TG:GE0/0/4(U)\n', text)  # abbreviated
+        self.assertIn('\n20   common  UT:GE0/0/3(D)\n             TG:GE0/0/4(U)\n', text)  # eth2 is down
+        self.assertIn('\n10   enable  default       enable  disable    VLAN 0010', text)
+        self.assertNotIn('GigabitEthernet', text)
 
     def test_vlan_brief_lists_access_ports_and_trunks(self):
         lab = switch_vlan_example(KERNEL, DISK)

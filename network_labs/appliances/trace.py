@@ -127,8 +127,8 @@ def busybox_text(result):
 def windows_text(result, french=False):
     """tracert as a Packet Tracer (Windows) PC prints it; a Windows PC of the laboratory (French Windows) in French."""
     shown = f'{result["name"]} [{result["destination"]}]' if result.get('name') else result['destination']
-    lines = [f'Détermination de l’itinéraire vers {shown} avec un maximum de {MAX_HOPS} sauts.' if french
-             else f'Tracing route to {shown} over a maximum of {MAX_HOPS} hops:', '']
+    lines = ['', f'Détermination de l’itinéraire vers {shown} avec un maximum de {MAX_HOPS} sauts.' if french
+             else f'Tracing route to {shown} over a maximum of {MAX_HOPS} hops:', '']  # after an empty line, as Windows
     for hop in result['hops']:
         address = _first(hop)
         cells = []

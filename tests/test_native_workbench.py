@@ -373,6 +373,112 @@ class WorkbenchGUITests(unittest.TestCase):
                     self.assertFalse(x1 < cx2 and x2 > cx1 and y1 < cy2 and y2 > cy1, (canvas.gettags(item), size))
                     self.assertTrue(0 <= x1 and x2 <= canvas.winfo_width() and 0 <= y1 and y2 <= canvas.winfo_height())
 
+    def test_the_mode_switch_never_covers_the_project_name_or_the_lab_state(self):
+        """On a 1024×768 screen the window is 960 pixels wide: the switch moves into the room between the name and the
+        state; with room enough it stays in the middle of the bar."""
+        window = self.window
+        for size in ('960x600', '1024x600', '1366x740'):
+            with self.subTest(size=size):
+                window.window.geometry(size)
+                self.root.update()
+                modes, title, chip = window.modes, window.studio_title, window.studio_chip
+                self.assertGreaterEqual(modes.winfo_x(), title.winfo_x() + title.winfo_width(), size)
+                self.assertLessEqual(modes.winfo_x() + modes.winfo_width(), chip.winfo_x(), size)
+        self.assertAlmostEqual(modes.winfo_x() + modes.winfo_width() / 2, modes.master.winfo_width() / 2, delta=1)
+        lab = example('/tmp/rootfs')
+        lab['name'] = 'atelier-reseau-campus-batiment-b'  # 32 characters, the longest name a lab takes
+        window.load_spec(lab)
+        window.window.geometry('960x600')
+        self.root.update()
+        self.assertTrue(title.cget('text').endswith('…'), title.cget('text'))  # the name gives way to the switch
+        shown = []
+        with patch.object(window.tips, 'later', lambda widget, text, x, y: shown.append(text)):
+            title.event_generate('<Enter>')
+        self.assertEqual(shown, [window.project_title.get()])  # under the pointer, the whole name
+        self.assertGreaterEqual(modes.winfo_x(), title.winfo_x() + title.winfo_width())
+        self.assertLessEqual(modes.winfo_x() + modes.winfo_width(), chip.winfo_x())
+        window.window.geometry('1600x900')
+        self.root.update()
+        self.assertEqual(title.cget('text'), window.project_title.get())  # room enough: the whole name
+
+    def test_a_narrow_window_keeps_the_hint_the_next_step_card_and_the_simulation_buttons_in_sight(self):
+        """960 pixels wide (a 1024×768 screen): the blank canvas's hint wraps in the middle of what is seen, the next-step
+        card stays beside the drawing tools, and the docked simulation keeps « Ajouter le ping » and its step buttons."""
+        from network_labs.appliances.ui_quick import blank_project
+        window, canvas = self.window, self.window.canvas
+        window.load_spec(blank_project())
+        for size, narrow in (('960x600', True), ('1366x740', False)):
+            with self.subTest(size=size):
+                window.window.geometry(size)
+                self.root.update()
+                window.draw(window.graph, window.states)  # as the canvas's own resize does
+                window.guide.refresh()
+                self.root.update()
+                x1, y1, x2, y2 = canvas.bbox('hint')
+                left = canvas.canvasx(0)
+                self.assertTrue(0 <= x1 - left and x2 - left <= canvas.winfo_width(), (x1 - left, x2 - left, canvas.winfo_width()))
+                card, tools = window.guide.card, window.tool_bar
+                self.assertEqual(card.winfo_manager(), 'place')
+                self.assertGreaterEqual(card.winfo_x(), tools.winfo_x() + tools.winfo_width())  # beside the tools, not over
+                self.assertLessEqual(card.winfo_x() + card.winfo_width(), card.master.winfo_width())
+        window.window.geometry('960x600')
+        window.open_simulation()
+        self.root.update()
+        simulation = window.simulation
+        add = next(w for w in simulation.destination.master.winfo_children() if str(w.cget('text') if 'text' in w.keys() else '')
+                   .endswith('Ajouter le ping'))
+        self.assertLessEqual(add.winfo_x() + add.winfo_width(), add.master.winfo_width())  # in sight
+        self.assertTrue(simulation.narrow)
+        self.assertEqual(str(simulation.back.cget('text')), '◀')  # the step buttons by their symbol
+        controls = simulation.reset.master
+        self.assertLessEqual(simulation.reset.winfo_x() + simulation.reset.winfo_width(), controls.winfo_width())
+        window.window.geometry('1600x900')
+        self.root.update()
+        self.assertFalse(simulation.narrow)
+        self.assertEqual(str(simulation.back.cget('text')), '◀  Retour')
+
+    def test_a_narrow_log_shows_its_events_as_a_tab_and_wraps_what_it_says_when_empty(self):
+        """« Lab en direct » in a 960-pixel window: the events become the log's third tab (side by side, both columns were
+        too thin to read) and the empty log's sentence wraps instead of running off; with room, the events' own column."""
+        window = self.window
+        window.choose_mode('live')
+        window.write_output('', {}, 'Diagnostic réseau')  # what an empty log says
+        for size, narrow in (('960x600', True), ('1600x900', False), ('960x600', True)):
+            with self.subTest(size=size):
+                window.window.geometry(size)
+                self.root.update()
+                tabs = [window.dock.tab(tab, 'text') for tab in window.dock.tabs()]
+                self.assertEqual('Événements' in tabs, narrow, tabs)
+                self.assertEqual(str(window.activity_book) in [str(pane) for pane in window.lower.panes()], not narrow)
+                window.dock.select(window.output_tab)
+                self.root.update()
+                output = window.output
+                for line in range(1, int(output.index('end-1c').split('.')[0]) + 1):
+                    if output.get(f'{line}.0', f'{line}.end'):  # each line's last character in sight
+                        self.assertIsNotNone(output.bbox(f'{line}.end -1c'), (size, line))
+        window.dock.select(window.activity_card)
+        self.root.update()
+        self.assertTrue(window.activity.winfo_ismapped())  # the events, a click away
+        window.choose_mode('design')
+
+    def test_the_port_table_lists_as_many_ports_as_the_panel_holds(self):
+        """A 16-port switch: far more than the six rows the table used to stop at, and the panel's note stays below."""
+        from network_labs.appliances import progress
+        from network_labs.appliances.ui_quick import blank_project
+        window = self.window
+        window.window.geometry('1366x740')
+        window.load_spec(blank_project())
+        paths = {'missions': {}, 'paths': {'kernel': '/assets/vmlinux', 'disk': '/assets/guest.ext4'}, 'seen': []}
+        with patch.object(progress, 'load', return_value=paths):
+            window.quick_add('switch', 'huawei-s5700')
+        self.root.update()
+        table, note = window.overview_ports, window.note_label
+        self.assertEqual(len(table.get_children()), 16)
+        row = int(self.root.tk.call('ttk::style', 'lookup', 'Native.Treeview', '-rowheight') or 20)
+        self.assertGreaterEqual(table.winfo_height(), 12 * row)
+        self.assertTrue(note.winfo_ismapped())
+        self.assertLessEqual(table.winfo_y() + table.winfo_height(), note.winfo_y())
+
     def test_another_project_closes_the_previous_projects_terminals_and_the_cli_button_opens_the_docked_cli(self):
         from network_labs.appliances import progress, ui
         from network_labs.appliances.ui_quick import blank_project

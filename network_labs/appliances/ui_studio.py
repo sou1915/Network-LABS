@@ -292,7 +292,12 @@ class StudioChrome:
         tk.Frame(bar, bg=LINE, height=1).pack(side='bottom', fill='x')
         inner = tk.Frame(bar, bg=PANEL)
         inner.pack(fill='both', expand=True, padx=(20, 14), pady=10)
-        tk.Label(inner, textvariable=self.project_title, bg=PANEL, fg=COLOURS['TITLE'], font=(self.font, 12, 'bold')).pack(side='left')
+        self.title_font = tkfont.Font(root=inner, family=self.font, size=12, weight='bold')
+        self.studio_title = tk.Label(inner, text=self.project_title.get(), bg=PANEL, fg=COLOURS['TITLE'], font=self.title_font)
+        self.studio_title.pack(side='left')
+        self.project_title.trace_add('write', lambda *args: self.place_modes())  # the name, shortened to its room
+        self.studio_title.bind('<Enter>', lambda event: self.title_tip(), add='+')  # a shortened name, whole
+        self.studio_title.bind('<Leave>', lambda event: self.tips.cancel(), add='+')
         self.studio_page = tk.StringVar(value='/  Topologie')  # the page, for the rail's tips; the rail shows it
         style = ttk.Style(self.root)
         for name, element in (('Studio.Start.TButton', 'Soft.start'), ('Studio.Stop.TButton', 'Soft.stop')):
@@ -309,7 +314,42 @@ class StudioChrome:
         self.modes = Choice(inner, (('design', 'Concevoir'), ('simulate', 'Simuler'), ('live', 'Lab en direct')), self.choose_mode,
                             font=self.font, height=36)
         self.modes.place(relx=.5, rely=.5, anchor='center')
+        for widget in (inner, self.studio_title, self.studio_chip):  # the name, the state and the window change width
+            widget.bind('<Configure>', lambda event: self.place_modes(), add='+')
         return bar
+
+    def place_modes(self):
+        """The mode switch in the middle of the bar; in the middle of the room between the project's name and the lab's
+        state when the middle would run over one of them (a window 1024 pixels wide). A long name gives way: « … »."""
+        title, modes = self.studio_title, self.modes
+        width = 0 if self.closed else modes.master.winfo_width()
+        if width <= 1:  # closed, or not laid out yet: the whole name
+            if not self.closed:
+                title.configure(text=self.project_title.get())
+            return
+        switch = modes.winfo_reqwidth()
+        right = self.studio_chip.winfo_x() - 12
+        self.fit_title(right - switch - 12 - title.winfo_x())
+        left = title.winfo_x() + title.winfo_reqwidth() + 12
+        middle = width / 2
+        if middle - switch / 2 < left or middle + switch / 2 > right:
+            middle = (left + right) / 2
+        modes.place_configure(relx=0, x=round(middle))
+
+    def title_tip(self):
+        title = self.studio_title
+        if title.cget('text') != self.project_title.get():
+            self.tips.later(title, self.project_title.get(), title.winfo_rootx(), title.winfo_rooty() + title.winfo_height() + 6)
+
+    def fit_title(self, room):
+        """The project's name as the bar shows it: whole, or cut to ROOM pixels with « … »."""
+        name = shown = self.project_title.get()
+        if self.title_font.measure(name) > room:
+            while shown and self.title_font.measure(shown + '…') > room:
+                shown = shown[:-1]
+            shown = shown.rstrip(' ·') + '…'
+        if self.studio_title.cget('text') != shown:
+            self.studio_title.configure(text=shown)
 
     def choose_mode(self, mode):
         """Concevoir: the canvas and the device dock. Simuler: the packet simulation, a tab under the canvas. Lab en

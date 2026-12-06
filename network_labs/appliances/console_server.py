@@ -141,6 +141,7 @@ class Server:
             return {'ok': True, 'words': console.complete(text)}
         try:
             reply, closed = console.line(text), False
+            reply = console.shown(reply) if hasattr(console, 'shown') else reply
         except EOFError:
             reply, closed = '', True
             with self.lock:

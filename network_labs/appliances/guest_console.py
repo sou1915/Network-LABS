@@ -17,8 +17,7 @@ CLEAR = '\f'  # a reply that empties the terminal's screen (cls on Windows, clea
 # What « ver » and the Command Prompt's first lines say, per Windows model.
 WINDOWS_VERSIONS = {'windows-11': '10.0.22631.4460', 'windows-10': '10.0.19045.5131', 'windows-server': '10.0.20348.2849'}
 
-# VRP's names in a view's prompt: a port's full name (its tables say GE0/0/1), its logical interfaces as it writes them.
-VRP_PORTS = {'GE': 'GigabitEthernet', 'XGE': 'XGigabitEthernet', 'Eth': 'Ethernet'}
+# VRP's names in a view's prompt: a port's full name (vendor_config.vrp_name), its logical interfaces as it writes them.
 VRP_LOGICAL = {'vlanif': 'Vlanif', 'loopback': 'LoopBack', 'eth-trunk': 'Eth-Trunk', 'tunnel': 'Tunnel', 'null': 'NULL'}
 
 
@@ -30,12 +29,10 @@ def vrp_view_name(node, typed):
         label = port_names(node)[vendor_config._port(node, typed)]
     except (ValueError, KeyError):
         label = None
-    match = re.fullmatch(r'([A-Za-z-]+?)(\d[\d/.:]*)', label or typed)
-    if match is None:
-        return typed
     if label:
-        return VRP_PORTS.get(match[1], match[1]) + match[2]
-    return VRP_LOGICAL.get(match[1].lower(), match[1]) + match[2]
+        return vendor_config.vrp_name(label)
+    match = re.fullmatch(r'([A-Za-z-]+?)(\d[\d/.:]*)', typed)
+    return VRP_LOGICAL.get(match[1].lower(), match[1]) + match[2] if match else typed
 
 
 class Console(JunosConsole):
@@ -114,6 +111,18 @@ class Console(JunosConsole):
             if hasattr(manager, 'query_node'):
                 raise ValueError('stopped')
             return query(manager.directory / self.name / 'guest.vsock', operation, **values)
+
+    def counters(self):
+        """The running guest's /proc/net/dev; '' while the lab is stopped: no traffic yet, ifconfig's counters read zero."""
+        try:
+            return self.guest('procnet-dev')
+        except ValueError as error:
+            if str(error) == 'stopped':
+                return ''
+            if 'unsupported operation' in str(error):
+                from .pc_net import OLD_DISK
+                raise ValueError(OLD_DISK) from None
+            raise
 
     def node_change(self, mutate):
         """MUTATE a copy of this node, then bring the running node (or the project, the lab stopped) to it: the message."""
@@ -312,6 +321,11 @@ class Console(JunosConsole):
         return self.execute(command)
 
     # ---- Cisco IOS (and Arista EOS), as Packet Tracer and the real CLI behave ----
+
+    def shown(self, reply):
+        """REPLY as the terminal prints it: on a Windows PC, an empty line before the next prompt, as cmd.exe leaves one."""
+        shell = self.windows and self.remote is None and self.login_state is None
+        return reply + '\n' if shell and reply and reply != '\f' else reply
 
     def greeting(self):
         """What the console shows before its first prompt: the banner motd, then the login (as IOS)."""
@@ -816,14 +830,7 @@ class Console(JunosConsole):
             ipaddress.IPv4Address(address)
             count = words[words.index('-c') + 1] if '-c' in words[1:-1] else '4'  # « ping -c 2 », as Linux's ping
             result = self.ping(address, count=int(count) if count.isdigit() and 1 <= int(count) <= 20 else 4)
-            lines = [f'PING {address} ({address}): 56 data bytes']
-            for index, reply in enumerate(result['replies']):
-                lines.append(f'64 bytes from {address}: seq={index} ttl=64' if reply['ok'] else f'Request timeout for seq={index}')
-            answered = sum(r['ok'] for r in result['replies'])
-            lines += ['', f'--- {address} ping statistics ---',
-                      f'{len(result["replies"])} packets transmitted, {answered} packets received, '
-                      f'{round(100 * (1 - answered / max(1, len(result["replies"]))))}% packet loss']
-            return '\n'.join(lines)
+            return busybox_ping(address, result['replies'])
         traced = self.traceroute('host', command)
         if traced is not None:
             return traced
@@ -841,12 +848,19 @@ class Console(JunosConsole):
             return CLEAR  # the terminal window empties its screen
         if self.windows and words == ['ver']:
             return f'\nMicrosoft Windows [version {WINDOWS_VERSIONS.get(self.node().get("model"), WINDOWS_VERSIONS["windows-11"])}]'
-        if words[:2] in (['ip', 'neigh'], ['ip', 'n'], ['ip', 'neighbor']):
-            return self.query('neighbors').rstrip()
-        if words[:2] in (['ip', 'a'], ['ip', 'addr'], ['ip', 'address']) or (words[0] == 'ifconfig' and len(words) <= 2):
-            return self.query('addresses').rstrip()
-        if words[:2] in (['ip', 'r'], ['ip', 'route']) or words == ['route']:
-            return self.query('routes').rstrip()
+        from . import linux_ip
+        asked = None if self.windows else linux_ip.parse(words)  # cmd.exe knows neither « ip » nor « ifconfig »
+        if asked is not None:
+            what, family, device = asked
+            if what in ('neigh', 'route'):
+                return self.query('neighbors' if what == 'neigh' else 'routes').rstrip()
+            return linux_ip.view(self.query('addresses'), family, device, link=what == 'link')
+        if not self.windows and words[0] == 'ifconfig' and len(words) <= 2:
+            return linux_ip.ifconfig(self.query('addresses'), self.counters(), words[1:])
+        if words == ['route']:  # BusyBox's table with names; Windows' own needs « print »
+            from .pc_net import route_linux
+            return route_linux(self.query('routes'), numeric=False) if not self.windows else \
+                'route : « route print » affiche la table de routage de ce PC.'
         if words == ['hostname']:
             return self.name
         if self.windows:  # as cmd.exe says it, then what this PC knows
@@ -943,6 +957,23 @@ class Console(JunosConsole):
         if self.remote is not None:
             return self.remote.complete(buffer)
         return command_catalogue.completions(self.catalogue_node, self.catalogue_mode(), buffer)
+
+
+def busybox_ping(address, replies):
+    """« ping » as the guest's BusyBox prints it: each echo's real TTL and time, nothing for a lost one, then the loss and
+    the round trips."""
+    lines = [f'PING {address} ({address}): 56 data bytes']
+    times = [reply.get('time_ms') or 1.0 for reply in replies if reply['ok']]
+    for index, reply in enumerate(replies):
+        if reply['ok']:
+            lines.append(f'64 bytes from {address}: seq={index} ttl={reply.get("ttl") or 64} time={reply.get("time_ms") or 1.0:.3f} ms')
+    lines += ['', f'--- {address} ping statistics ---',
+              f'{len(replies)} packets transmitted, {len(times)} packets received, '
+              f'{round(100 * (1 - len(times) / max(1, len(replies))))}% packet loss']
+    if times:
+        lines.append(f'round-trip min/avg/max = {min(times):.3f}/{sum(times) / len(times):.3f}/{max(times):.3f} ms')
+    return '\n'.join(lines)
+
 
 def run(lab, node, read=input, write=print, manager_factory=None):
     console = Console(lab, node, manager_factory)

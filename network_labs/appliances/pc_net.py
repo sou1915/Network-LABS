@@ -140,13 +140,15 @@ def route_print(addresses_text, routes_text):
     return '\n'.join(lines)
 
 
-def route_linux(routes_text):
-    """« route -n » / « netstat -rn »: the kernel's IPv4 routing table, as net-tools prints it."""
+def route_linux(routes_text, numeric=True):
+    """« route -n » / « netstat -rn »: the kernel's IPv4 routing table, as net-tools prints it; « route » names the default
+    route « default » and no gateway « * »."""
     lines = ['Kernel IP routing table',
              f'{"Destination":<16}{"Gateway":<16}{"Genmask":<16}Flags Metric Ref    Use Iface']
     for network, gateway, port, _ in _routes(routes_text):
         flags_text = 'UG' if gateway else 'U'
-        lines.append(f'{str(network.network_address):<16}{gateway or "0.0.0.0":<16}{str(network.netmask):<16}'
+        destination = 'default' if not numeric and network.prefixlen == 0 else str(network.network_address)
+        lines.append(f'{destination:<16}{gateway or ("0.0.0.0" if numeric else "*"):<16}{str(network.netmask):<16}'
                      f'{flags_text:<6}{0:<7}{0:<7}{0:>3} {port}')
     return '\n'.join(lines)
 
@@ -227,7 +229,7 @@ def protocol_statistics(snmp_text):
 def pathping(target, source, hops, probes):
     """« pathping » as French Windows prints it. HOPS: [address or None] from a real trace; PROBES: {address: [ok, …]} the
     echoes sent to each hop. Loss at a node counts what it drops that the hops after it do not."""
-    lines = [f'Détermination de l’itinéraire vers {target} avec un maximum de 30 sauts', '', f'  0  {source}']
+    lines = ['', f'Détermination de l’itinéraire vers {target} avec un maximum de 30 sauts', '', f'  0  {source}']
     for ttl, address in enumerate(hops, 1):
         lines.append(f'{ttl:>3}  {address or "*"}')
     sent = max((len(v) for v in probes.values()), default=0)

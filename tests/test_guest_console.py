@@ -129,7 +129,10 @@ class ConsoleTest(unittest.TestCase):
     def test_host_shell_uses_the_guest_and_its_ping(self):
         console, _ = self.console(lab(), 'VM2')
         self.assertEqual(console.prompt(), 'root@VM2:~# ')
-        self.assertIn('4 packets transmitted, 4 packets received, 0% packet loss', console.line('ping 198.51.100.20'))
+        pinged = console.line('ping 198.51.100.20').splitlines()  # the guest's own TTL and time on each reply, as BusyBox
+        self.assertEqual(pinged[1], '64 bytes from 198.51.100.20: seq=0 ttl=63 time=0.400 ms')
+        self.assertEqual(pinged[-2:], ['4 packets transmitted, 4 packets received, 0% packet loss',
+                                       'round-trip min/avg/max = 0.400/0.400/0.400 ms'])
         with mock.patch.object(guest_console.Console, 'query', return_value=ADDRESSES):
             self.assertIn('inet 192.0.2.1/24', console.line('ip a'))
         with self.assertRaisesRegex(ValueError, 'non disponible'):
@@ -209,13 +212,13 @@ class CatalogueHelpTest(unittest.TestCase):
         console.line('interface g0/0/1')
         console.line('ip address 198.51.100.9 255.255.255.252')
         this = console.line('dis this').splitlines()
-        self.assertEqual((this[:2], this[-2:]), (['#', 'interface GE0/0/1'], ['#', 'return']))
+        self.assertEqual((this[:2], this[-2:]), (['#', 'interface GigabitEthernet0/0/1'], ['#', 'return']))  # in full
         self.assertIn(' ip address 198.51.100.9 255.255.255.252', this)  # typed in the view, before quit
-        self.assertFalse(any(line.startswith(('interface GE0/0/0', 'ospf', 'sysname')) for line in this))  # this view only
+        self.assertFalse(any(line.startswith(('interface GigabitEthernet0/0/0', 'ospf', ' sysname')) for line in this))  # this view only
         self.assertFalse(console.line('quit').startswith('%'))  # the block applies: no display line inside it
         self.assertIn('198.51.100.9/30', str(console.manager().changes))
         self.assertIn('IP Address/Mask', console.line('display ip interface brief'))  # from system view, at once
-        self.assertIn('sysname R1', console.line('display this'))  # system view: the whole configuration
+        self.assertIn('#\n sysname R1\n#', console.line('display this'))  # system view: the whole configuration
         self.assertEqual(console.prompt(), '[R1]')
 
     def test_unknown_topic_lists_the_topics(self):

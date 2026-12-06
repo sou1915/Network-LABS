@@ -559,6 +559,9 @@ CATALOGUES = {
     'shell': [
         ('Vérification', 'shell', 'ip addr', 'Les ports et leurs adresses (sortie BusyBox).', ['ip addr'], 'H'),
         ('Vérification', 'shell', 'ip route', 'La table de routage du nœud.', ['ip route'], 'H'),
+        ('Vérification', 'shell', 'ifconfig', 'Les ports en service : MAC, adresse, masque et compteurs (sortie BusyBox).', ['ifconfig'],
+         'H'),
+        ('Vérification', 'shell', 'ip link', 'Les ports et leur adresse MAC.', ['ip link'], 'H'),
         ('Vérification', 'shell', 'ping A.B.C.D', 'Envoyer 4 échos ICMP.', ['ping {gw}'], 'H'),
         ('Vérification', 'shell', 'traceroute A.B.C.D', 'Le chemin jusqu’à la destination, routeur par routeur.', ['traceroute {gw}'],
          'H'),

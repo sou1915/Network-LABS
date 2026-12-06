@@ -241,7 +241,9 @@ class AgentVrrpTest(unittest.TestCase):
         self.assertEqual(self.state('r2'), ('backup', '10.9.0.2'))  # a single master: the adverts are heard
         self.assertIn(' 0% packet loss', self.pc('busybox', 'ping', '-c', '2', '-W', '1', '10.9.0.1'))
         self.assertIn('00:00:5e:00:01:01', self.pc('ip', 'neigh', 'show', '10.9.0.1'))  # the virtual MAC
-        self.running.pop('r1').terminate()  # R1 resigns (an advert of priority 0)
+        resigned = self.running.pop('r1')
+        resigned.terminate()  # R1 resigns (an advert of priority 0)
+        resigned.wait(timeout=5)  # reaped here: no process left running behind the test
         self.assertEqual(self.wait('r2', ('master', 'local'), 3), ('master', 'local'))
         self.assertIn(' 0% packet loss', self.pc('busybox', 'ping', '-c', '2', '-W', '1', '10.9.0.1'))
         self.start('r1', 120)  # back, with the higher priority: preemption makes it master again

@@ -82,10 +82,12 @@ class TopologyCanvas:
         for yy in range(-142,int(height/max(.65,self.zoom))+160,22):
             self.canvas.create_line(-142,yy,right,yy,fill=CANVAS['grid'],width=2,dash=(2,20),tags=('grid',))
         if not graph['nodes']:
-            # A blank project says how to begin, as an empty Packet Tracer workspace invites a first device.
-            where='le dock, en bas'
-            self.canvas.create_text(width/2,height/2-24,text='Cliquer ou glisser un équipement depuis '+where,
-                                    fill=MUTED,font=(self.font,13,'bold'),tags=('hint',))  # the next steps: ui_guide
+            # A blank project says how to begin, as an empty Packet Tracer workspace invites a first device: in the middle
+            # of the canvas as it is seen, wrapped when it is narrow (a 960-pixel window).
+            seen=max(240,self.canvas.winfo_width())
+            self.canvas.create_text(seen/2/self.zoom,height/2-24,text='Cliquer ou glisser un équipement depuis le dock, en bas',
+                                    width=seen-48,justify='center',fill=MUTED,font=(self.font,13,'bold'),
+                                    tags=('hint',))  # the next steps: ui_guide
         palette=CANVAS['vlans']
         self.vlan_members=members
         captions=[]
