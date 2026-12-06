@@ -150,6 +150,16 @@ class TerminalTest(unittest.TestCase):
         ros.line('system identity')
         self.assertEqual([ros.line('print'), ros.line('ip address print')], ['  name: R1', 'bad command name ip (line 1 column 1)'])
 
+    def test_routeros_takes_its_own_export_pasted_line_by_line(self):
+        ros = self.console('mikrotik-ccr')
+        exported = ros.line('/export').splitlines()
+        self.assertEqual({ros.line(line) for line in exported}, {'', 'Aucun changement.'})  # comments, menus, then their lines
+        ros.line('/')
+        self.assertEqual([ros.line(line) for line in ('/ip address', 'add address=192.0.2.9/24 interface=ether2', '/ip route',
+                                                       'add dst-address=10.50.0.0/16 gateway=10.9.9.2')],
+                         ['', '% R1 : les réseaux de deux de ses ports se chevauchent ; chaque port a son propre réseau.', '',
+                          '% Le prochain saut 10.9.9.2 n’est dans le réseau d’aucun port de R1.'])
+
     def test_a_configuration_listing_ends_on_its_last_line(self):
         cases = {'huawei-ar6120': ('display current-configuration', 'return'), 'fortigate': ('show full-configuration', 'end'),
                  'palo-alto': ('show config running', 'nexthop ip-address 203.0.113.2'),

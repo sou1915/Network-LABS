@@ -699,6 +699,8 @@ class Console(JunosConsole):
         print », « .. route print » the menu above's): (the reply, None) when the line only moves to a menu (« /ip
         address », « ip ad », « .. », « / ») or is refused (« bad command name »), else (None, the line from the root,
         its menu words in full)."""
+        if typed.startswith('#'):
+            return '', None  # a comment, as in a pasted « /export »
         menu, start = self.ros_menu.split(), 0
         while typed[start:start + 2] == '..' and typed[start + 2:start + 3] in ('', ' '):  # « .. »: the menu above
             menu, start = menu[:-1], len(typed) - len(typed[start + 2:].lstrip())

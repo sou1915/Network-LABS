@@ -347,6 +347,7 @@ brand list the subinterfaces' addresses and neighbours, and Junos names each VLA
 (`xe-0/0/0.10`). The RouterOS terminal moves into a menu as RouterOS 6 does: `/ip address` (or `ip ad`) changes the
 prompt to `[admin@R1] /ip address>`, where `print`, `add …` and `export` run; `..` goes up a menu (`.. route print`
 runs the menu above's command), `/` back to the top, a `/…` command runs from the root and Tab completes from the menu.
+A `#` line is a comment, so a pasted `/export` runs line by line.
 Tests `test_vendor_status`, `test_vendor_arp`.
 Route tables list what OSPF, BGP or RIP learned beside connected and static routes (RouterOS `ADo`, `ADb`, `ADr`) and go by
 network, as the devices print them; EOS puts the default route under « Gateway of last resort: », FortiOS prints its
