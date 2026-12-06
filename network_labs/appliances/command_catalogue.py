@@ -260,6 +260,8 @@ _IOS_MORE = [
      ['copy tftp: running-config'], 'RS'),
     ('Vérification', 'exec', 'show version', 'Le modèle, la mémoire, les ports, la durée de fonctionnement.', ['show version'], ALL),
     ('Vérification', 'exec', 'show interfaces', 'L’état détaillé de chaque port.', ['show interfaces'], ALL),
+    ('Vérification', 'exec', 'show interfaces description', 'Chaque port, son état et la description tapée dessus.',
+     ['show interfaces description'], ALL),
     ('Vérification', 'exec', 'show cdp neighbors', 'Les équipements Cisco voisins, par câble.', ['show cdp neighbors'], ALL),
     ('Vérification', 'exec', 'show cdp neighbors detail', 'Les voisins CDP avec leur adresse.', ['show cdp neighbors detail'], ALL),
     ('Vérification', 'exec', 'show startup-config', 'La configuration enregistrée (copy run start).', ['show startup-config'], ALL),
@@ -342,9 +344,13 @@ CATALOGUES = {
         ('Modes', 'system', 'quit', 'Remonter d’un niveau (interface, ospf, bgp…).', ['quit'], ALL),
         ('Vérification', 'user', 'display current-configuration', 'La configuration courante (syntaxe VRP).',
          ['display current-configuration'], ALL),
+        ('Vérification', 'user', 'display version', 'Le modèle, la version de VRP et la durée de fonctionnement.',
+         ['display version'], ALL),
         ('Vérification', 'user', 'display ip interface brief', 'Les ports, leur adresse et leur état.',
          ['display ip interface brief'], ALL),
         ('Vérification', 'user', 'display ip routing-table', 'La table de routage réelle.', ['display ip routing-table'], ALL),
+        ('Vérification', 'user', 'display arp', 'La table ARP : les adresses du routeur (I) et les voisines apprises (D).',
+         ['display arp'], ALL),
         ('Vérification', 'user', 'ping A.B.C.D', 'Envoyer des échos ICMP depuis ce nœud.', ['ping {gw}'], ALL),
         ('Vérification', 'user', 'tracert A.B.C.D', 'Le chemin jusqu’à la destination, routeur par routeur.', ['tracert {gw}'], ALL),
         ('Système', 'system', 'sysname NOM', 'Nom de l’équipement (il doit rester celui du lab).', ['sysname {name}'], ALL),
@@ -422,13 +428,19 @@ CATALOGUES = {
         ('Vérification', 'operational', 'show configuration', 'La configuration validée, en accolades (| display set : en lignes set).',
          ['show configuration'], ALL),
         ('Vérification', 'operational', 'show version', 'Le nom, le modèle et la version de Junos.', ['show version'], ALL),
+        ('Vérification', 'operational', 'show system uptime', 'L’heure, le démarrage et la durée de fonctionnement.',
+         ['show system uptime'], ALL),
         ('Vérification', 'operational', 'show interfaces terse', 'Les ports, leur adresse et leur état.', ['show interfaces terse'], ALL),
         ('Vérification', 'operational', 'show route', 'La table de routage réelle.', ['show route'], ALL),
+        ('Vérification', 'operational', 'show arp [no-resolve]', 'La table ARP : adresses voisines apprises et leur MAC.',
+         ['show arp'], ALL),
         ('Vérification', 'operational', 'show route | match TEXTE', 'Filtrer une sortie : match, except, find, last N, count.',
          ['show route | match {gw}'], ALL),
         ('Vérification', 'operational', 'ping A.B.C.D', 'Envoyer des échos ICMP.', ['ping {gw}'], ALL),
         ('Vérification', 'operational', 'ping A.B.C.D count N', 'N échos (1 à 100).', ['ping {gw} count 3'], ALL),
         ('Vérification', 'operational', 'ping A.B.C.D rapid', 'Un ! par écho reçu, un . par écho perdu.', ['ping {gw} rapid'], ALL),
+        ('Vérification', 'operational', 'traceroute A.B.C.D [no-resolve]', 'Le chemin jusqu’à la destination, routeur par routeur.',
+         ['traceroute {gw}'], ALL),
         ('Système', 'configuration', 'set system host-name NOM', 'Nom (il doit rester celui du lab).',
          ['set system host-name {name}'], ALL),
         ('Interfaces', 'configuration', 'set interfaces PORT unit 0 family inet address A.B.C.D/N', 'Adresse IPv4 du port.',
@@ -484,9 +496,16 @@ CATALOGUES = {
         ('Modes', 'configuration', 'commit', 'Appliquer les lignes au nœud en marche.', ['commit'], 'F'),
         ('Modes', 'configuration', 'exit', 'Quitter (les lignes non validées sont abandonnées).', ['exit'], 'F'),
         ('Vérification', 'operational', 'show config running', 'La configuration courante (lignes set).', ['show config running'], 'F'),
+        ('Vérification', 'operational', 'show system info', 'Le nom, le modèle, la version de PAN-OS et la durée de '
+         'fonctionnement.', ['show system info'], 'F'),
+        ('Vérification', 'operational', 'show clock', 'L’heure du pare-feu.', ['show clock'], 'F'),
         ('Vérification', 'operational', 'show interface all', 'Les ports et leur adresse.', ['show interface all'], 'F'),
         ('Vérification', 'operational', 'show routing route', 'La table de routage réelle.', ['show routing route'], 'F'),
+        ('Vérification', 'operational', 'show arp all', 'La table ARP : adresses voisines apprises et leur MAC.', ['show arp all'],
+         'F'),
         ('Vérification', 'operational', 'ping host A.B.C.D', 'Envoyer des échos ICMP.', ['ping host {gw}'], 'F'),
+        ('Vérification', 'operational', 'traceroute host A.B.C.D', 'Le chemin jusqu’à la destination, routeur par routeur.',
+         ['traceroute host {gw}'], 'F'),
         ('Système', 'configuration', 'set deviceconfig system hostname NOM', 'Nom (il doit rester celui du lab).',
          ['set deviceconfig system hostname {name}'], 'F'),
         ('Interfaces', 'configuration', 'set network interface ethernet PORT layer3 ip A.B.C.D/N', 'Adresse IPv4 du port.',
@@ -511,10 +530,16 @@ CATALOGUES = {
     'fortios': [
         ('Vérification', 'exec', 'show full-configuration', 'La configuration courante (blocs config … end).',
          ['show full-configuration'], 'F'),
+        ('Vérification', 'exec', 'get system status', 'La version de FortiOS, le nom, le mode et l’heure.', ['get system status'],
+         'F'),
         ('Vérification', 'exec', 'get system interface', 'Les ports et leur adresse.', ['get system interface'], 'F'),
         ('Vérification', 'exec', 'get router info routing-table all', 'La table de routage réelle.',
          ['get router info routing-table all'], 'F'),
+        ('Vérification', 'exec', 'get system arp', 'La table ARP : adresses voisines apprises et leur MAC.', ['get system arp'],
+         'F'),
         ('Vérification', 'exec', 'execute ping A.B.C.D', 'Envoyer des échos ICMP.', ['execute ping {gw}'], 'F'),
+        ('Vérification', 'exec', 'execute traceroute A.B.C.D', 'Le chemin jusqu’à la destination, routeur par routeur.',
+         ['execute traceroute {gw}'], 'F'),
         ('Système', 'config', 'config system global / set hostname NOM / end', 'Nom (il doit rester celui du lab).',
          ['config system global', 'set hostname {name}', 'end'], 'F'),
         ('Interfaces', 'config', 'config system interface / edit PORT / set ip A.B.C.D MASQUE / next / end', 'Adresse IPv4 du port.',
@@ -543,10 +568,17 @@ CATALOGUES = {
     ],
     'routeros': [
         ('Vérification', 'exec', '/export', 'La configuration courante.', ['/export'], 'RS'),
+        ('Vérification', 'exec', '/system identity print', 'Le nom de l’équipement.', ['/system identity print'], 'RS'),
+        ('Vérification', 'exec', '/system resource print', 'La durée de fonctionnement, la version, la mémoire, la carte.',
+         ['/system resource print'], 'RS'),
+        ('Vérification', 'exec', '/system clock print', 'L’heure et la date de l’équipement.', ['/system clock print'], 'RS'),
         ('Vérification', 'exec', '/interface print', 'Les ports et leur état.', ['/interface print'], 'RS'),
         ('Vérification', 'exec', '/ip address print', 'Les adresses des ports.', ['/ip address print'], 'RS'),
         ('Vérification', 'exec', '/ip route print', 'La table de routage réelle.', ['/ip route print'], 'RS'),
+        ('Vérification', 'exec', '/ip arp print', 'La table ARP : adresses voisines apprises et leur MAC.', ['/ip arp print'], 'RS'),
         ('Vérification', 'exec', '/ping A.B.C.D', 'Envoyer des échos ICMP.', ['/ping {gw}'], 'RS'),
+        ('Vérification', 'exec', '/tool traceroute A.B.C.D', 'Le chemin jusqu’à la destination : un saut par ligne, sa perte et '
+         'ses temps.', ['/tool traceroute {gw}'], 'RS'),
         ('Système', 'config', '/system identity set name=NOM', 'Nom (il doit rester celui du lab).',
          ['/system identity set name={name}'], 'RS'),
         ('Interfaces', 'config', '/ip address add address=A.B.C.D/N interface=PORT', 'Adresse IPv4 du port (appliquée aussitôt).',
@@ -788,12 +820,15 @@ def _modes_visible(syntax, mode):
     return {mode}
 
 
+ABBREVIATING = ('ios', 'eos', 'vrp', 'junos', 'routeros', 'fortios')  # PAN-OS wants whole words
+
+
 def expand(node, line, mode=None):
     """IOS-style abbreviations: each keyword typed as a unique prefix of the words the catalogue allows at that place
     (« int g0/0/0 », « ip add », « no shut », « sw mo acc ») becomes the full word; values are left as typed. With MODE,
     only that mode's commands count (« sh » is show in EXEC, not shutdown)."""
     syntax = syntax_of(node)
-    if syntax not in ('ios', 'eos', 'vrp'):
+    if syntax not in ABBREVIATING:
         return line
     listed = entries(node) if mode is None else _ios_entries(node, mode, own=True)
     patterns = [v.split() for e in listed for v in _variants(e['syntax'])]  # keywords are lower case, placeholders upper case
@@ -840,15 +875,18 @@ def completions(node, mode, buffer):
 def show_commands(syntax):
     """Every show command the catalogue lists for SYNTAX (tests check each against vendor_show)."""
     return [e[4][0] for e in CATALOGUES[syntax] if e[1] in ('exec', 'user', 'operational')
-            and e[4][0].startswith(('show ', 'display ', 'get ', '/')) and not e[4][0].startswith('/ping')]
+            and e[4][0].startswith(('show ', 'display ', 'get ', '/')) and not e[4][0].startswith(('/ping', '/tool traceroute'))]
 
 
 def check_known_shows():
     """Show commands the catalogue lists that the show code does not answer (empty when consistent)."""
     missing = []
     from .ios_exec import SHOWS
+    from .vendor_arp import COMMANDS as ARP
+    from .vendor_status import COMMANDS as STATUS
     running = {'show running-config', 'display current-configuration', 'show configuration', 'show config running',
-               'show full-configuration', '/export', *SHOWS}
+               'show full-configuration', '/export', *SHOWS, *(command for commands in ARP.values() for command in commands),
+               *(command for commands in STATUS.values() for command in commands)}
     for syntax in CATALOGUES:
         if syntax == 'shell':
             continue
@@ -959,30 +997,34 @@ def _ios_entries(node, mode, own=False):
     return [e for e in entries(node) if e['mode'] in visible]
 
 
-def ios_check(node, mode, line):
-    """('ok' | 'incomplete' | 'invalid' | 'ambiguous', detail): detail is the character index of the faulty word for
-    'invalid', the typed text for 'ambiguous'."""
-    words = line.split()
+def check(node, mode, line, abbreviated=False):
+    """('ok' | 'incomplete' | 'invalid' | 'ambiguous', position) for LINE against the catalogue at MODE: position is
+    the character index of the word at fault (the end of the line when it is incomplete). ABBREVIATED: the words may be
+    the start of the keywords (« dis ip » on VRP), as the brands but PAN-OS take them."""
+    starts = [found.start() for found in re.finditer(r'\S+', line)]
+    words = (expand(node, line, mode) if abbreviated else line).split()  # one word for one: the positions still hold
     if not words:
-        return 'ok', None
+        return 'ok', 0
     results = [_match(_tokens(v), words) for e in _ios_entries(node, mode) for v in _variants(e['syntax'])]
     if any(status == 'ok' for status, _ in results):
-        return 'ok', None
+        return 'ok', 0
     if any(status == 'incomplete' for status, _ in results):
-        return 'incomplete', None
+        return 'incomplete', len(line.rstrip())
     furthest = max((index for _, index in results), default=0)
+    position = starts[furthest] if furthest < len(starts) else len(line.rstrip())
     if furthest < len(words):
         options = {o for e in _ios_entries(node, mode) for v in _variants(e['syntax'])
                    for o in _next_keywords(_tokens(v), words[:furthest])}
         if len([o for o in options if o.startswith(words[furthest].lower())]) > 1:
-            return 'ambiguous', line
-    position = 0
-    for index, word in enumerate(words):
-        position = line.index(word, position)
-        if index == furthest:
-            break
-        position += len(word)
+            return 'ambiguous', position
     return 'invalid', position
+
+
+def ios_check(node, mode, line):
+    """('ok' | 'incomplete' | 'invalid' | 'ambiguous', detail): detail is the character index of the faulty word for
+    'invalid', the typed text for 'ambiguous'."""
+    status, position = check(node, mode, line)
+    return status, {'invalid': position, 'ambiguous': line}.get(status)
 
 
 def _next_keywords(tokens, words):

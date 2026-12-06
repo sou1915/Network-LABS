@@ -11,6 +11,10 @@ from .design import CANVAS, TILE
 from . import studio_art
 from .ui_bridge import public_topology, validate_topology
 
+# Fonts shrink with the zoom down to 6 points. Below this zoom an 8-point detail (a device's model, a host's address) stops
+# shrinking while the drawing does, so the details hide and the names stay.
+DETAIL_ZOOM=.69
+
 
 class TopologyCanvas:
     def refit_topology(self):
@@ -185,7 +189,7 @@ class TopologyCanvas:
         for x1,y1,x2,bg,ink,vid,subnets in captions:
             rounded_box(self.canvas,x1+3,y1+3,x2-3,y1+41,r=9,fill=bg,outline='')
             self.canvas.create_text((x1+x2)/2,y1+14,text=f'VLAN {vid}',fill=ink,font=(self.font,8,'bold'),tags=('vlan-label',))
-            self.canvas.create_text((x1+x2)/2,y1+30,text=subnets,fill=MUTED,font=(self.font,7))
+            self.canvas.create_text((x1+x2)/2,y1+30,text=subnets,fill=MUTED,font=(self.font,7),tags=('detail',))
         for node in graph['nodes']:
             name=node['name']
             x,y=positions[name]
@@ -210,12 +214,13 @@ class TopologyCanvas:
                 if node.get('dhcp_clients') and not ips:
                     caption='DHCP'
                 self.canvas.create_text(x,y+58,text=caption,fill=CANVAS['address'] if ips else CANVAS['detail'],
-                                        font=(self.font,8),tags=tags)
+                                        font=(self.font,8),tags=tags+('detail',))
             else:
                 title=self.canvas.create_text(x,y-54,text=name,fill=CANVAS['name'],font=(self.font,9,'bold'),tags=tags)
                 subtitle=model_label(node,short=True)
                 subtitle=subtitle if len(subtitle)<=30 else subtitle[:29]+'…'
-                detail=self.canvas.create_text(x,y-40,text=subtitle,fill=CANVAS['detail'],font=(self.font,8),tags=tags)
+                detail=self.canvas.create_text(x,y-40,text=subtitle,fill=CANVAS['detail'],font=(self.font,8),
+                                               tags=tags+('detail',))
                 self.title_patch(title,detail,tags)
             self.canvas.tag_bind('node:'+name,'<Button-1>',lambda event,n=name:self.node_pressed(event,n))
             self.canvas.tag_bind('node:'+name,'<Double-Button-1>',lambda event,n=name:self.device_double_click(n))
@@ -267,6 +272,8 @@ class TopologyCanvas:
                     font=self.canvas.tk.splitlist(self.canvas.itemcget(item,'font'))
                     self.canvas.itemconfigure(item,font=(font[0],max(6,round(int(font[1])*self.zoom)),*font[2:]))
             self.canvas.scale('all',0,0,self.zoom,self.zoom)
+        if self.zoom<DETAIL_ZOOM:  # a model, an address or a caption keeps its smallest font as the drawing shrinks on:
+            self.canvas.itemconfigure('detail',state='hidden')  # it would run over its neighbours'; the names stay
         right=max((x for x,y in [*positions.values(),*clouds]),default=0)
         bottom=max((y for x,y in [*positions.values(),*clouds]),default=0)
         # Room on every side to centre a small lab in the view (fit_view), and to scroll a large one.
@@ -319,7 +326,7 @@ class TopologyCanvas:
             self.canvas.create_text(cx,cy+2,text='⇅',fill='#ffffff',font=(self.font,10,'bold'),tags=tags)
             self.canvas.create_text(cx,cy+32,text=entry['name'],fill=CANVAS['name'],font=(self.font,9,'bold'),tags=tags)
             detail='NAT · '+entry['address'].split('/')[0] if entry['mode']=='nat' else 'Pont · '+entry.get('bridge','')
-            self.canvas.create_text(cx,cy+46,text=detail,fill=CANVAS['detail'],font=(self.font,8),tags=tags)
+            self.canvas.create_text(cx,cy+46,text=detail,fill=CANVAS['detail'],font=(self.font,8),tags=tags+('detail',))
             for sequence in ('<Double-Button-1>','<Button-3>'):
                 self.canvas.tag_bind(tags[1],sequence,lambda event,n=entry['node']:self.external_dialog(n))
         return clouds
@@ -355,7 +362,7 @@ class TopologyCanvas:
     def link_caption(self,x,y,text,anchor,tag=None):
         """A cable's caption (its subnet, « trunk »…): plain text in the classic design, a small pill in the studio one. TAG:
         the cable's (« link:N »), so a drag can hide it."""
-        tags=('link-caption',)+((tag,) if tag else ())
+        tags=('link-caption','detail')+((tag,) if tag else ())
         item=self.canvas.create_text(x,y,text=text,anchor=anchor,fill=CANVAS['caption'],font=(self.font,7),tags=tags)
         if CANVAS['chip']:
             fill,border,ink=CANVAS['chip']

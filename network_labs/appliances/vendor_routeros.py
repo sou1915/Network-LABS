@@ -1,10 +1,60 @@
 """MikroTik RouterOS: the commands printed from the lab draft (addresses, routes, firewall filter), and read back
 into it (vendor_config.render and vendor_config.apply pick them by the node's brand)."""
+import re
 import shlex
 
 from .native_models import port_names
 from .vendor_config import (
     _check_hostname, _delete_route, _network, _policy, _port, _prefix, _set_address, _upsert_route, routes)
+
+# The menus the lab knows, nested as RouterOS nests them: a menu's sub-menus (dict) or its commands (tuple), None for a
+# command whose next words are its arguments (« /ping 192.0.2.1 »).
+_TABLE = ('add', 'remove', 'set', 'print', 'enable', 'disable', 'get', 'export', 'find', 'comment', 'edit')
+MENUS = {'system': {'identity': ('print', 'set', 'get', 'export'), 'resource': ('print', 'get', 'monitor'),
+                    'clock': ('print', 'set', 'get', 'export')},
+         'interface': ('print', 'set', 'enable', 'disable', 'get', 'export', 'monitor-traffic'),
+         'ip': {'address': _TABLE, 'route': _TABLE, 'arp': _TABLE, 'firewall': {'filter': _TABLE + ('move',)}},
+         'tool': {'traceroute': None}, 'ping': None, 'export': None}
+
+
+def _walk(command):
+    """COMMAND's menu words as RouterOS reads them: (spans, level, wrong): each word's (start, end, full name), where
+    they lead (a menu: a dict of its sub-menus or a tuple of its commands; None once a command is named) and the index
+    of the first word that names neither a menu nor a command there (None when each does)."""
+    level, spans = MENUS, []
+    for found in re.finditer(r'\S+', command):
+        if level is None:
+            break  # the arguments of the command
+        slash = found.group().startswith('/')
+        word = found.group().lower()[1 if slash else 0:]
+        if not word:
+            continue  # « / »: the root menu
+        names = [name for name in level if name.startswith(word)]
+        name = word if word in level else names[0] if len(names) == 1 else None
+        if name is None:
+            return spans, level, found.start()
+        spans.append((found.start() + slash, found.end(), name))
+        level = level[name] if isinstance(level, dict) else None
+    return spans, level, None
+
+
+def full_menu(command):
+    """COMMAND with its menu path and its command written in full (« /ip ad pr » is « /ip address print », « /sys res pr »
+    « /system resource print »), and None; or COMMAND as it is and the index of the first word that names neither a
+    menu nor a command there (« /ip ad foo »: foo), which RouterOS refuses as a « bad command name »."""
+    spans, _, wrong = _walk(command)
+    if wrong is not None:
+        return command, wrong
+    for start, end, name in reversed(spans):
+        command = command[:start] + name + command[end:]
+    return command, None
+
+
+def menu_named(command):
+    """The menu COMMAND moves to, written in full (« /ip ad »: « ip address »; « / »: '', the root), or None when it runs
+    a command (« /ip address print », « /ping … ») or names nothing RouterOS has."""
+    spans, level, wrong = _walk(command)
+    return None if wrong is not None or level is None else ' '.join(name for _, _, name in spans)
 
 
 def _render_routeros(node):
@@ -37,6 +87,7 @@ class RouterOS:
         self.node, self.menu = node, None
 
     def line(self, command):
+        command = full_menu(command)[0]  # « /ip ad add … »: RouterOS takes the start of each menu word
         words = shlex.split(command.lstrip('/'))
         if command.startswith('/'):
             # '/ip address add ...' and '/ip address' followed by 'add ...' are both RouterOS.

@@ -40,7 +40,7 @@ def route_port(node, profile, gateway):
     gateway = ipaddress.IPv4Address(gateway)
     ports = [port for port, nets in _port_networks(node, profile).items() if any(gateway in net for net in nets)]
     if len(ports) != 1:
-        raise ValueError('Guest next hop must be on a configured subnet.')
+        raise ValueError(f'Le prochain saut {gateway} n’est dans le réseau d’aucun port de {node.get("name", "ce nœud")}.')
     return ports[0]
 
 

@@ -8,13 +8,14 @@ import datetime
 import ipaddress
 import re
 
-from . import ios_store, vendor_show
+from . import ios_store, vendor_config, vendor_show
 from .native_models import MODELS, port_names
 from .vendor_config import ios_name
 
 SHOWS = ['show ip nat translations', 'show ip nat statistics', 'show version', 'show cdp neighbors', 'show cdp neighbors detail',
          'show interfaces', 'show startup-config', 'show history', 'show clock', 'show users', 'show privilege', 'show ip protocols',
-         'show interfaces trunk', 'show interfaces status', 'show ip dhcp binding', 'show arp', 'show ip arp',
+         'show interfaces trunk', 'show interfaces status', 'show interfaces description', 'show ip dhcp binding', 'show arp',
+         'show ip arp',
          'show mac address-table', 'show ip route static', 'show ip eigrp neighbors', 'show spanning-tree',
          'show etherchannel summary', 'show port-security', 'show port-security interface {p0}', 'show port-security address',
          'show standby', 'show standby brief', 'show vrrp', 'show vrrp brief', 'show hosts', 'show ntp status', 'show ntp associations',
@@ -62,8 +63,12 @@ def answer(console, low):
     kinds = [k for k in ROUTE_CODES if match and k.startswith(words[-1])]  # the word as typed (« stat » is not statistics)
     if len(kinds) == 1:  # « sh ip ro stat »: only the static routes
         return routes_of(console, ROUTE_CODES[kinds[0]])
+    if full == 'show interfaces description':
+        return descriptions(console)
     if full == 'show interfaces' or re.fullmatch(r'show interfaces \S+', full) and words[-1] not in ('trunk',):
-        return interfaces(console, None if full == 'show interfaces' else low.split()[-1])
+        shown = interfaces(console, None if full == 'show interfaces' else low.split()[-1])
+        typed = console.typed[-1] if getattr(console, 'typed', None) else low
+        return shown or console.marker(len(typed) - len(typed.split()[-1]))  # a port it does not have: ^ under it
     if full == 'show interfaces trunk':
         return trunks(console)
     if re.fullmatch(r'show running-config interface \S+', full):
@@ -118,7 +123,8 @@ WORDS = {'sh': 'show', 'sho': 'show', 'ver': 'version', 'vers': 'version', 'vers
          'stan': 'standby', 'stand': 'standby', 'standby': 'standby', 'vrr': 'vrrp', 'vrrp': 'vrrp', 'br': 'brief', 'bri': 'brief',
     'brief': 'brief',
          'host': 'hosts', 'hosts': 'hosts', 'ntp': 'ntp', 'assoc': 'associations', 'associations': 'associations',
-         'logg': 'logging', 'logging': 'logging', 'log': 'logging'}
+         'logg': 'logging', 'logging': 'logging', 'log': 'logging', 'des': 'description', 'desc': 'description',
+         'descr': 'description', 'description': 'description'}
 
 
 def _expand(words):
@@ -170,6 +176,12 @@ def _label(node, port):
     return ios_name(shown) if node.get('model') and MODELS.get(node['model'], {}).get('brand') == 'Cisco' else shown
 
 
+def _port_label(node, port):
+    """A port's IOS name, a subinterface's with its number (« eth0.10 » is GigabitEthernet0/0/0.10)."""
+    parent, dot, number = port.partition('.')
+    return _label(node, parent) + dot + number
+
+
 def cdp(console, detail=False):
     node = console.node()
     if any(line.lower() == 'no cdp run' for line in ios_store.config(node)['global']):
@@ -203,28 +215,75 @@ def cdp(console, detail=False):
 
 
 def interfaces(console, wanted=None):
+    """« show interfaces [PORT] »: each port's state (on a switch, why: connected, notconnect, disabled, err-disabled),
+    what it is and its MAC address (the guest's own), its description and address, MTU, bandwidth and delay, its
+    encapsulation (802.1Q on a subinterface). The packet counters are left out: the lab does not count them."""
+    from .pc_commands import interfaces as guest_ports
     node = console.node()
-    observation = console.observe()
+    eos = vendor_config.dialect(node) == 'eos'
+    macs = {port['name']: port['mac'] for port in guest_ports(console.query('addresses')) if port['mac']}
+    guarded = guard_states(console) if node['role'] == 'switch' else {}
     lines = []
-    for interface in observation['interfaces']:
+    for interface in console.observe()['interfaces']:
         port = interface['port']
-        name = _label(node, port.split('.')[0]) + (('.' + port.split('.')[1]) if '.' in port else '')
+        name = _port_label(node, port)
         if wanted and _short(name) != _short(wanted):
             continue
         shut = port in (node.get('shutdown') or [])
-        state = 'administratively down' if shut else ('up' if interface['up'] else 'down')
-        protocol = 'up' if interface['up'] and not shut else 'down'
-        lines.append(f'{name} is {state}, line protocol is {protocol} ')
-        lines.append('  Hardware is ISR4331-3x1GE, address is (micro-VM virtio)')
+        disabled = (guarded.get(port) or {}).get('state') == 'err-disabled'  # port security, BPDU guard
+        up = interface['up'] and not shut and not disabled
+        state = 'administratively down' if shut else 'up' if up else 'down'
+        if node['role'] == 'switch' and not name.startswith('Vlan'):  # a Catalyst (or an Arista) says why
+            reason = 'disabled' if shut else 'err-disabled' if disabled else 'connected' if up else 'notconnect'
+            lines.append(f'{name} is {state}, line protocol is {"up" if up else "down"} ({reason})')
+        else:
+            lines.append(f'{name} is {state}, line protocol is {"up" if up else "down"} ')
+        kind, bandwidth, delay = _hardware(node, name)
+        mac = macs.get(port) or macs.get(port.split('.')[0])
+        lines.append(f'  Hardware is {kind}' + (f', address is {_cisco_mac(mac)} (bia {_cisco_mac(mac)})' if mac else ''))
         description = next((l[12:] for l in ios_store.config(node)['interfaces'].get(port, []) if l.lower().startswith('description ')),
                            None)
         if description:
             lines.append(f'  Description: {description}')
         for address in interface['addresses'][:1]:
             lines.append(f'  Internet address is {address}')
-        lines += ['  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec,', '  Encapsulation ARPA, loopback not set',
-                  '  (compteurs de paquets non relevés par Network LABS)']
-    return '\n'.join(lines) if lines else "% Invalid input detected at '^' marker."
+        if not eos:  # EOS words these lines its own way: left out rather than guessed
+            subinterface = (node.get('subinterfaces') or {}).get(port)
+            lines += [f'  MTU 1500 bytes, BW {bandwidth} Kbit/sec, DLY {delay} usec,',
+                      f'  Encapsulation 802.1Q Virtual LAN, Vlan ID  {subinterface["vlan"]}.' if subinterface else
+                      '  Encapsulation ARPA, loopback not set']
+        lines.append('  (compteurs de paquets non relevés par Network LABS)')
+    return '\n'.join(lines)
+
+
+def _hardware(node, name):
+    """What « show interfaces » says the port is, its bandwidth (Kbit/sec) and delay (usec): an ISR 4331's built-in
+    ports, a Catalyst's Fast or Gigabit Ethernet, an SVI, an Arista port."""
+    if name.startswith('Vlan'):
+        return 'EtherSVI', 1000000, 10
+    if name.startswith('FastEthernet'):
+        return 'Fast Ethernet', 100000, 100
+    if vendor_config.dialect(node) == 'eos':
+        return 'Ethernet', 1000000, 10
+    if node.get('model') == 'cisco-isr4331':
+        return 'ISR4331-3x1GE', 1000000, 10
+    return 'Gigabit Ethernet', 1000000, 10
+
+
+def descriptions(console):
+    """« show interfaces description »: each port (subinterfaces too), its state and the description typed on it."""
+    from .vendor_config import ios_short
+    node = console.node()
+    lines = [f'{"Interface":<31}{"Status":<15}{"Protocol":<9}Description']
+    for interface in console.observe()['interfaces']:
+        port = interface['port']
+        name = ios_short(_label(node, port.split('.')[0])) + (('.' + port.split('.')[1]) if '.' in port else '')
+        shut = port in (node.get('shutdown') or [])
+        state, protocol = ('admin down', 'down') if shut else ('up', 'up') if interface['up'] else ('down', 'down')
+        description = next((line[12:] for line in ios_store.config(node)['interfaces'].get(port, [])
+                            if line.lower().startswith('description ')), '')
+        lines.append(f'{name:<31}{state:<15}{protocol:<9}{description}'.rstrip())
+    return '\n'.join(lines)
 
 
 def _short(name):
@@ -298,10 +357,12 @@ def _cisco_mac(mac):
 
 
 def arp(console):
-    """« show arp »: the router's own addresses (age -) and the neighbours its guest kernel has resolved."""
+    """« show arp »: the router's own addresses (age -) and the neighbours its guest kernel has resolved, on its ports,
+    subinterfaces (Gi0/0/0.10) and SVIs."""
     from .pc_commands import interfaces, neighbors
     node = console.node()
-    names = {p: _label(node, p) for p in node['interfaces']}
+    ports = [*node['interfaces'], *(node.get('subinterfaces') or {}), *(node.get('svis') or {})]  # as the guest names them
+    names = {port: _port_label(node, port) for port in ports}
     lines = [f'{"Protocol":<10}{"Address":<17}{"Age (min)":<11}{"Hardware Addr":<16}{"Type":<7}Interface']
     rows = []
     for interface in interfaces(console.query('addresses')):

@@ -55,7 +55,7 @@ class CatalogueTest(unittest.TestCase):
                             self.assertIsNone(vendor_show.ping_destination(node, entry['example'][0]))
                         else:
                             self.assertEqual(vendor_show.ping_destination(node, entry['example'][0]), target)
-                if entry['mode'] in EXEC_MODES and entry['syntax'].startswith(('traceroute', 'tracert')):
+                if entry['mode'] in EXEC_MODES and re.search(r'\b(traceroute|tracert)\b', entry['syntax']):
                     with self.subTest(syntax=syntax, line=entry['example'][0]):
                         dialect = 'host' if node['role'] == 'host' else syntax
                         self.assertEqual(trace.parse(dialect, entry['example'][0]), (True, entry['example'][0].split()[-1]))

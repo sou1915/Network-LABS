@@ -521,21 +521,23 @@ class Model:
         held = self.held(name)
         return next((a.ip for i, a in held.items() if _port_of(i) == interface), None)
 
-    def ping(self, source, destination, protocol='icmp', dport=None):
+    def ping(self, source, destination, protocol='icmp', dport=None, legs=None):
         """(ok, explanation): the request reaches DESTINATION and its reply comes back to SOURCE. PROTOCOL and DPORT
-        make it a TCP or UDP connection's first packet (« telnet » is tcp 23), for the access lists on the way."""
+        make it a TCP or UDP connection's first packet (« telnet » is tcp 23), for the access lists on the way. LEGS,
+        when given, receives each hop of the request, then of the reply (deliver())."""
         destination = ipaddress.IPv4Address(destination)
         address = self.source_address(source, destination)
         if address is None:
             return False, self.route(source, destination)[2]
         ok, path, why, tracked, target = self.deliver(source, {'source': address, 'destination': destination, 'protocol': protocol,
-                                                                **({'dport': dport} if dport else {})})
+                                                                **({'dport': dport} if dport else {})}, legs=legs)
         if not ok:
             return False, 'aller : ' + ' → '.join(path) + ' · ' + why
         # The reply leaves the target towards the address it saw (after translations on the way).
         seen = next((after[0] for _, _, after in reversed(tracked) if after[0] != address), address)
         reply_to = seen
-        back, back_path, why, _, _ = self.deliver(target, {'source': destination, 'destination': reply_to, 'protocol': protocol}, tracked)
+        back, back_path, why, _, _ = self.deliver(target, {'source': destination, 'destination': reply_to, 'protocol': protocol}, tracked,
+                                                  legs=legs)
         if not back:
             return False, 'retour : ' + ' → '.join(back_path) + ' · ' + why
         return True, ' → '.join(path) + ' (retour ' + ' → '.join(back_path) + ')'

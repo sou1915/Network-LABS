@@ -3,8 +3,8 @@
 The node terminal (guest_console.Console) needs a lab: read its spec, observe a node, ping, change a node. A running
 lab answers from the micro-VMs. Before ▶ Démarrer, DraftLab answers from the project: configuration lines change the
 device in the project (what Démarrer then starts), « show » is computed from the configuration and the network model
-(addresses, routes, OSPF and BGP as they would converge, VLANs), and « ping » is the network model's verdict. Nothing
-here touches a micro-VM; the CLI window says so.
+(addresses, routes, OSPF and BGP as they would converge, VLANs), and « ping » is the network model's verdict; the ARP
+tables keep what the pings and traceroutes resolved on their way. Nothing here touches a micro-VM; the CLI window says so.
 """
 import contextlib
 import copy
@@ -14,10 +14,36 @@ import re
 from . import network_model, vendor_config
 
 
+def port_mac(node, port):
+    """The MAC a node's port answers ARP with, as its micro-VM will have it: the port's own, a subinterface's port's, a
+    switch's SVI its lowest port's (the bridge's); None for a node without Ethernet ports."""
+    from .runtime import guest_mac
+    ports = sorted((p for p in node['interfaces'] if re.fullmatch(r'eth\d+', p)), key=lambda p: int(p[3:]))
+    if not ports:
+        return None
+    parent = port.split('.')[0]
+    owner = parent if parent in ports else ports[0]
+    return (node.get('interface_macs') or {}).get(owner) or guest_mac(node['name'], owner)  # a container node's is set
+
+
+def _virtual_mac(node, port, address):
+    """The MAC an HSRP or VRRP group answers with for ADDRESS on PORT (00:00:0c:07:ac:01…), None for an own address."""
+    from . import hsrp, vrrp
+    entry = hsrp.groups(node).get(port) or {'groups': {}}
+    found = next((hsrp.virtual_mac(group, entry['version']) for group, settings in entry['groups'].items()
+                  if settings['ip'] == address), None)
+    found = found or next((vrrp.virtual_mac(group) for group, settings in (vrrp.groups(node).get(port) or {}).items()
+                           if settings['ip'] == address), None)
+    digits = (found or '').replace('.', '')
+    return ':'.join(digits[i:i + 2] for i in range(0, 12, 2)) if found else None
+
+
 class DraftLab:
-    def __init__(self, get_spec, commit):
+    def __init__(self, get_spec, commit, learned=None):
+        """LEARNED: {node: {(port, address)}}, the neighbours its pings resolved; the window's terminals share one."""
         self.get_spec, self.commit = get_spec, commit
         self.state = None
+        self.learned = {} if learned is None else learned
 
     # ---- what guest_console.Console uses ----
 
@@ -95,7 +121,9 @@ class DraftLab:
 
     def ping_node(self, name, destination, count=5):
         model, destination = network_model.Model(self.get_spec()), str(ipaddress.IPv4Address(destination))
-        ok, why = model.ping(name, destination)
+        legs = []
+        ok, why = model.ping(name, destination, legs=legs)
+        self.learn(model, legs)
         found = model.trace(name, destination) if ok else {'reached': False}
         # The reply leaves its sender with a TTL of 64, as the guests' Linux sends it; each router on the way back takes one.
         ttl = 64 - (len(found['hops']) - 1 if found['reached'] else 0)
@@ -104,27 +132,55 @@ class DraftLab:
 
     def trace_node(self, name, destination):
         from . import trace
-        result = trace.from_model(network_model.Model(self.get_spec()), name, str(ipaddress.IPv4Address(destination)))
+        model, destination = network_model.Model(self.get_spec()), str(ipaddress.IPv4Address(destination))
+        legs = []
+        model.ping(name, destination, legs=legs)  # the probes resolve the same next hops an echo does
+        self.learn(model, legs)
+        result = trace.from_model(model, name, destination)
         return dict(result, node=name)
 
+    def learn(self, model, legs):
+        """The ARP entries a packet's way leaves, as on the running lab: on each link the sender resolves its next hop,
+        and the next hop, asked by ARP, keeps the sender's address too (Linux and IOS do)."""
+        for leg in legs:
+            gateway = ipaddress.IPv4Address(leg['gateway'])
+            self.learned.setdefault(leg['from'], set()).add((leg['egress'], str(gateway)))
+            own = [a for i, a in model.held(leg['from']).items() if network_model._port_of(i) == leg['egress']]
+            sender = next((a.ip for a in own if gateway in a.network), own[0].ip if own else None)
+            if sender is not None:
+                self.learned.setdefault(leg['to'], set()).add((leg['ingress'], str(sender)))
+
+    def neighbors(self, name):
+        """« ip neigh » for NAME: what its pings and traces (and those through it) resolved, each with the MAC that answers
+        for the address now; an address nothing on that link holds any more is left out."""
+        spec = self.get_spec()
+        model, nodes = network_model.Model(spec), {n['name']: n for n in spec['nodes']}
+        lines = []
+        for port, address in sorted(self.learned.get(name, ()), key=lambda entry: (ipaddress.IPv4Address(entry[1]), entry[0])):
+            wanted = ipaddress.IPv4Address(address)
+            owner = model.owners.get((model.seg.get((name, port)), wanted)) or model.proxy_arp(name, port, wanted)
+            mac = owner and (_virtual_mac(nodes[owner[0]], owner[1], address) or port_mac(nodes[owner[0]], owner[1]))
+            if mac:
+                lines.append(f'{address} dev {port} lladdr {mac} REACHABLE')
+        return '\n'.join(lines) + ('\n' if lines else '')
+
     def query_node(self, name, operation):
-        """The host shell's « ip addr » and « ip route », written as BusyBox prints them, from the project."""
-        if operation in ('neighbors', 'bridge-fdb', 'bridge-stp-show'):
-            return ''  # ARP and MAC tables fill with traffic: a stopped lab has sent none; its spanning tree is computed
+        """The host shell's « ip addr », « ip route » and « ip neigh », written as BusyBox prints them, from the project."""
+        if operation == 'neighbors':
+            return self.neighbors(name)  # ARP tables fill with traffic: what this session's pings resolved
+        if operation in ('bridge-fdb', 'bridge-stp-show'):
+            return ''  # a stopped lab's switches have learned no MAC address; its spanning tree is computed
         observation = self.observe_node(name)
         if operation == 'addresses':
-            from .runtime import guest_mac
             node = next(n for n in self.get_spec()['nodes'] if n['name'] == name)
-            ports = sorted((p for p in node['interfaces'] if re.fullmatch(r'eth\d+', p)), key=lambda p: int(p[3:]))
             lines = ['1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536', '    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00',
                      '    inet 127.0.0.1/8 scope host lo']
             for index, interface in enumerate(observation['interfaces'], 2):
                 port, flags = interface['port'], 'BROADCAST,MULTICAST,UP,LOWER_UP' if interface['up'] else 'BROADCAST,MULTICAST'
                 parent = port.split('.')[0]
                 lines.append(f'{index}: {port}' + (f'@{parent}' if parent != port else '') + f': <{flags}> mtu 1500')
-                if ports:  # the port's own MAC, a subinterface's its port's, a bridge's (switch) its lowest port's
-                    owner = parent if parent in ports else ports[0]
-                    mac = (node.get('interface_macs') or {}).get(owner) or guest_mac(name, owner)  # a container node's is set
+                mac = port_mac(node, port)  # the port's own MAC, a subinterface's its port's, a bridge's (switch) its lowest port's
+                if mac:
                     lines.append(f'    link/ether {mac} brd ff:ff:ff:ff:ff:ff')
                 for address in interface['addresses']:
                     # eth0's address comes from the kernel's ip= option, which sets the broadcast; « ip addr add » sets none.

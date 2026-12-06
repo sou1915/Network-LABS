@@ -606,7 +606,7 @@ class StudioChrome:
                 else f"Nœud Linux générique — {info['role_name']}")
         canvas.create_text(78, 41, text=line, anchor='w', fill=MUTED, font=(self.font, 9))
         running = status == 'running'
-        chips = [('● En marche' if running else '○ Non observé'), f"{len(info['ports'])} ports",
+        chips = [('● En marche' if running else '○ Non observé'), f"{len(info['ports'])} port{'s' if len(info['ports']) > 1 else ''}",
                  'Micro-VM' if node['runtime'] == 'firecracker' else 'OCI'] + ([info['cli']] if info['cli'] else [])
         x = 78
         for chip in chips:

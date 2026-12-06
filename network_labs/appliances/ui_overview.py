@@ -147,7 +147,8 @@ class DeviceOverview:
         self.overview_ports.configure(height=max(2, rows))
         status = self.states.get(node['name'], {}).get('status', 'non observé')
         cabled = sum(1 for port in configured.get('interfaces', {}) if (node['name'], port) in peers)
-        lines = [f"{len(configured.get('interfaces', {}))} ports · {cabled} câblé{'s' if cabled > 1 else ''} · "
+        count = len(configured.get('interfaces', {}))
+        lines = [f"{count} port{'s' if count > 1 else ''} · {cabled} câblé{'s' if cabled > 1 else ''} · "
                  f"{'micro-VM' if guest else 'conteneur OCI'} · état : {STATES.get(status, status)}"]
         if configured.get('gateway'):
             lines.append('Passerelle : ' + configured['gateway'])

@@ -170,7 +170,25 @@ class PingTest(unittest.TestCase):
         self.assertIn('Success rate is 0 percent (0/5)', vendor_show.ping_text({'model': 'cisco-isr4331'}, replies('.....')))
         self.assertIn('20.00% packet loss', vendor_show.ping_text({'model': 'huawei-ar6120'}, replies('!!!!.')))
         self.assertIn('sent=5 received=4 packet-loss=20%', vendor_show.ping_text({'model': 'mikrotik-ccr'}, replies('!!!!.')))
-        self.assertIn('Request timeout for icmp_seq 4', vendor_show.ping_text({'model': 'juniper-mx204'}, replies('!!!!.')))
+        # FreeBSD's ping (Junos) prints no line for a lost echo: « Request timeout » is macOS' own.
+        self.assertEqual(vendor_show.ping_text({'model': 'juniper-mx204'}, replies('!.')).splitlines()[1:3],
+                         ['64 bytes from 198.51.100.20: icmp_seq=0 ttl=62 time=0.612 ms', ''])
+        # RouterOS 6: whole milliseconds, the timeout under STATUS.
+        self.assertEqual(vendor_show.ping_text({'model': 'mikrotik-ccr'}, replies('!.')),
+                         '  SEQ HOST                                     SIZE TTL TIME  STATUS\n'
+                         '    0 198.51.100.20                              56  62 0ms\n'
+                         '    1 198.51.100.20                                           timeout\n'
+                         '    sent=2 received=1 packet-loss=50% min-rtt=0ms avg-rtt=0ms max-rtt=0ms')
+        # FortiOS: times to a tenth of a millisecond.
+        self.assertEqual(vendor_show.ping_text({'model': 'fortigate'}, replies('!')).splitlines()[1::4],
+                         ['64 bytes from 198.51.100.20: icmp_seq=0 ttl=62 time=0.6 ms', 'round-trip min/avg/max = 0.6/0.6/0.6 ms'])
+        # PAN-OS runs Linux' ping (iputils): « 56(84) bytes of data », sequence from 1, three significant digits.
+        self.assertEqual(vendor_show.ping_text({'model': 'palo-alto'}, replies('!.!')).splitlines()[:3],
+                         ['PING 198.51.100.20 (198.51.100.20) 56(84) bytes of data.',
+                          '64 bytes from 198.51.100.20: icmp_seq=1 ttl=62 time=0.612 ms',
+                          '64 bytes from 198.51.100.20: icmp_seq=3 ttl=62 time=0.612 ms'])
+        self.assertEqual([vendor_show._iputils_time(t) for t in (0.0405, 1.0, 1.704, 9.996, 17.04, 170.4)],
+                         ['0.040', '1.00', '1.70', '10.0', '17.0', '170'])
 
 
 class BridgeTest(unittest.TestCase):

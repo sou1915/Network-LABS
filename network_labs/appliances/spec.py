@@ -181,7 +181,7 @@ def validate(data):
             addresses_declared = [*interfaces.values(), *(sub['address'] for sub in node['subinterfaces'].values())]
             networks = [ipaddress.IPv4Interface(a).network for a in addresses_declared if a]
             if any(a.overlaps(b) for i, a in enumerate(networks) for b in networks[i+1:]):
-                raise ValueError('Firecracker interface subnets must not overlap.')
+                raise ValueError(f'{node["name"]} : les réseaux de deux de ses ports se chevauchent ; chaque port a son propre réseau.')
             if node.get('gateway') and (not interfaces['eth0'] or
                                         ipaddress.IPv4Address(node['gateway']) not in ipaddress.IPv4Interface(interfaces['eth0']).network):
                 raise ValueError('Firecracker boot gateway must be on eth0.')

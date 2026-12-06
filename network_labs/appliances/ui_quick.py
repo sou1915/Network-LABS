@@ -244,7 +244,7 @@ class QuickEditing:
         """The console server's request handling, in this process, on the project instead of a running lab."""
         from . import console_server, guest_console
         from .draft_lab import DraftLab
-        lab = DraftLab(self.editing_spec, self.draft_commit)
+        lab = DraftLab(self.editing_spec, self.draft_commit, learned=self.__dict__.setdefault('draft_arp', {}))  # one per window
         spec = self.editing_spec()
         return console_server.Server(spec['name'], 0, console=lambda node: guest_console.Console(spec['name'], node, lambda _: lab))
 

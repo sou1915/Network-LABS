@@ -235,7 +235,7 @@ def show(node, observation, command):
         raise ValueError('Pas de commandes constructeur pour ce nœud.')
     wanted = ' '.join(command.split()).lower()
     for known in COMMANDS[syntax]:
-        if wanted == known or (syntax in ('ios', 'eos', 'vrp') and _abbreviates(wanted, known)):
+        if wanted == known or (syntax != 'panos' and _abbreviates(wanted, known)):  # PAN-OS wants whole words
             if known in SWITCH_ONLY and observation.get('vlans') is None:
                 raise ValueError(known + ' : uniquement sur un switch.')
             if known in OSPF_ONLY and not observation.get('ospf'):
@@ -247,7 +247,7 @@ def show(node, observation, command):
 
 
 def _abbreviates(wanted, known):
-    """IOS-style abbreviations: 'sh ip int br' for 'show ip interface brief'."""
+    """The start of each word: 'sh ip int br' for 'show ip interface brief', '/ip ad pr', 'get sys int'."""
     words, full = wanted.split(), known.split()
     return len(words) == len(full) and all(target.startswith(word) for word, target in zip(words, full))
 
@@ -395,29 +395,43 @@ def _forti_routes(node, observation, name):
                                                                    _by_network(entries)])
 
 
+def _unit(name, port):
+    """A Junos logical interface: a port's unit 0 (xe-0/0/0.0), a VLAN subinterface's own unit (xe-0/0/0.10)."""
+    return name(port) if '.' in port else name(port) + '.0'
+
+
 def _junos_terse(node, observation, name):
-    """« show interfaces terse »: a port shut from the GUI is down in Admin too (its unit stays up, as on Junos)."""
+    """« show interfaces terse »: each port, then its logical units (unit 0, or each VLAN subinterface's own unit) with
+    their addresses; a port shut from the GUI is down in Admin too (its unit stays up, as on Junos)."""
     lines = [f'{"Interface":<24}{"Admin":<6}{"Link":<5}{"Proto":<9}{"Local":<22}Remote']
-    for interface in observation['interfaces']:
-        state = 'up' if interface['up'] else 'down'
-        admin = 'down' if interface['port'] in (node.get('shutdown') or []) else 'up'
-        lines.append(f'{name(interface["port"]):<24}{admin:<6}{state}')
-        for address in interface['addresses']:
-            lines.append(f'{name(interface["port"]) + ".0":<24}{"up":<6}{state:<5}{"inet":<9}{address}')
+    interfaces = observation['interfaces']
+    for interface in [i for i in interfaces if '.' not in i['port']]:
+        port, state = interface['port'], 'up' if interface['up'] else 'down'
+        admin = 'down' if port in (node.get('shutdown') or []) else 'up'
+        lines.append(f'{name(port):<24}{admin:<6}{state}')
+        lines += [f'{name(port) + ".0":<24}{"up":<6}{state:<5}{"inet":<9}{address}' for address in interface['addresses']]
+        units = sorted((i for i in interfaces if i['port'].partition('.')[0] == port and '.' in i['port']),
+                       key=lambda unit: int(unit['port'].partition('.')[2]))
+        for unit in units:
+            link = 'up' if unit['up'] else 'down'
+            lines += [(f'{name(unit["port"]):<24}{"up":<6}{link:<5}' + (f'{"inet":<9}{address}' if address else '')).rstrip()
+                      for address in unit['addresses'] or [None]]
     return '\n'.join(lines)
 
 
 def _junos_route(node, observation, name):
     entries = []
     for network, address, port in _connected(observation):
-        entries += [(network, '*[Direct/0]', f'>  via {name(port)}.0'), (f'{address}/32', '*[Local/0]', f'   Local via {name(port)}.0')]
+        entries += [(network, '*[Direct/0]', f'>  via {_unit(name, port)}'),
+                    (f'{address}/32', '*[Local/0]', f'   Local via {_unit(name, port)}')]
     for route in _static(observation):
-        entries.append((route['network'], '*[Static/5]', f'>  to {route["gateway"]} via {name(route["port"])}.0'))
+        entries.append((route['network'], '*[Static/5]', f'>  to {route["gateway"]} via {_unit(name, route["port"])}'))
     for route in _ospf(observation):
-        entries.append((route['network'], f'*[OSPF/10] metric {_metric(route)}', f'>  to {route["gateway"]} via {name(route["port"])}.0'))
+        entries.append((route['network'], f'*[OSPF/10] metric {_metric(route)}',
+                        f'>  to {route["gateway"]} via {_unit(name, route["port"])}'))
     for route in _bgp(observation):
         entries.append((route['network'], f'*[BGP/170] AS path: {route.get("path") or ""} I',
-                        f'>  to {route["gateway"]} via {name(route["port"])}.0'))
+                        f'>  to {route["gateway"]} via {_unit(name, route["port"])}'))
     entries.sort(key=lambda entry: ipaddress.IPv4Network(entry[0]))
     lines = [f'inet.0: {len(entries)} destinations, {len(entries)} routes ({len(entries)} active, 0 holddown, 0 hidden)',
              '+ = Active Route, - = Last Active, * = Both', '']
@@ -659,7 +673,7 @@ def _eos_ospf_brief(node, observation, name):
 def _junos_neighbors(node, observation, name):
     lines = [f'{"Address":<17}{"Interface":<23}{"State":<10}{"ID":<17}{"Pri":>3}  Dead']
     for row in observation['ospf']['neighbors']:
-        lines.append(f'{row["address"]:<17}{name(row["port"]) + ".0":<23}{row["state"].replace("-", ""):<10}{row["router_id"]:<17}'
+        lines.append(f'{row["address"]:<17}{_unit(name, row["port"]):<23}{row["state"].replace("-", ""):<10}{row["router_id"]:<17}'
                      f'{row["priority"]:>3}'
                      f'{int(row["dead"]):>6}')
     return '\n'.join(lines)
@@ -836,42 +850,57 @@ def ping_text(node, result):
         if times:
             lines.append(f'    round-trip min/avg/max = {max(1, round(low))}/{max(1, round(mean))}/{max(1, round(high))} ms')
         return '\n'.join(lines)
-    if syntax == 'routeros':
-        lines = [f'  SEQ HOST{" " * 37}SIZE TTL TIME       STATUS']
+    if syntax == 'routeros':  # RouterOS 6: whole milliseconds (0ms on a LAN), the status column empty for a reply
+        lines = [f'{"SEQ":>5} {"HOST":<40} SIZE TTL TIME  STATUS']
         for reply in replies:
             if reply['ok']:
-                lines.append(f'{reply["sequence"]:>5} {destination:<40}{56:>5} {reply["ttl"]:>3} {round(reply["time_ms"] * 1000)}us')
+                lines.append(f'{reply["sequence"]:>5} {destination:<40} {56:>4} {reply["ttl"]:>3} {int(reply["time_ms"])}ms')
             else:
-                lines.append(f'{reply["sequence"]:>5} {destination:<40}{"":>5} {"":>3} {"":<10} timeout')
+                lines.append(f'{reply["sequence"]:>5} {destination:<40} {"":>4} {"":>3} {"":<5} timeout')
         summary = f'    sent={sent} received={received} packet-loss={loss}%'
         if times:
-            summary += f' min-rtt={round(low * 1000)}us avg-rtt={round(mean * 1000)}us max-rtt={round(high * 1000)}us'
+            summary += f' min-rtt={int(low)}ms avg-rtt={int(mean)}ms max-rtt={int(high)}ms'
         return '\n'.join(lines + [summary])
     deviation = (sum((t - mean) ** 2 for t in times) / len(times)) ** 0.5 if times else 0
-    if syntax == 'eos':  # EOS runs Linux' ping: 72-byte payload, sequence from 1, lost echoes print nothing
-        lines = [f'PING {destination} ({destination}) 72(100) bytes of data.']
-        lines += [f'80 bytes from {destination}: icmp_seq={r["sequence"] + 1} ttl={r["ttl"]} time={r["time_ms"]:.3f} ms'
+    if syntax in ('eos', 'panos'):  # Linux' ping (iputils): sequence from 1, a lost echo prints nothing
+        size = 72 if syntax == 'eos' else 56  # EOS sends 72 bytes of data, back to back (its total time stays small)
+        elapsed = max(0, sent - 1) if syntax == 'eos' else (sent - 1) * 1000 + round(mean)
+        lines = [f'PING {destination} ({destination}) {size}({size + 28}) bytes of data.']
+        lines += [f'{size + 8} bytes from {destination}: icmp_seq={r["sequence"] + 1} ttl={r["ttl"]} time={_iputils_time(r["time_ms"])} ms'
                   for r in replies if r['ok']]
         lines += ['', f'--- {destination} ping statistics ---',
-                  f'{sent} packets transmitted, {received} received, {loss}% packet loss, time {max(0, sent - 1)}ms']
+                  f'{sent} packets transmitted, {received} received, {loss}% packet loss, time {elapsed}ms']
         if times:
             lines.append(f'rtt min/avg/max/mdev = {low:.3f}/{mean:.3f}/{high:.3f}/{deviation:.3f} ms')
         return '\n'.join(lines)
-    # Junos, FortiOS and PAN-OS print the BSD layout; Junos' « rapid » prints one ! or . per echo.
+    # Junos (FreeBSD's ping) and FortiOS: « 56 data bytes », sequence from 0, a lost echo prints nothing (only macOS says
+    # « Request timeout »); FortiOS gives times to a tenth; Junos' « rapid » prints one ! or . per echo.
+    places = 1 if syntax == 'fortios' else 3
     lines = [f'PING {destination} ({destination}): 56 data bytes']
     if result.get('rapid'):
         lines.append(''.join('!' if r['ok'] else '.' for r in replies))
     else:
-        for reply in replies:
-            lines.append(f'64 bytes from {destination}: icmp_seq={reply["sequence"]} ttl={reply["ttl"]} time={reply["time_ms"]:.3f} ms'
-                         if reply['ok'] else f'Request timeout for icmp_seq {reply["sequence"]}')
+        lines += [f'64 bytes from {destination}: icmp_seq={r["sequence"]} ttl={r["ttl"]} time={r["time_ms"]:.{places}f} ms'
+                  for r in replies if r['ok']]
         lines.append('')
     lines += [f'--- {destination} ping statistics ---', f'{sent} packets transmitted, {received} packets received, {loss}% packet loss']
     if times and syntax == 'junos':
         lines.append(f'round-trip min/avg/max/stddev = {low:.3f}/{mean:.3f}/{high:.3f}/{deviation:.3f} ms')
     elif times:
-        lines.append(f'round-trip min/avg/max = {low:.3f}/{mean:.3f}/{high:.3f} ms')
+        lines.append(f'round-trip min/avg/max = {low:.{places}f}/{mean:.{places}f}/{high:.{places}f} ms')
     return '\n'.join(lines)
+
+
+def _iputils_time(time_ms):
+    """A reply time as iputils' ping prints it, three significant digits: 0.612, 1.00, 17.0, 170."""
+    micro = round(time_ms * 1000)
+    if micro >= 99950:
+        return str((micro + 500) // 1000)
+    if micro >= 9995:
+        return f'{(micro + 50) // 1000}.{(micro + 50) % 1000 // 100}'
+    if micro >= 1000:
+        return f'{(micro + 5) // 1000}.{(micro + 5) % 1000 // 10:02d}'
+    return f'0.{micro:03d}'
 
 
 # ---- firewall sessions ----

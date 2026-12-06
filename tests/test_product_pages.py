@@ -464,7 +464,7 @@ class RouteActionTest(unittest.TestCase):
         node = lambda: next(n for n in app.spec['nodes'] if n['name'] == 'SOPH')
         api.dispatch('route', {'node': 'SOPH', 'revision': revision(), 'network': '172.17.5.0/16', 'gateway': '10.71.0.254'})
         self.assertEqual(routes(node()), [('172.17.0.0/16', '10.71.0.254')])
-        with self.assertRaisesRegex(ValueError, 'subnet'):
+        with self.assertRaisesRegex(ValueError, 'aucun port de SOPH'):
             api.dispatch('route', {'node': 'SOPH', 'revision': revision(), 'network': '172.18.0.0/16', 'gateway': '192.168.99.1'})
         with self.assertRaises(Conflict):
             api.dispatch('route', {'node': 'SOPH', 'revision': 'old', 'network': '172.18.0.0/16', 'gateway': '10.71.0.254'})
@@ -631,7 +631,7 @@ class ProductFormsTest(unittest.TestCase):
                                           'TEL': 'px-app yealink', 'IDR': 'px-app idrac', 'ILO': 'px-app ilo', 'XCC': 'px-app xcc'})
         self.assertTrue(result['greyed'])  # DHCP chosen: the address fields are greyed out, as on the product
         self.assertTrue(result['stayed'])  # renamed from its Network page: the same page stays open
-        self.assertIn('subnet', result['refused'])  # the lab's check, in the product's dialog
+        self.assertIn('aucun port', result['refused'])  # the lab's check, in the product's dialog
         nodes = {n['name']: n for n in app.spec['nodes']}
         self.assertEqual((nodes['NAS']['interfaces']['eth0'], nodes['NAS']['gateway']), ('192.168.10.120/24', '192.168.10.1'))
         self.assertEqual((nodes['QN']['interfaces']['eth0'], nodes['QN']['dhcp_clients']), ('', ['eth0']))
