@@ -92,6 +92,22 @@ class CanvasCablesTest(unittest.TestCase):
         return {canvas.itemcget(item, 'text') for item in canvas.find_withtag(tag)
                 if canvas.type(item) == 'text' and canvas.itemcget(item, 'state') != 'hidden'}
 
+    def test_zoomed_far_out_only_the_names_stay(self):
+        """A docked terminal made tall leaves the drawing about 66 %: the models, addresses and cable captions, at their
+        smallest font, would run over each other; they hide (a caption with its pill) and come back when zoomed in."""
+        window, canvas = self.window, self.window.canvas
+        names = {node['name'] for node in window.graph['nodes']}
+        details = self.shown('detail')
+        self.assertTrue(details and not details & names, details)  # the models and addresses, a « trunk » caption
+        self.assertEqual(self.shown('node') - details, names)
+        window.set_zoom(.66)
+        self.root.update()
+        self.assertEqual(self.shown('node'), names)
+        self.assertEqual({canvas.itemcget(item, 'state') for item in canvas.find_withtag('link-caption')}, {'hidden'})
+        window.set_zoom(.8)
+        self.root.update()
+        self.assertEqual(self.shown('detail'), details)
+
     def test_cables_are_straight(self):
         canvas = self.window.canvas
         lines = [canvas.coords(item) for item in canvas.find_withtag('link') if canvas.type(item) == 'line']

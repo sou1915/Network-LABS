@@ -363,7 +363,7 @@ def _host_line(window,spec,node,line):
     from .guest_console import Console
     def refuse(_):
         raise ValueError('Lecture seule.')
-    draft=DraftLab(lambda:window.editing_spec(),refuse)
+    draft=DraftLab(lambda:window.editing_spec(),refuse,learned=window.__dict__.setdefault('draft_arp',{}))  # the terminals' own
     return Console(spec['name'],node['name'],lambda _:draft).line(line)
 
 

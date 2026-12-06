@@ -1,7 +1,8 @@
 """The ARP table on Junos, Huawei VRP, RouterOS, FortiOS and PAN-OS, as each prints it (IOS and EOS: ios_exec.arp).
 
-The entries are what the node's guest kernel has resolved (« ip neigh »): none while the lab is stopped, as nothing has
-been sent yet. VRP also lists the node's own addresses (type « I »), the other four only what they learned.
+The entries are what the node's guest kernel has resolved (« ip neigh »); while the lab is stopped, what its terminals'
+pings and traceroutes resolved (draft_lab). VRP also lists the node's own addresses (type « I »), the other four only
+what they learned.
 """
 import ipaddress
 
