@@ -40,6 +40,27 @@ STP_ROOT = {'primary': 0, 'secondary': 4096}  # what VRP's « stp root » sets t
 
 # ---- the VRP lines kept as typed (in node['cli_config'], ios_store's structure) ----
 
+# The order display current-configuration prints them in, which is also the order they are kept in (so that reading the
+# printed configuration back changes nothing): a line takes the place of the first prefix it starts with.
+GLOBAL_ORDER = ('stp mode ', 'stp instance 0 root ', 'stp bpdu-protection', 'dhcp enable', 'nat address-group ', 'ip route ')
+PORT_ORDER = ('description ', 'vrrp ', 'no vrrp ', 'nat static ', 'nat outbound ', 'stp ', 'port-security enable',
+              'port-security max-mac-num ', 'port-security protect-action ', 'port-security mac-address sticky',
+              'dhcp select ', 'dhcp server excluded-ip-address ', 'dhcp server static-bind ', 'dhcp server lease ',
+              'dhcp server dns-list ', 'dhcp relay server-ip ')
+POOL_ORDER = ('gateway-list ', 'network ', 'excluded-ip-address ', 'static-bind ', 'lease ', 'dns-list ')
+RIP_ORDER = ('undo summary', 'version ', 'network ', 'silent-interface ', 'default-route ')
+BLOCK_ORDER = ('vlan ', 'ip pool ', 'aaa', 'rip ', 'user-interface ')
+
+
+def ordered(lines, order, text=lambda line: line):
+    """LINES in ORDER's places (a line without one last), each place keeping the order they came in (TEXT: what a line
+    says, for blocks)."""
+    def place(line):
+        low = text(line).lower()
+        return next((index for index, prefix in enumerate(order) if low.startswith(prefix)), len(order))
+    return sorted(lines, key=place)
+
+
 def kept(node, port=None, block=None):
     """The VRP lines kept globally, on PORT, or under the block headed BLOCK (None when there is no such block)."""
     current = ios_store.config(node)
@@ -270,10 +291,13 @@ def synthesized(node):
         lines = [f'gateway-list {server["router"]}'] if server.get('router') else []
         lines.append(f'network {network.network_address} mask {network.netmask}')
         start, end = ipaddress.IPv4Address(server['start']), ipaddress.IPv4Address(server['end'])
+        skip = ({own.ip} if not relayed else set()) | ({ipaddress.IPv4Address(server['router'])} if server.get('router') else set())
         for low, high in ((network.network_address + 1, start - 1), (end + 1, network.broadcast_address - 1)):
-            skip = {own.ip} if not relayed else set()
-            skip |= {ipaddress.IPv4Address(server['router'])} if server.get('router') else set()
-            if low <= high and not (low == high and low in skip):
+            while low <= high and low in skip:  # the gateway and the router's own address are never handed out anyway
+                low += 1
+            while low <= high and high in skip:
+                high -= 1
+            if low <= high:
                 lines.append(f'excluded-ip-address {low}' + (f' {high}' if high != low else ''))
         if server.get('dns'):
             lines.append('dns-list ' + ' '.join(server['dns']))
@@ -333,7 +357,7 @@ def served(node, enabled, pools, ports):
         label = port_names(node).get(port, port)
         found.append({'interface': port, 'start': str(run[0]), 'end': str(run[1]), 'router': str(own.ip),
                       'dns': dns.split() if dns else [], 'name': re.sub(r'[^A-Za-z0-9_.-]', '.', label)[:32],
-                      'lease_seconds': _lease(lease.split()[1:]) if lease else 86400,
+                      'lease_seconds': _lease(lease.split()) if lease else 86400,
                       'reservations': _reservations(lines, 'dhcp server ')})
     for name, lines in pools.items():
         value = _value(lines, 'network ')
@@ -371,6 +395,11 @@ def served(node, enabled, pools, ports):
         if not server.get('reservations'):
             server.pop('reservations', None)
     return found
+
+
+def _comparable(servers):
+    """Pools as the lab compares them (no reservations is the same as an empty list of them)."""
+    return [{key: value for key, value in server.items() if value or key != 'reservations'} for server in servers]
 
 
 def _canonical(enabled, pools, ports):
@@ -446,7 +475,7 @@ def _port_lines(node, port, shown):
     lines += [' ' + l for l in typed if OUTBOUND.fullmatch(l)]
     if node['role'] == 'switch':
         lines += _stp_port_lines(node, port, typed)
-        lines += [' ' + l for l in typed if l.startswith('port-security ')]
+        lines += [' ' + l for l in ordered(typed, PORT_ORDER) if l.startswith('port-security ')]
     return lines
 
 
@@ -470,15 +499,11 @@ def _default_cost(node, port):
 
 
 def _dhcp_port_lines(ports, port):
-    lines = ports.get(port, [])
-    order = ('dhcp select ', 'dhcp server excluded-ip-address ', 'dhcp server dns-list ', 'dhcp server lease ',
-             'dhcp server static-bind ', 'dhcp relay server-ip ')
-    return [' ' + line for prefix in order for line in lines if line.startswith(prefix)]
+    return [' ' + line for line in ordered(ports.get(port, []), PORT_ORDER)]
 
 
 def _pool_lines(lines):
-    order = ('gateway-list ', 'network ', 'excluded-ip-address ', 'dns-list ', 'lease ', 'static-bind ')
-    return [' ' + line for prefix in order for line in lines if line.startswith(prefix)]
+    return [' ' + line for line in ordered(lines, POOL_ORDER)]
 
 
 def render(node):
@@ -567,8 +592,7 @@ def render(node):
         lines += [f' silent-interface {shown[port]}' for port, value in _ospf_enabled(node).items() if value['passive']]
         lines += [' area 0.0.0.0'] + [f'  network {_wildcard(network)}' for network in policy['networks']] + ['#']
     for header, typed in blocks(node, r'rip \d+'):
-        order = ('version ', 'undo summary', 'network ', 'silent-interface ', 'default-route ')
-        lines += [header] + [' ' + l for prefix in order for l in typed if l.startswith(prefix)] + ['#']
+        lines += [header] + [' ' + l for l in ordered(typed, RIP_ORDER)] + ['#']
     static = [(n, g) for n, g in routes(node)] + switch_routes(node)
     for network, gateway in static:
         net = ipaddress.IPv4Network(network)
@@ -583,14 +607,31 @@ def render(node):
 
 
 def _switchport_lines(node, port):
+    """A switch port's VLAN lines as VRP prints them. A trunk carries VLAN 1 unless « undo port trunk allow-pass vlan 1 »
+    says otherwise, so VLAN 1 is left out of its allow-pass list, and « all » is VLANs 2 to 4094."""
     switchport = (node.get('switchports') or {}).get(port)
-    if switchport and switchport['mode'] == 'trunk':  # VLAN 1, the default, is not printed
+    if switchport and switchport['mode'] == 'trunk':
         allowed = switchport['allowed']
-        found = [' port link-type trunk'] + ([f' port trunk pvid vlan {switchport["native_vlan"]}']
-                                              if switchport['native_vlan'] != 1 else [])
-        return found + [' port trunk allow-pass vlan ' + ('all' if allowed == 'all' else ' '.join(map(str, allowed)))]
+        lines = [' port link-type trunk']
+        if switchport['native_vlan'] != 1:
+            lines.append(f' port trunk pvid vlan {switchport["native_vlan"]}')
+        if allowed != 'all' and 1 not in allowed:
+            lines.append(' undo port trunk allow-pass vlan 1')
+        others = '2 to 4094' if allowed == 'all' else vlan_ranges([vid for vid in allowed if vid != 1])
+        return lines + ([' port trunk allow-pass vlan ' + others] if others else [])
     vlan = switchport['vlan'] if switchport else 1
     return [' port link-type access'] + ([f' port default vlan {vlan}'] if vlan != 1 else [])
+
+
+def vlan_ranges(vids):
+    """VLANs as VRP lists them: « 10 20 30 to 40 »."""
+    runs = []
+    for vid in sorted(vids):
+        if runs and vid == runs[-1][1] + 1:
+            runs[-1][1] = vid
+        else:
+            runs.append([vid, vid])
+    return ' '.join(str(a) if a == b else f'{a} to {b}' for a, b in runs)
 
 
 def switch_routes(node):
@@ -808,6 +849,8 @@ class VRP(IOS):
             if not 1 <= number <= 8:
                 raise ValueError('Network LABS : Eth-Trunk 1 à 8 sur un switch micro-VM.')
             if match[1]:
+                if (node.get('port_channels') or {}).get(f'bond{number}', {}).get('members'):
+                    raise ValueError(f'Error: Eth-Trunk{number} still has member ports: undo eth-trunk on each of them first.')
                 self.manual.discard(number)
                 self._drop_port_channel(f'bond{number}')
                 return True
@@ -961,7 +1004,7 @@ class VRP(IOS):
         node = self.node
         enabled, pools, ports = dhcp_lines(node)
         from .dhcp import pools as current
-        if served(node, enabled, pools, ports) != current(node):
+        if _comparable(served(node, enabled, pools, ports)) != _comparable(current(node)):
             enabled, pools, ports = synthesized(node)  # the GUI changed the pools: they are what VRP now holds
         self.dhcp = (enabled, {n: list(l) for n, l in pools.items()}, {p: list(l) for p, l in ports.items()})
 
@@ -1022,6 +1065,9 @@ class VRP(IOS):
     def _static_bind(self, lines, rest, negative, prefix):
         if len(rest) != 5 or [w.lower() for w in rest[1:2] + rest[3:4]] != ['ip-address', 'mac-address']:
             raise ValueError('Network LABS : static-bind ip-address A.B.C.D mac-address H-H-H.')
+        if not negative:
+            raise ValueError('Network LABS : static-bind (une adresse réservée à un poste) n’est pas encore servi par le '
+                             'serveur DHCP des micro-VM (udhcpd) ; le pool distribue sa plage.')
         address = ipaddress.IPv4Address(rest[2])
         line = f'{prefix}static-bind ip-address {address} mac-address {mac_of(rest[4])}'
         lines[:] = [l for l in lines if not l.startswith(f'{prefix}static-bind ip-address {address} ')] + ([] if negative else [line])
@@ -1195,9 +1241,63 @@ class VRP(IOS):
         match = re.fullmatch(r'(undo )?vrrp vrid (\d+)(?: (.*))?', low)
         if match:
             return self._vrrp(bool(match[1]), int(match[2]), match[3] or '')
+        negative = low.startswith('undo ')
+        text = low[5:] if negative else low
+        if text.startswith(('port link-type', 'port default vlan', 'port trunk ')):
+            return self._port_vlans(text, negative)
         if node['role'] == 'switch' and node.get('runtime') == 'firecracker':
             return self._switch_port(command, low, words)
         return False
+
+    def _port_vlans(self, text, negative):
+        """« port link-type », « port default vlan », « port trunk pvid vlan » and « port trunk allow-pass vlan » as VRP
+        takes them: a new trunk carries VLAN 1 only, each allow-pass adds VLANs to it, an access port's VLAN must exist."""
+        from .etherchannel import bundle_of
+        node, port = self.node, self.port
+        if node['role'] != 'switch':
+            raise ValueError('Network LABS : port link-type, port default vlan, port trunk… sur un switch (les ports d’un '
+                             'routeur AR sont routés).')
+        if bundle_of(node, port) != port:
+            raise ValueError(f'Error: The interface is a member of Eth-Trunk{bundle_of(node, port)[4:]}: configure the '
+                             'Eth-Trunk itself.')
+        match = re.fullmatch(r'port (?:link-type(?: (access|trunk))?|default vlan(?: (\d+))?|trunk pvid vlan(?: (\d+))?'
+                             r'|trunk allow-pass vlan(?: (.+))?)', text)
+        if not match:
+            raise ValueError('Error: Unrecognized command found at \'^\' position.')
+        incomplete = ValueError('Error: Incomplete command found at \'^\' position.')
+        ports = node.setdefault('switchports', {})
+        current = dict(ports.get(port) or {'mode': 'access', 'vlan': 1})
+        if text.startswith('port link-type'):
+            if not negative and match[1] is None:
+                raise incomplete
+            mode = 'access' if negative else match[1]
+            if mode != current['mode']:
+                current = {'mode': 'access', 'vlan': 1} if mode == 'access' else {'mode': 'trunk', 'native_vlan': 1, 'allowed': [1]}
+        elif text.startswith('port default vlan'):
+            if current['mode'] != 'access':
+                raise ValueError('Error: The port is not an access port (port link-type access).')
+            if not negative and match[2] is None:
+                raise incomplete
+            current['vlan'] = 1 if negative else self._existing_vlan(int(match[2]))
+        elif current['mode'] != 'trunk':
+            raise ValueError('Error: The port is not a trunk port (port link-type trunk).')
+        elif text.startswith('port trunk pvid'):
+            if not negative and match[3] is None:
+                raise incomplete
+            current['native_vlan'] = 1 if negative else self._existing_vlan(int(match[3]))
+        else:
+            if match[4] is None:
+                raise incomplete
+            current['allowed'] = _allow_pass(current['allowed'], match[4], negative)
+        ports[port] = current
+        return True
+
+    def _existing_vlan(self, vid):
+        if not 1 <= vid <= 4094:
+            raise ValueError('Error: Wrong parameter found at \'^\' position.')
+        if vid not in (self.node.get('vlans') or [1]):
+            raise ValueError('Error: The VLAN does not exist.')
+        return vid
 
     def _nat(self, low):
         node, port = self.node, self.port
@@ -1256,6 +1356,7 @@ class VRP(IOS):
         if match:
             if negative:
                 self._channel_group(True, None, None)
+                node.setdefault('switchports', {})[port] = {'mode': 'access', 'vlan': 1}  # back to defaults, not the trunk's
                 return True
             if match[1] is None:
                 raise ValueError('Error: Incomplete command found at \'^\' position.')
@@ -1265,6 +1366,11 @@ class VRP(IOS):
             if number in self.manual:
                 raise ValueError('Network LABS : Eth-Trunk en mode LACP sur les switchs micro-VM : tapez d’abord « mode lacp » '
                                  f'dans interface Eth-Trunk{number}.')
+            ports = node.setdefault('switchports', {})
+            if ports.get(port, {'mode': 'access', 'vlan': 1}) != {'mode': 'access', 'vlan': 1}:
+                raise ValueError('Error: The port has VLAN settings of its own: undo port default vlan, undo port link-type… '
+                                 'first (the Eth-Trunk carries the VLAN settings).')
+            ports.pop(port, None)  # (so that the Eth-Trunk keeps its own settings: IOS would copy the port's)
             self._channel_group(False, str(number), node['port_channels'][f'bond{number}']['mode'])
             return True
         match = re.fullmatch(r'stp (?:instance 0 )?(cost|port priority)(?: (\d+))?', text)
@@ -1401,9 +1507,7 @@ class VRP(IOS):
             return
         translations = [(r'undo vlan (\d+)', 'no vlan {}'), (r'undo ip address', 'no ip address'),
                         (r'ip route-static (.+)', 'ip route {}'), (r'undo ip route-static (.+)', 'no ip route {}'),
-                        (r'port link-type (access|trunk)', 'switchport mode {}'), (r'port default vlan (\d+)', 'switchport access vlan {}'),
-                        (r'port trunk pvid vlan (\d+)', 'switchport trunk native vlan {}'), (r'undo shutdown', 'no shutdown'),
-                        (r'undo description', 'no description')]
+                        (r'undo shutdown', 'no shutdown'), (r'undo description', 'no description')]
         for pattern, template in translations:
             match = re.fullmatch(pattern, low)
             if match:
@@ -1411,10 +1515,6 @@ class VRP(IOS):
                     self.port = self.range = None  # a system-view command
                     return super().line(template.format(_route_words(match[1])))
                 return super().line(template.format(*match.groups()))
-        match = re.fullmatch(r'port trunk allow-pass vlan (.+)', low)
-        if match:
-            allowed = 'all' if match[1] == 'all' else ','.join(match[1].replace(' to ', '-').split())
-            return super().line('switchport trunk allowed vlan ' + allowed)
         if low.startswith(('interface ', 'ip address ', 'description ')) or low == 'shutdown':
             if low.startswith('interface '):
                 self.view = None
@@ -1444,6 +1544,30 @@ class VRP(IOS):
                 if lines:
                     current['interfaces'].setdefault(port, []).extend(lines)
             node['cli_config'] = current
+        if node.get('cli_config'):
+            tidy(node)
+
+
+def _allow_pass(allowed, text, negative):
+    """A trunk's allowed VLANs after « [undo] port trunk allow-pass vlan TEXT »: VRP adds the VLANs to the list (or takes
+    them out of it); « all » allows every VLAN, its undo leaves VLAN 1."""
+    if text == 'all':
+        return [1] if negative else 'all'
+    try:
+        vids = _vlan_list(','.join(text.split()).replace(',to,', '-'))
+    except ValueError:
+        raise ValueError('Error: Wrong parameter found at \'^\' position.') from None
+    if not vids or not all(1 <= vid <= 4094 for vid in vids):
+        raise ValueError('Error: Wrong parameter found at \'^\' position.')
+    if negative and allowed == 'all':
+        raise ValueError('Network LABS : ce trunk laisse passer tous les VLAN ; undo port trunk allow-pass vlan all, puis '
+                         'port trunk allow-pass vlan LISTE.')
+    if negative:
+        return [vid for vid in allowed if vid not in vids]
+    if allowed == 'all':
+        return 'all'
+    merged = sorted(set(allowed) | set(vids))
+    return 'all' if len(merged) == 4094 else merged
 
 
 def _vrrp_ios(negative, group, words):
@@ -1473,6 +1597,24 @@ def _vrrp_ios(negative, group, words):
         text = text[1:] if text[:1] in (['plain'], ['cipher']) else text
         return f'vrrp {group} authentication text ' + ' '.join(text)
     raise ValueError('Network LABS : vrrp vrid N virtual-ip, priority, preempt-mode, timer advertise, authentication-mode.')
+
+
+def tidy(node):
+    """Keep the node's VRP lines in the order display current-configuration prints them (see ordered): global lines,
+    each port's, each block's, the blocks themselves; a VLAN's empty block goes."""
+    current = ios_store.config(node)
+    groups = lambda line: int(GROUP.fullmatch(line)[1]) if GROUP.fullmatch(line) else 0
+    current['global'] = ordered(sorted(current['global'], key=groups), GLOBAL_ORDER)
+    current['interfaces'] = {port: ordered(lines, PORT_ORDER) for port, lines in current['interfaces'].items()}
+    kept_blocks = []
+    for block in current['blocks']:
+        if block['header'].startswith('vlan ') and not block['lines']:
+            continue
+        order = POOL_ORDER if block['header'].startswith('ip pool ') else RIP_ORDER if re.fullmatch(r'rip \d+', block['header']) else ()
+        kept_blocks.append(dict(block, lines=ordered(block['lines'], order)))
+    vid = lambda block: int(block['header'].split()[1]) if re.fullmatch(r'vlan \d+', block['header']) else 0
+    current['blocks'] = ordered(sorted(kept_blocks, key=vid), BLOCK_ORDER, lambda block: block['header'])
+    node['cli_config'] = current
 
 
 def _route_words(text):
