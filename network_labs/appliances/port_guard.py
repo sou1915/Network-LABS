@@ -5,6 +5,11 @@ watches the port's frames: an address beyond the maximum is a violation (shutdow
 down, until « shutdown » then « no shutdown »; restrict and protect: nothing is forwarded to that address any more); a
 BPDU on a BPDU-guard port err-disables it. A stopped lab gets the same outcome from the cables (the micro-VMs' MAC
 addresses are fixed).
+
+A Huawei S switch says the same with its own lines (vendor_vrp keeps them on the port): « port-security enable »,
+« port-security max-mac-num N », « port-security protect-action protect|restrict|shutdown » (restrict when nothing is
+said, as on VRP), « port-security mac-address sticky [H-H-H vlan N] »; and BPDU protection, global on VRP
+(« stp bpdu-protection »), guards its edge ports (« stp edged-port enable »).
 """
 import re
 
@@ -14,7 +19,7 @@ MAC = re.compile(r'([0-9a-f]{4})\.([0-9a-f]{4})\.([0-9a-f]{4})')
 
 
 def cisco(mac):
-    digits = mac.replace(':', '').replace('.', '').lower()
+    digits = re.sub(r'[:.-]', '', mac).lower()
     return '.'.join(digits[i:i + 4] for i in range(0, 12, 4))
 
 
@@ -24,8 +29,11 @@ def policy(node):
         return {}
     from . import ios_store
     from .etherchannel import bundle_of
-    found = {}
-    for port, typed in ios_store.config(node)['interfaces'].items():
+    from .vendor_config import dialect
+    found, current = {}, ios_store.config(node)
+    if dialect(node) == 'vrp':
+        return _vrp_policy(node, current)
+    for port, typed in current['interfaces'].items():
         if port not in node['interfaces'] or bundle_of(node, port) != port:
             continue
         lines = [' '.join(line.lower().split()) for line in typed]
@@ -39,6 +47,30 @@ def policy(node):
                 if l.startswith('switchport port-security mac-address') and (match := MAC.search(l))]
         found[port] = {'secure': secure, 'maximum': maximum, 'violation': violation, 'bpduguard': bpdu, 'macs': macs,
                        'sticky': 'switchport port-security mac-address sticky' in lines}
+    return found
+
+
+VRP_MAC = re.compile(r'port-security mac-address sticky ([0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}) vlan \d+')
+
+
+def _vrp_policy(node, current):
+    """policy() from a Huawei switch's lines."""
+    from .etherchannel import bundle_of
+    protection = 'stp bpdu-protection' in [' '.join(line.lower().split()) for line in current['global']]
+    found = {}
+    for port, typed in current['interfaces'].items():
+        if port not in node['interfaces'] or bundle_of(node, port) != port:
+            continue
+        lines = [' '.join(line.lower().split()) for line in typed]
+        secure = 'port-security enable' in lines
+        bpdu = protection and 'stp edged-port enable' in lines
+        if not secure and not bpdu:
+            continue
+        maximum = next((int(l.split()[-1]) for l in lines if re.fullmatch(r'port-security max-mac-num \d+', l)), 1)
+        violation = next((l.split()[-1] for l in lines if re.fullmatch(r'port-security protect-action \w+', l)), 'restrict')
+        macs = [cisco(match[1]) for match in map(VRP_MAC.fullmatch, lines) if match]
+        found[port] = {'secure': secure, 'maximum': maximum, 'violation': violation, 'bpduguard': bpdu, 'macs': macs,
+                       'sticky': 'port-security mac-address sticky' in lines}
     return found
 
 

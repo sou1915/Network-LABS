@@ -69,11 +69,16 @@ def partners(spec):
 
 
 def ios_cost(node, bond):
-    """IOS's STP cost of a port-channel: its members' speed added up (2 FastEthernet: 12, 2 GigabitEthernet: 3)."""
+    """The STP cost of a bundle, from its members' speed added up: IOS's port-channel (2 FastEthernet: 12, 2
+    GigabitEthernet: 3), VRP's Eth-Trunk (802.1t, 20 000 000 / Mbit/s: 2 GE give 10000)."""
     from .spanning_tree import ios_cost as port_cost
+    from .vendor_config import dialect
     members = bundles(node)[bond]['members']
-    single = port_cost(node, members[0]) if members else 19
     count = len(members)
+    if dialect(node) == 'vrp':
+        speed = 10000 if members and port_cost(node, members[0]) == 2000 else 1000
+        return 20000000 // (speed * max(count, 1))
+    single = port_cost(node, members[0]) if members else 19
     if single == 19:
         return 19 if count <= 1 else 12 if count == 2 else 9 if count <= 4 else 8
     if single == 4:

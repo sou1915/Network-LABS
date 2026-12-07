@@ -5,6 +5,9 @@ giaddr; the server picks the pool of that network and answers to it; the router 
 dnsmasq relays (the agent's --dhcp-relay mode writes its configuration): one relay per router, so every helper of a router
 names the same server. The server side is a pool whose network is on none of the server's ports (a relayed pool,
 dhcp_server['network']): it is served on the port the relayed requests arrive by (toward()).
+
+Huawei VRP says it with « dhcp select relay » and « dhcp relay server-ip A.B.C.D » on the port, under « dhcp enable »
+(vendor_vrp keeps those lines there): the same relay.
 """
 import ipaddress
 import re
@@ -12,17 +15,19 @@ import re
 from . import ios_store
 
 HELPER = re.compile(r'ip helper-address (\d+\.\d+\.\d+\.\d+)', re.IGNORECASE)
+VRP_RELAY = re.compile(r'dhcp relay server-ip (\d+\.\d+\.\d+\.\d+)', re.IGNORECASE)
 
 
 def helpers(node):
     """{port: server address} for the numbered, unshut ports with a helper address."""
     if node.get('role') != 'router' or node.get('runtime') != 'firecracker' or not node.get('cli_config'):
         return {}
-    down = set(node.get('shutdown') or [])
+    down, current = set(node.get('shutdown') or []), ios_store.config(node)
+    relays = 'dhcp enable' in current['global']  # VRP relays once DHCP is enabled (an IOS line never says it)
     found = {}
-    for port, lines in ios_store.config(node)['interfaces'].items():
+    for port, lines in current['interfaces'].items():
         for line in lines:
-            match = HELPER.fullmatch(line.strip())
+            match = HELPER.fullmatch(line.strip()) or (VRP_RELAY.fullmatch(line.strip()) if relays else None)
             if match and port not in down and (node['interfaces'].get(port) or (node.get('subinterfaces') or {}).get(port)):
                 found[port] = match[1]
     return found

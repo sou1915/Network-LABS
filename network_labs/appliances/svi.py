@@ -44,7 +44,9 @@ def validate_svis(node):
             networks.append(interface.network)
 
 
-L3_MODELS = ('cisco-9200l',)  # Catalysts that route between their SVIs once « ip routing » is typed (a 2960 does not)
+# Switches that route between their SVIs: a Catalyst 9200L once « ip routing » is typed (a 2960 does not), a Huawei
+# S5700 between its Vlanif interfaces as it starts.
+L3_MODELS = ('cisco-9200l', 'huawei-s5700')
 
 
 def layer3(node):
@@ -52,8 +54,13 @@ def layer3(node):
 
 
 def routing(node):
-    """True when a Layer 3 switch micro-VM routes: « ip routing » is in its configuration."""
-    if not layer3(node) or not node.get('cli_config'):
+    """True when a Layer 3 switch micro-VM routes: « ip routing » is in its configuration (a Huawei switch always does)."""
+    if not layer3(node):
+        return False
+    from .vendor_config import dialect
+    if dialect(node) == 'vrp':
+        return True
+    if not node.get('cli_config'):
         return False
     from . import ios_store
     return any(line.strip().lower() == 'ip routing' for line in ios_store.config(node)['global'])

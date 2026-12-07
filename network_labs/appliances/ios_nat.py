@@ -12,6 +12,13 @@ network model reads the same entries. As on IOS, nothing is translated unless an
   the pool's addresses (overload: all with A, ports translated, as IOS fills the first address first; without
   overload: Linux picks one address of A..B per inside host). The router holds the pool's addresses (16 at most).
 
+Huawei VRP's NAT is set on the outgoing port itself (vendor_vrp keeps its lines there), and runs the same way:
+- « nat outbound ACL »: the list's sources leave the port with its address (Easy IP, masquerade);
+- « nat outbound ACL address-group N [no-pat] » with « nat address-group N A B »: they leave with the group's addresses
+  (with port translation all with A, as for IOS's overload; no-pat: one address of A..B per inside host);
+- « nat static global G inside L »: L leaves the port as G, and G arriving there is sent to L.
+The port holds the static and group addresses in its subnet, as for IOS.
+
 The sources of a list are its « permit » entries, in order; a « deny » entry stops the permits it covers entirely (a deny
 that covers only part of a later permit is not honoured: the whole permit is translated).
 """
@@ -68,43 +75,55 @@ def _active(node):
     return (outside, inside) if outside and inside else None
 
 
-def entries(node):
-    """The NAT entries the router's IOS NAT lines give (empty when nothing would be translated)."""
+def rules(node):
+    """What the router translates: (statics [(local, global, ports)], sources [(list name, ports, target)], {port:
+    [addresses it holds there]}); a source's target None is the port's own address (masquerade), else 'A' (ports
+    translated) or 'A-B' (one address per inside host)."""
+    from .vendor_config import dialect
+    if node.get('role') == 'router' and node.get('cli_config') and dialect(node) == 'vrp':
+        from .vendor_vrp import nat_rules
+        return nat_rules(node)
     active = _active(node)
     if active is None:
-        return []
+        return [], [], {}
     from .vendor_config import _port
     outside, _ = active
-    found = []
-    for number, line in enumerate(_global(node), 1):  # static first: a published host keeps its own public address
-        match = STATIC.fullmatch(line)
-        if match:
-            for port in sorted(outside):
-                found.append({'name': f'nat-static-{number}-{port}-in', 'type': 'dnat', 'in': port, 'protocol': 'any',
-                              'destination': f'{match[2]}/32', 'to': match[1]})
-                found.append({'name': f'nat-static-{number}-{port}-out', 'type': 'snat', 'out': port, 'protocol': 'any',
-                              'source': f'{match[1]}/32', 'to': match[2]})
-    ranges = pools(node)
-    for line in _global(node):
-        match = SOURCE.fullmatch(line)
+    statics = [(ipaddress.IPv4Address(m[1]), ipaddress.IPv4Address(m[2]), sorted(outside))
+               for m in map(STATIC.fullmatch, _global(node)) if m]
+    ranges, sources, used = pools(node), [], set()
+    for match in map(SOURCE.fullmatch, _global(node)):
         if not match:
             continue
         if match[2].lower() == 'interface':
             try:
-                ports, target = [_port(node, match[3])], None
+                port = _port(node, match[3])
             except ValueError:
                 continue
-            if ports[0] not in outside:
-                continue  # IOS translates only out of an outside port
+            if port in outside:  # IOS translates only out of an outside port
+                sources.append((match[1], [port], None))
         elif match[3] in ranges:
             first, last = ranges[match[3]]
-            ports = sorted(outside)
-            target = str(first) if match[4] or first == last else f'{first}-{last}'
-        else:
-            continue
-        for index, network in _sources(node, match[1]):
+            sources.append((match[1], sorted(outside), str(first) if match[4] or first == last else f'{first}-{last}'))
+            used.add(match[3])
+    held = [g for _, g, _ in statics] + [ipaddress.IPv4Address(value) for name, (first, last) in ranges.items() if name in used
+                                         for value in range(int(first), int(last) + 1)]
+    return statics, sources, {port: held for port in sorted(outside)}
+
+
+def entries(node):
+    """The NAT entries the router's NAT lines give (empty when nothing would be translated)."""
+    statics, sources, _ = rules(node)
+    found = []
+    for number, (local, public, ports) in enumerate(statics, 1):  # static first: a published host keeps its public address
+        for port in ports:
+            found.append({'name': f'nat-static-{number}-{port}-in', 'type': 'dnat', 'in': port, 'protocol': 'any',
+                          'destination': f'{public}/32', 'to': str(local)})
+            found.append({'name': f'nat-static-{number}-{port}-out', 'type': 'snat', 'out': port, 'protocol': 'any',
+                          'source': f'{local}/32', 'to': str(public)})
+    for name, ports, target in sources:
+        for index, network in _sources(node, name):
             for port in ports:
-                entry = {'name': f'nat-{match[1]}-{index}' + ('' if target is None else f'-{port}'), 'out': port, 'protocol': 'any',
+                entry = {'name': f'nat-{name}-{index}' + ('' if target is None else f'-{port}'), 'out': port, 'protocol': 'any',
                          **({} if network.prefixlen == 0 else {'source': str(network)})}
                 found.append(dict(entry, type='masquerade') if target is None else dict(entry, type='snat', to=target))
     return found
@@ -113,17 +132,8 @@ def entries(node):
 def public_addresses(node):
     """{port: ['G/32', …]}: the static and pool addresses the router holds on an outside port, so it answers ARP for
     them there; only addresses inside that port's subnet, other than its own."""
-    active = _active(node)
-    if active is None:
-        return {}
-    outside, _ = active
-    wanted = [ipaddress.IPv4Address(STATIC.fullmatch(l)[2]) for l in _global(node) if STATIC.fullmatch(l)]
-    used = {SOURCE.fullmatch(l)[3] for l in _global(node) if SOURCE.fullmatch(l) and SOURCE.fullmatch(l)[2].lower() == 'pool'}
-    for name, (first, last) in pools(node).items():
-        if name in used:
-            wanted += [ipaddress.IPv4Address(value) for value in range(int(first), int(last) + 1)]
     found = {}
-    for port in sorted(outside):
+    for port, wanted in rules(node)[2].items():
         primary = node['interfaces'].get(port)
         if not primary:
             continue

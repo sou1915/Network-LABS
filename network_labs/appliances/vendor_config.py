@@ -25,7 +25,8 @@ HINTS = {'ios': 'Sous-ensemble IOS : hostname, interface, ip address, ip route, 
          'junos': 'Sous-ensemble Junos : set/delete interfaces … family inet address, routing-options static route, protocols ospf.',
          'routeros': 'Sous-ensemble RouterOS : /ip address, /ip route, /ip firewall filter (chain=forward).',
          'eos': 'Sous-ensemble EOS : hostname, interface, ip address a.b.c.d/n, ip route, vlan, switchport, router ospf.',
-         'vrp': 'Sous-ensemble VRP : sysname, interface, ip address, ip route-static, vlan batch, port link-type, ospf.',
+         'vrp': 'Sous-ensemble VRP : sysname, interface, ip address, ip route-static, vlan, port, stp, eth-trunk, ospf, rip, bgp, acl, '
+                'nat, dhcp, vrrp.',
          'panos': 'Sous-ensemble PAN-OS : network interface … layer3 ip, zone, static-route, rulebase security rules.'}
 # FortiOS predefined services this subset maps to the lab's protocol and port fields.
 SERVICES = {'ALL': ('any', None), 'ALL_ICMP': ('icmp', None), 'PING': ('icmp', None), 'HTTP': ('tcp', 80),
@@ -352,10 +353,11 @@ def _wildcard(network):
 
 def render(spec, name):
     from .vendor_fortios import _render_fortios
-    from .vendor_ios import _render_ios, _render_vrp
+    from .vendor_ios import _render_ios
     from .vendor_junos import _render_junos
     from .vendor_panos import _render_panos
     from .vendor_routeros import _render_routeros
+    from .vendor_vrp import render as _render_vrp
     node = _node(spec, name)
     return {'ios': _render_ios, 'fortios': _render_fortios, 'junos': _render_junos, 'routeros': _render_routeros,
             'eos': lambda n: _render_ios(n, eos=True), 'vrp': _render_vrp, 'panos': _render_panos}[dialect(node)](node)
@@ -373,10 +375,11 @@ def apply(spec, name, text):
     if not isinstance(text, str) or len(text) > 65536:
         raise ValueError('Configuration : texte de 64 Kio au plus.')
     from .vendor_fortios import FortiOS
-    from .vendor_ios import IOS, VRP
+    from .vendor_ios import IOS
     from .vendor_junos import Junos
     from .vendor_panos import PANOS
     from .vendor_routeros import RouterOS
+    from .vendor_vrp import VRP
     draft = copy.deepcopy(spec)
     node = _node(draft, name)
     parsers = {'ios': IOS, 'eos': IOS, 'vrp': VRP, 'fortios': FortiOS, 'junos': Junos, 'routeros': RouterOS, 'panos': PANOS}
