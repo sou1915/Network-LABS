@@ -547,6 +547,7 @@ def _vrp_route(node, observation, name):
     rows = [(network, 'Direct', 0, 0, address, port) for network, address, port in _connected(observation)]
     rows += [(r['network'], 'Static', 60, 0, r['gateway'], r['port']) for r in _static(observation)]
     rows += [(r['network'], 'OSPF', 10, _metric(r), r['gateway'], r['port']) for r in _ospf(observation)]
+    rows += [(r['network'], 'RIP', 100, _metric(r), r['gateway'], r['port']) for r in _rip(observation)]
     rows += [(r['network'], 'EBGP', 255, 0, r['gateway'], r['port']) for r in _bgp(observation)]
     rows.sort(key=lambda row: ipaddress.IPv4Network(row[0]))
     lines = ['Route Flags: R - relay, D - download to fib', '-' * 62, 'Routing Tables: Public',
@@ -563,7 +564,9 @@ def _vrp_vlan(node, observation, name):
     port is (a trunk's PVID VLAN is untagged on it); display vlan abbreviates the ports: GE0/0/1."""
     name = _names(node, full=False)
     up = {interface['port']: interface['up'] for interface in observation['interfaces']}
-    order = list(node['interfaces'])
+    for bond, channel in (node.get('port_channels') or {}).items():  # an Eth-Trunk is up while one of its links is
+        up.setdefault(bond, any(up.get(member) for member in channel['members']))
+    order = list(node['interfaces']) + sorted(node.get('port_channels') or {}, key=lambda bond: int(bond[4:]))  # Eth-Trunks last
     vlans = {vid: ([], []) for vid in {1, *(node.get('vlans') or [])}}
     for entry in sorted(observation['vlans'], key=lambda entry: order.index(entry['port'])):
         vlans.setdefault(entry['vlan'], ([], []))[0 if entry['untagged'] else 1].append(entry['port'])
@@ -581,8 +584,11 @@ def _vrp_vlan(node, observation, name):
                 head = ' ' * 13
         if head != ' ' * 13:  # a VLAN without ports
             lines.append(head.rstrip())
+    from .vendor_vrp import vlan_descriptions
+    described = vlan_descriptions(node)  # « description » in the VLAN's view, VRP's « VLAN 0010 » otherwise
     lines += ['', 'VID  Status  Property      MAC-LRN Statistics Description', rule]
-    lines += [f'{vid:<5}{"enable":<8}{"default":<14}{"enable":<8}{"disable":<11}VLAN {vid:04d}' for vid in sorted(vlans)]
+    lines += [f'{vid:<5}{"enable":<8}{"default":<14}{"enable":<8}{"disable":<11}{described.get(vid, f"VLAN {vid:04d}")}'
+              for vid in sorted(vlans)]
     return '\n'.join(lines)
 
 

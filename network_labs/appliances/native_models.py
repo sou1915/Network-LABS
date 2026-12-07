@@ -156,9 +156,10 @@ def port_names(node):
             shown[port] = names[index]
         else:
             shown[port] = port
-    if node.get('runtime') == 'firecracker':  # a switch micro-VM's EtherChannels: Port-channel N
+    if node.get('runtime') == 'firecracker':  # a switch micro-VM's EtherChannels: Port-channel N (a Huawei's Eth-Trunk N)
+        huawei = MODELS.get(node.get('model'), {}).get('brand') == 'Huawei'
         for bond in sorted(node.get('port_channels') or {}, key=lambda name: int(name[4:])):
-            shown[bond] = 'Port-channel' + bond[4:]
+            shown[bond] = ('Eth-Trunk' if huawei else 'Port-channel') + bond[4:]
     return shown
 
 

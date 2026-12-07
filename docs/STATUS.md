@@ -6,7 +6,7 @@ as any feature change. The dated development log is kept unchanged in
 [PROJECT_STATUS.md](PROJECT_STATUS.md). The first-release scope is
 [RELEASE_1.md](RELEASE_1.md).
 
-Last updated: 2026-11-27.
+Last updated: 2026-12-07.
 
 ## Target
 
@@ -197,6 +197,31 @@ configuration and the tables name the ports in full as VRP does (`interface Giga
 defaults such as VLAN 1 left out); `display vlan` keeps VRP's short names and layout (`UT:GE0/0/1(U)`, then `TG:` on the
 next line, (D) for a port that is down); `display ip interface brief` prints VRP's legend and counts and `*down` for a
 port shut by `shutdown`.
+
+**Huawei VRP services.** A Huawei AR router or S5700 switch takes the same services as the Cisco models, in VRP's own
+syntax and rules (`network_labs/appliances/vendor_vrp.py`), each one driving the lab's real mechanism: ACLs (`acl number
+2000-3999`, `acl name WEB advance` numbered down from 3999, rules stepped by 5, `traffic-filter inbound|outbound`; a
+packet no rule matches passes, as on VRP), NAT on the outgoing port (`nat outbound 2000` as easy IP or with
+`address-group`, `no-pat`, `nat static global … inside …`), DHCP (`dhcp enable` first; `ip pool` with `dhcp select
+global`, `dhcp select interface` with `dhcp server …`, `dhcp select relay` with `dhcp relay server-ip`), VRRP (`vrrp vrid
+N virtual-ip|priority|preempt-mode`), RIP (`rip 1`, classful `network`, `silent-interface`), and on the S5700 STP (`stp
+root|priority|bpdu-protection`, 802.1t port costs, `stp cost`, `stp port priority`, `stp edged-port enable`), Eth-Trunk
+(LACP only; a member must have default VLAN settings and gets them back when it leaves), trunk `allow-pass` that adds
+VLANs, `port-security` (sticky MACs, `max-mac-num`, `protect-action`) and Vlanif routing. Access: `user-interface vty 0
+4` with `authentication-mode aaa|password|none` and `protocol inbound`, `aaa` local users and their service types,
+`undo telnet server enable`, `stelnet server enable`; `telnet` and `stelnet` from any node log in as VRP asks (`Login
+authentication`, Username, Password, `Error: Local authentication is rejected.`). Each view has VRP's prompt
+(`[R1-acl-adv-3000]`, `[R1-ip-pool-LAN]`, `[R1-rip-1]`, `[R1-ui-vty0-4]`, `[R1-aaa]`, `[SW1-vlan10]`,
+`[SW1-Eth-Trunk1]`); a system-view command typed in a view runs and the prompt goes back to `[R1]`. Every line is
+checked as it is typed: a refused line is said at once (the caret and `Error: Unrecognized command`, `Wrong parameter`
+or `Incomplete command`, or the device's own `Error: Please enable DHCP in the system view first.`) and the view's other
+lines are kept. Displays (`network_labs/appliances/vrp_show.py`): `display acl all|N|name X`, `display ip pool [name
+X|interface P] [used]`, `display dhcp relay all`, `display nat outbound|static|address-group|session all`, `display vrrp
+[brief]`, `display rip`, `display rip 1 route`, `display stp [brief]`, `display eth-trunk [N]`, `display mac-address
+[sticky]`, `display interface brief` and `display current-configuration interface P`, from the running guest or, lab
+stopped, the network model; counters the lab does not keep are left out. Every display takes `| include|exclude|begin
+REGEX` and `| no-more`, whole or abbreviated (`dis cur | i sysname`). Kept but without effect (the catalogue says so):
+`stp mode rstp|mstp` (the micro-VM runs 802.1D) and `idle-timeout`. Tests `test_vrp`.
 
 **Vendor models.** The workbench library lists 56 manufacturer models from 36 brands
 (`network_labs/appliances/native_models.py`): routers, switches, firewalls, client

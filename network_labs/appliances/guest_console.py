@@ -35,6 +35,59 @@ def vrp_view_name(node, typed):
     return VRP_LOGICAL.get(match[1].lower(), match[1]) + match[2] if match else typed
 
 
+VRP_BLOCK_VIEWS = ('acl-basic', 'acl-adv', 'ip-pool', 'rip', 'ui', 'aaa', 'vlan')  # views headed by their own line
+# VRP's output filters on a display, their keywords abbreviated or not: « | i ip », « | exclude ^ », « | begin rip ».
+VRP_FILTER = re.compile(r'(\S+\s.+?)\s*\|\s*(b|be|beg|begi|begin|e|ex|exc|excl|exclu|exclud|exclude|'
+                        r'i|in|inc|incl|inclu|includ|include)\s+(.+)', re.IGNORECASE)
+# A value the parser could not read (an address, a mask, a number): VRP's « Wrong parameter », the caret under it.
+VRP_WRONG_VALUE = re.compile(r'octets? |netmask|does not appear to be|Only decimal digits|Leading zeros|invalid literal|'
+                             r'not permitted in|has host bits set|Expected at most')
+
+
+def vrp_view_label(mode, words):
+    """What VRP's prompt shows for the view WORDS enter (MODE is the catalogue's name for it; interfaces and OSPF areas
+    aside): acl-basic-2000, acl-adv-WEB, ip-pool-LAN, rip-1, ui-vty0-4, ui-console0, aaa, vlan10, ospf-1, bgp."""
+    low = [word.lower() for word in words]
+    if mode in ('acl-basic', 'acl-adv'):
+        return f'{mode}-{words[2] if low[1] in ("number", "name") else words[1]}'
+    if mode == 'ip-pool':
+        return f'ip-pool-{words[2]}'
+    if mode == 'rip':
+        return f'rip-{int(words[1]) if len(words) > 1 else 1}'
+    if mode == 'ui':
+        kind = 'console' if low[1].startswith('con') else 'vty'
+        return f'ui-{kind}{int(words[2])}' + (f'-{int(words[3])}' if len(words) > 3 else '')
+    if mode == 'vlan':
+        return f'vlan{int(words[1])}'
+    return {'ospf': f'ospf-{words[1] if len(words) > 1 else 1}', 'bgp': 'bgp', 'bgp-af-ipv4': 'bgp-af-ipv4', 'aaa': 'aaa'}[mode]
+
+
+def vrp_blocks(text):
+    """display current-configuration's blocks (each a list of lines), without the « # » between them nor the notice that
+    the node runs Linux, not VRP."""
+    blocks, block = [], []
+    for line in text.split('\n'):
+        if line in ('#', 'return'):
+            blocks.append(block)
+            block = []
+        elif not line.startswith('# '):
+            block.append(line)
+    return [found for found in blocks + [block] if found]
+
+
+def vrp_view_header(context, label):
+    """The line display current-configuration heads the view's block with (a named ACL's: its start, VRP adds the
+    number): « acl number 3000 », « acl name WEB », « ip pool LAN », « rip 1 », « user-interface vty 0 4 », « vlan 10 »."""
+    if context in ('acl-basic', 'acl-adv'):
+        name = label.split('-', 2)[2]
+        return f'acl number {name}' if name.isdigit() else f'acl name {name} '
+    if context == 'ui':
+        match = re.fullmatch(r'ui-(vty|console)(\d+)(?:-(\d+))?', label)
+        return f'user-interface {"con" if match[1] == "console" else "vty"} {match[2]}' + (f' {match[3]}' if match[3] else '')
+    prefix = {'ip-pool': 'ip-pool-', 'rip': 'rip-', 'vlan': 'vlan'}.get(context)
+    return {'ip-pool': 'ip pool ', 'rip': 'rip ', 'vlan': 'vlan '}[context] + label[len(prefix):] if prefix else label
+
+
 class Console(JunosConsole):
     def __init__(self, lab, node, manager_factory=None):
         from .runtime import Manager
@@ -164,6 +217,8 @@ class Console(JunosConsole):
         except ValueError:
             return '% Unknown command or computer name, or unable to find computer address'
         trying = f'Trying {address} ...' if kind == 'telnet' else ''
+        if self.syntax == 'vrp':  # VRP's client: « Trying … », « Press CTRL+K to abort », then « Connected to … »
+            trying = f'Trying {address} ...\nPress CTRL+K to abort'
         spec = self.spec_now()
         target = remote_login.owner(spec, address)
         model = network_model.Model(spec)
@@ -175,15 +230,18 @@ class Console(JunosConsole):
         if why == remote_login.REFUSED:
             return '\n'.join(filter(None, [trying, why]))
         opened = [f'{trying}Open'] if kind == 'telnet' else []
+        if self.syntax == 'vrp':
+            opened = [trying, f'Connected to {address} ...']
         if why:
             return '\n'.join(opened + ['', why, '', f'[Connection to {address} closed by foreign host]'])
         banner = ios_store.banner(target)
-        opened += ([banner] if banner else []) + (['', 'User Access Verification', ''] if kind == 'telnet' else [''])
+        verification = 'Login authentication' if remote_login.huawei(target) else 'User Access Verification'
+        opened += ([banner] if banner else []) + (['', verification, ''] if kind == 'telnet' else [''])
         login = remote_login.login(target)
         source = model.source_address(self.name, ipaddress.IPv4Address(address))
         state = {'kind': kind, 'target': target['name'], 'address': address, 'user': user, 'attempts': 0, 'login': login,
                  'from': str(source) if source else '',
-                 'stage': 'username' if kind == 'telnet' and login == 'local' else 'password'}
+                 'stage': 'username' if login == 'local' and (kind == 'telnet' or user is None) else 'password'}
         if login is None:  # no « login » on the vty lines: straight in
             self.remote_start(state)
         else:
@@ -199,16 +257,18 @@ class Console(JunosConsole):
             return ''
         target = next(n for n in self.spec_now()['nodes'] if n['name'] == state['target'])
         local = state['login'] == 'local'
-        if (remote_login.user_ok(target, state['user'], typed) if local else typed == remote_login.line_password(target)):
+        if (remote_login.user_ok(target, state['user'], typed, state['kind']) if local else typed == remote_login.line_password(target)):
             self.login_state = None
             self.remote_start(state)
             return ''
         state['attempts'] += 1
+        rejected = 'Error: Local authentication is rejected.' if remote_login.huawei(target) else None
         if state['attempts'] < 3:
             state['stage'] = 'username' if local and state['kind'] == 'telnet' else 'password'
-            return '% Login invalid\n' if local else ''
+            return rejected + '\n' if rejected else '% Login invalid\n' if local else ''
         self.login_state = None
-        return ('% Login invalid' if local else '% Bad passwords') + f'\n\n[Connection to {state["address"]} closed by foreign host]'
+        refused = rejected or ('% Login invalid' if local else '% Bad passwords')
+        return refused + f'\n\n[Connection to {state["address"]} closed by foreign host]'
 
     def remote_start(self, state):
         remote = Console(self.lab, state['target'], self.factory)
@@ -625,7 +685,29 @@ class Console(JunosConsole):
         """An exec-mode command: mode changes, the running configuration, ping or a show command."""
         if self.syntax == 'junos':
             return self.junos_operational(command)
+        if self.syntax == 'vrp':
+            return self.vrp_filtered(command)
         return self.run_command(command)
+
+    def vrp_filtered(self, command):
+        """A VRP display, its keywords whole or abbreviated (« dis cur »), and its output filter: « | include TEXT »,
+        « | exclude TEXT », « | begin TEXT » (a regular expression, as VRP takes it). « | no-more » changes nothing here:
+        the terminal does not page."""
+        command = re.sub(r'\s*\|\s*no-more$', '', command, flags=re.IGNORECASE)
+        match = VRP_FILTER.fullmatch(command)
+        shown = command_catalogue.expand(self.catalogue_node, match[1] if match else command, 'user')
+        if not shown.lower().startswith('display '):
+            return self.run_command(command)
+        if not match:
+            return self.run_command(shown)
+        try:
+            re.compile(match[3])
+        except re.error:
+            return self.vrp_caret(command, match.start(3), 'Wrong parameter')
+        output = self.run_command(shown)
+        if output.lstrip(' ^\n').startswith('Error:'):
+            return output  # an error is shown whole, whatever the filter
+        return _filter(output, match[2].lower()[:1], match[3])
 
     def run_command(self, command):
         low = command.lower()
@@ -635,6 +717,10 @@ class Console(JunosConsole):
         if self.syntax in ('ios', 'eos') and low == 'disable':
             self.mode = 'exec'
             return ''
+        if self.syntax == 'vrp':
+            from .remote_login import parse as remote_command
+            if remote_command(command) and low.split()[0] in ('telnet', 'stelnet'):  # VRP's own clients
+                return self.remote_open(command)
         if self.syntax == 'routeros' and low.startswith('/') and low.endswith(' export'):
             return self.routeros_export(low[1:-len(' export')])
         if re.fullmatch(r'(show|sh) (running-config|run|configuration|full-configuration)|display current-configuration'
@@ -655,6 +741,11 @@ class Console(JunosConsole):
         status = vendor_status.answer(self, command)  # display version, /system resource print, get system status…
         if status is not None:
             return status
+        if self.syntax == 'vrp':
+            from . import vrp_show
+            shown = vrp_show.answer(self, command)  # display acl, ip pool, nat, vrrp, rip, stp, eth-trunk, mac-address…
+            if shown is not None:
+                return shown
         try:
             return vendor_show.show(self.node(), self.observe(), command)
         except ValueError as error:
@@ -667,15 +758,15 @@ class Console(JunosConsole):
         RouterOS' « bad command name », FortiOS' parse error, PAN-OS' « Unknown command »."""
         mode = 'user' if self.syntax == 'vrp' else self.catalogue_mode()  # VRP's display commands work in every view
         status, position = command_catalogue.check(self.catalogue_node, mode, command, abbreviated=self.syntax != 'panos')
+        if self.syntax == 'vrp':
+            kind = {'incomplete': 'Incomplete', 'ambiguous': 'Ambiguous'}.get(status, 'Unrecognized')
+            return self.vrp_caret(command, position, f'{kind} command')
         typed = getattr(self, 'as_typed', '')
         if typed and len(typed.split()) == len(command.split()):  # the same words as typed: « dis  foo », « [R1]dis foo »
             index = len(command[:position].split())
             starts = [found.start() for found in re.finditer(r'\S+', typed)]
             position, command = starts[index] if index < len(starts) else len(typed.rstrip()), typed
         word = (command[position:].split() or [''])[0]
-        if self.syntax == 'vrp':
-            kind = {'incomplete': 'Incomplete', 'ambiguous': 'Ambiguous'}.get(status, 'Unrecognized')
-            return ' ' * (len(self.prompt()) + position) + f"^\nError: {kind} command found at '^' position."
         if self.syntax == 'routeros':
             return self.routeros_refused(command, position)
         if self.syntax == 'fortios':
@@ -774,6 +865,10 @@ class Console(JunosConsole):
             if low != 'commit':
                 self.mode = 'enable' if self.syntax in ('ios', 'eos') else 'exec'
             return reply
+        if self.syntax == 'vrp':
+            refusal = self.vrp_refusal(command)
+            if refusal is not None:
+                return refusal  # not kept: VRP took the view's other lines, and stays in the same view
         self.pending.append(command)
         self.enter(command, low)
         if self.syntax == 'fortios':
@@ -785,6 +880,42 @@ class Console(JunosConsole):
             self.mode = 'exec'
             return self.apply()
         return ''
+
+    def vrp_refusal(self, command):
+        """VRP checks each line as it is typed: a line it refuses is said at once and not kept, and the view's other lines
+        still are. A wrong or missing word gets VRP's caret, a refused value or state its « Error: … » (or the lab's reason).
+        None: the line is taken (a block refused as a whole is said when its view is left)."""
+        with self.manager().locked() as manager:
+            spec = manager.read()['spec']
+        try:
+            vendor_config.apply(spec, self.name, '\n'.join(self.pending + [command]))
+            return None
+        except ValueError as error:
+            head, _, message = str(error).partition('\n')
+        if not head.startswith(f'Ligne {len(self.pending) + 1} :'):
+            return None
+        status, position = command_catalogue.check(self.catalogue_node, self.catalogue_mode(), command, abbreviated=True)
+        if message.startswith(('Sous-ensemble VRP', 'Error: Unrecognized command')):
+            kind = {'incomplete': 'Incomplete', 'ambiguous': 'Ambiguous'}.get(status, 'Unrecognized')
+            return self.vrp_caret(command, 0 if status == 'ok' else position, f'{kind} command')
+        if message == 'list index out of range' or message.startswith('Error: Incomplete command'):
+            return self.vrp_caret(command, len(command), 'Incomplete command')  # a value missing at the end
+        if VRP_WRONG_VALUE.search(message) or re.fullmatch(r"'[^']*'", message):
+            value = re.search(r"'([^']*)'", message)
+            starts = [(found.start(), found[0]) for found in re.finditer(r'\S+', command)]
+            at = next((start for start, word in starts if value and value[1] and value[1] in word), len(command))
+            return self.vrp_caret(command, at, 'Wrong parameter')
+        return message
+
+    def vrp_caret(self, command, position, kind):
+        """VRP's refusal of a line: a ^ under the word at POSITION of COMMAND (as it was typed, abbreviations and spaces
+        included), then « Error: KIND found at '^' position. »."""
+        typed = getattr(self, 'as_typed', '')
+        if typed and len(typed.split()) >= len(command.split()):  # its words as typed: « dis  foo », « dis foo | i x »
+            index = len(command[:position].split())
+            starts = [found.start() for found in re.finditer(r'\S+', typed)]
+            position = starts[index] if index < len(starts) else len(typed.rstrip())
+        return ' ' * (len(self.prompt()) + position) + f"^\nError: {kind} found at '^' position."
 
     def vrp_display(self, command, low):
         """A display (or ping, tracert) command typed in a VRP view runs at once. At the top of system view the lines typed
@@ -803,21 +934,21 @@ class Console(JunosConsole):
             spec = vendor_config.apply(spec, self.name, '\n'.join(self.pending)) if self.pending else spec
         except ValueError:
             pass  # a line not readable yet: the configuration as it stands
-        blocks, block = [], []
-        for line in vendor_config.render(spec, self.name).split('\n'):
-            if line in ('#', 'return'):
-                blocks.append(block)
-                block = []
-            elif not line.startswith('# '):  # the notice that the node runs Linux, not VRP
-                block.append(line)
+        blocks = vrp_blocks(vendor_config.render(spec, self.name))
         node = self.node(spec)
 
         def here(first):
             if self.context == 'interface':
                 return first.startswith('interface ') and vrp_view_name(node, first.split(None, 1)[1]) == self.label
-            return first.startswith({'ospf': 'ospf ', 'ospf-area': 'ospf ', 'bgp': 'bgp ', 'bgp-af-ipv4': 'bgp '}[self.context])
-        shown = [line for found in blocks if found for line in ['#'] + found] if self.context is None else \
-            next((['#'] + found for found in blocks if found and here(found[0])), [])
+            routing = {'ospf': 'ospf ', 'ospf-area': 'ospf ', 'bgp': 'bgp ', 'bgp-af-ipv4': 'bgp '}.get(self.context)
+            if routing:
+                return first.startswith(routing)
+            header = vrp_view_header(self.context, self.label)
+            return first == header.rstrip() or header.endswith(' ') and first.startswith(header)
+        header = vrp_view_header(self.context, self.label) if self.context in VRP_BLOCK_VIEWS else None
+        alone = ['#', header] if header and not header.endswith(' ') else []  # an empty view's block (vlan 20): its header
+        shown = [line for found in blocks for line in ['#'] + found] if self.context is None else \
+            next((['#'] + found for found in blocks if here(found[0])), alone)
         return '\n'.join(shown + ['#', 'return'])
 
     def enter(self, command, low):
@@ -826,6 +957,8 @@ class Console(JunosConsole):
         if mode is None:
             if self.syntax in ('ios', 'eos') and self.context and command_catalogue.global_command(self.catalogue_node, low):
                 self.context = None  # IOS leaves the sub-mode for a global command
+            if self.syntax == 'vrp' and self.context and command_catalogue.system_command(self.catalogue_node, self.context, low):
+                self.context, self.label = None, ''  # VRP runs it in the system view, and the prompt goes there
             return
         self.context = mode
         if self.syntax == 'vrp':  # the view in the prompt, as VRP names it: [R1-GigabitEthernet0/0/1], [R1-ospf-1-area-0.0.0.1]
@@ -836,7 +969,7 @@ class Console(JunosConsole):
                 area = words[-1]
                 self.label = f'{self.label}-area-{ipaddress.IPv4Address(int(area)) if area.isdigit() else area}'
             else:
-                self.label = {'ospf': f'ospf-{words[1]}', 'bgp': 'bgp', 'bgp-af-ipv4': 'bgp-af-ipv4'}[mode]
+                self.label = vrp_view_label(mode, words)
 
     def up(self):
         """One sub-mode up: IOS exit returns to config, VRP quit to the parent view."""
@@ -1037,7 +1170,12 @@ class Console(JunosConsole):
         return '\n'.join(lines)
 
     def context_help(self, typed):
-        """IOS-style « ? » after some words: the commands of this mode that start with them."""
+        """IOS-style « ? » after some words: the commands of this mode that start with them (on VRP the words typed in
+        full first: « dis ip ? » is « display ip ? »)."""
+        if self.syntax == 'vrp' and typed.split():
+            words, partial = typed.split(), not typed.endswith(' ')
+            head = command_catalogue.expand(self.catalogue_node, ' '.join(words[:-1] if partial else words))
+            typed = (head + ' ' if head else '') + (words[-1] if partial else '')
         found = command_catalogue.help_for(self.catalogue_node, self.catalogue_mode(), typed)
         if not found:
             return '% Commande inconnue ici : « help » liste les commandes de ce mode.'

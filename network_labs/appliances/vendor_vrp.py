@@ -42,7 +42,8 @@ STP_ROOT = {'primary': 0, 'secondary': 4096}  # what VRP's « stp root » sets t
 
 # The order display current-configuration prints them in, which is also the order they are kept in (so that reading the
 # printed configuration back changes nothing): a line takes the place of the first prefix it starts with.
-GLOBAL_ORDER = ('stp mode ', 'stp instance 0 root ', 'stp bpdu-protection', 'dhcp enable', 'nat address-group ', 'ip route ')
+GLOBAL_ORDER = ('stp mode ', 'stp instance 0 root ', 'stp bpdu-protection', 'dhcp enable', 'undo telnet server enable',
+                'stelnet server enable', 'nat address-group ', 'ip route ')
 PORT_ORDER = ('description ', 'vrrp ', 'no vrrp ', 'nat static ', 'nat outbound ', 'stp ', 'port-security enable',
               'port-security max-mac-num ', 'port-security protect-action ', 'port-security mac-address sticky',
               'dhcp select ', 'dhcp server excluded-ip-address ', 'dhcp server static-bind ', 'dhcp server lease ',
@@ -397,6 +398,16 @@ def served(node, enabled, pools, ports):
     return found
 
 
+def dhcp_view(node):
+    """The DHCP configuration VRP holds: (enabled, {pool: lines}, {port: lines}) as typed, or the lines that serve the
+    pools as they are when the GUI changed them since."""
+    enabled, pools, ports = dhcp_lines(node)
+    from .dhcp import pools as current
+    if _comparable(served(node, enabled, pools, ports)) != _comparable(current(node)):
+        return synthesized(node)
+    return enabled, pools, ports
+
+
 def _comparable(servers):
     """Pools as the lab compares them (no reservations is the same as an empty list of them)."""
     return [{key: value for key, value in server.items() if value or key != 'reservations'} for server in servers]
@@ -533,6 +544,9 @@ def render(node):
         lines += [f'ip pool {name}'] + _pool_lines(pool) + ['#']
     for header, typed in blocks(node, r'aaa'):
         lines += [header] + [' ' + l for l in typed] + ['#']
+    servers = [' ' + line for line in kept(node) if line in ('undo telnet server enable', 'stelnet server enable')]
+    if servers:
+        lines += servers + ['#']
     groups = address_groups(node)
     if groups:
         lines += [f' nat address-group {index} {first} {last}' for index, (first, last) in sorted(groups.items())] + ['#']
@@ -817,6 +831,14 @@ class VRP(IOS):
             keep(node, None, lambda line: False, block=header)
             self.view = ('block', header)
             return True
+        match = re.fullmatch(r'(undo )?(s?telnet) server enable', low)
+        if match:
+            self._leave()
+            if match[2] == 'telnet':  # on by default: only its « undo » is kept
+                keep(node, 'undo telnet server enable' if match[1] else None, lambda line: line == 'undo telnet server enable')
+            else:
+                keep(node, None if match[1] else 'stelnet server enable', lambda line: line == 'stelnet server enable')
+            return True
         if low == 'aaa':
             self._leave()
             keep(node, None, lambda line: False, block='aaa')
@@ -1001,11 +1023,7 @@ class VRP(IOS):
         changed there since they were typed)."""
         if self.dhcp is not None:
             return
-        node = self.node
-        enabled, pools, ports = dhcp_lines(node)
-        from .dhcp import pools as current
-        if _comparable(served(node, enabled, pools, ports)) != _comparable(current(node)):
-            enabled, pools, ports = synthesized(node)  # the GUI changed the pools: they are what VRP now holds
+        enabled, pools, ports = dhcp_view(self.node)
         self.dhcp = (enabled, {n: list(l) for n, l in pools.items()}, {p: list(l) for p, l in ports.items()})
 
     def _pool_line(self, name, low, words):
@@ -1350,6 +1368,9 @@ class VRP(IOS):
                 value = 1 if negative else int(match[1] or 0)
                 if not 1 <= value <= 8:
                     raise ValueError('Error: Wrong parameter found at \'^\' position.')
+                if value != 1:
+                    raise ValueError('Network LABS : un Eth-Trunk du lab reste up tant qu’un lien l’est (least active-linknumber 1 '
+                                     'seulement : le pilote bonding de la micro-VM).')
                 node['port_channels'][port]['min_links'] = value
                 return True
         match = re.fullmatch(r'eth-trunk(?: (\d+))?', text)
