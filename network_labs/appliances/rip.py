@@ -1,12 +1,15 @@
-"""RIP on router micro-VMs, from the IOS lines « router rip / version / network / passive-interface », run by BIRD 2.
+"""RIP on router micro-VMs, from the IOS lines « router rip / version / network / passive-interface », run by BIRD 2
+(and from Huawei VRP's « rip N / version / network / silent-interface », the same process).
 
 As on IOS, « network A.B.C.D » is classful: RIP runs on every port whose address is in that class A, B or C network, and
-announces those ports' networks. A passive interface is announced but sends no updates (it still listens). Version 2
-unless « version 1 » is set (then broadcast, as RIPv1). RIP and OSPF share the guest's BIRD, so a router runs one of the
-two. The guest agent writes BIRD's configuration from the typed process (guest_process); the network model computes
-the same routes by hop count (rip_routes in network_model).
+announces those ports' networks. A passive (VRP: silent) interface is announced but sends no updates (it still
+listens). Version 2 unless « version 1 » is set (then broadcast, as RIPv1), for both brands: a real IOS or VRP sends
+RIP-1 until told otherwise, the lab keeps every router on one version so that they all hear each other. RIP and OSPF
+share the guest's BIRD, so a router runs one of the two. The guest agent writes BIRD's configuration from the typed
+process (guest_process); the network model computes the same routes by hop count (rip_routes in network_model).
 """
 import ipaddress
+import re
 
 from . import ios_store
 
@@ -18,7 +21,10 @@ def classful(address):
 
 
 def _block(node):
-    return next((b for b in ios_store.config(node)['blocks'] if b['header'] == 'router rip'), None) if node.get('cli_config') else None
+    """The RIP process's lines: IOS's « router rip », VRP's « rip N » (one per router)."""
+    if not node.get('cli_config'):
+        return None
+    return next((b for b in ios_store.config(node)['blocks'] if re.fullmatch(r'router rip|rip \d+', b['header'])), None)
 
 
 def process(node):
@@ -34,7 +40,7 @@ def process(node):
         words = line.lower().split()
         if words[:1] == ['network'] and len(words) == 2:
             networks.append(classful(words[1]))
-        elif words[:1] == ['passive-interface'] and len(words) == 2:
+        elif words[:1] in (['passive-interface'], ['silent-interface']) and len(words) == 2:
             try:
                 passive.add(_port(node, words[1]))
             except ValueError:

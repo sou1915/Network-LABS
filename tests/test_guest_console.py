@@ -206,8 +206,10 @@ class CatalogueHelpTest(unittest.TestCase):
         self.assertIn('network A.B.C.D JOKER', console.line('?'))
         console.line('quit')
         self.assertEqual(console.prompt(), '[R1-ospf-1]')
-        console.line('area 1')
-        self.assertEqual(console.prompt(), '[R1-ospf-1-area-0.0.0.1]')  # the area typed, in dotted form
+        self.assertEqual(console.line('area 1'), 'OSPF : zone 0 (backbone, 0.0.0.0) uniquement.')  # refused as typed
+        self.assertEqual(console.prompt(), '[R1-ospf-1]')
+        console.line('area 0.0.0.0')
+        self.assertEqual(console.prompt(), '[R1-ospf-1-area-0.0.0.0]')  # the area typed, in dotted form
 
     def test_vrp_displays_from_any_view_and_display_this_shows_the_view(self):
         """On VRP a display command runs in every view (no « do »); it is never kept as a configuration line."""

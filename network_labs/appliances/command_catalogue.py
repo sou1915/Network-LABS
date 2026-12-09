@@ -27,7 +27,10 @@ MODES = {
             'config-eigrp': 'router eigrp AS (depuis config)', 'config-vlan': 'vlan N (depuis config, sur un switch)'},
     'vrp': {'user': 'au démarrage (<R1>)', 'system': 'system-view (depuis <R1>)', 'interface': 'interface PORT (depuis system)',
             'ospf': 'ospf N (depuis system)', 'ospf-area': 'area 0 (depuis ospf)', 'bgp': 'bgp AS (depuis system)',
-            'bgp-af-ipv4': 'ipv4-family unicast (depuis bgp)'},
+            'bgp-af-ipv4': 'ipv4-family unicast (depuis bgp)', 'acl-basic': 'acl number 2000 (depuis system)',
+            'acl-adv': 'acl number 3000 ou acl name NOM advance (depuis system)', 'ip-pool': 'ip pool NOM (depuis system)',
+            'rip': 'rip 1 (depuis system)', 'ui': 'user-interface vty 0 4 (depuis system)', 'aaa': 'aaa (depuis system)',
+            'vlan': 'vlan N (depuis system, sur un switch)'},
     'junos': {'operational': 'au démarrage (admin@R1>)', 'configuration': 'configure (puis commit pour appliquer)'},
     'panos': {'operational': 'au démarrage (admin@FW1>)', 'configuration': 'configure (puis commit pour appliquer)'},
     'fortios': {'exec': 'au démarrage (FW1 #)', 'config': 'config SECTION … end (appliqué à « end »)'},
@@ -333,6 +336,160 @@ _IOS_MORE = [
      ['interface range {p0} - 1', 'description utilisateurs'], 'S'),
 ]
 
+_VRP_STORED = ' (configuration enregistrée ; sans effet sur le trafic du lab pour l’instant)'
+_VRP_LOGIN = ' (configuration enregistrée ; les sessions du lab ne se ferment pas d’elles-mêmes)'
+_VRP_POOL = ['dhcp enable', 'ip pool LAN', 'gateway-list {ip0}', 'network {net0} mask {mask0}']
+_VRP_ACL2000 = ['acl number 2000', 'rule 5 permit source {net0} {wild0}', 'quit']
+_VRP_MORE = [
+    ('ACL', 'user', 'display acl all|N', 'Les ACL et leurs règles, numérotées de 5 en 5.', ['display acl all'], 'R'),
+    ('ACL', 'user', 'display acl name NOM', 'Une ACL nommée.', ['display acl name WEB'], 'R'),
+    ('ACL', 'system', 'acl [number] N', 'Créer une ACL et entrer dans sa vue : de base 2000-2999 (la source), avancée 3000-3999.',
+     ['acl number 3000', 'rule 5 deny tcp destination-port eq www', 'rule 10 permit ip'], 'R'),
+    ('ACL', 'system', 'acl name NOM advance', 'Une ACL avancée nommée (VRP lui donne un numéro libre, de 3999 en descendant).',
+     ['acl name WEB advance', 'rule permit tcp destination-port eq 443'], 'R'),
+    ('ACL', 'acl-basic', 'rule [N] permit|deny source A.B.C.D JOKER', 'Règle d’une ACL de base (sans N : de 5 en 5).',
+     ['acl number 2000', 'rule 5 permit source {net0} {wild0}'], 'R'),
+    ('ACL', 'acl-adv', 'rule [N] permit|deny ip|tcp|udp|icmp [source A.B.C.D JOKER] [destination A.B.C.D JOKER] '
+     '[destination-port eq N]', 'Règle d’une ACL avancée (any, ou 0 pour une seule adresse ; www, telnet… ou un numéro).',
+     ['acl number 3000', 'rule 5 deny tcp destination {peer0} 0 destination-port eq telnet', 'rule 10 permit ip'], 'R'),
+    ('ACL', 'acl-adv', 'undo rule N', 'Retirer une règle.', ['acl number 3000', 'rule 5 deny ip', 'undo rule 5'], 'R'),
+    ('ACL', 'system', 'undo acl number N', 'Supprimer une ACL (undo acl all : toutes).', _VRP_ACL2000 + ['undo acl number 2000'], 'R'),
+    ('ACL', 'interface', 'traffic-filter inbound acl N|name NOM',
+     'Filtrer ce qui entre par ce port ; un paquet qu’aucune règle ne refuse passe (VRP).',
+     ['acl number 3000', 'rule 5 deny tcp destination-port eq telnet', 'quit', 'interface {p0}', 'traffic-filter inbound acl 3000'], 'R'),
+    ('DHCP', 'user', 'display ip pool', 'Les pools DHCP et leurs adresses (utilisées, libres).', ['display ip pool'], 'R'),
+    ('DHCP', 'user', 'display ip pool name NOM [used]', 'Un pool : bail, DNS, passerelle ; used : les adresses données.',
+     ['display ip pool name LAN used'], 'R'),
+    ('DHCP', 'user', 'display ip pool interface PORT [used]', 'Le pool d’un port (dhcp select interface).',
+     ['display ip pool interface {p0}'], 'R'),
+    ('DHCP', 'user', 'display dhcp relay all', 'Les ports qui relaient DHCP et leur serveur.', ['display dhcp relay all'], 'R'),
+    ('DHCP', 'system', 'dhcp enable', 'Activer DHCP sur le routeur (serveur et relais).', ['dhcp enable'], 'R'),
+    ('DHCP', 'system', 'ip pool NOM', 'Créer un pool global et entrer dans sa vue.', _VRP_POOL, 'R'),
+    ('DHCP', 'ip-pool', 'gateway-list A.B.C.D', 'La passerelle donnée aux clients.', _VRP_POOL, 'R'),
+    ('DHCP', 'ip-pool', 'network A.B.C.D mask MASQUE', 'Le réseau du pool.', _VRP_POOL, 'R'),
+    ('DHCP', 'ip-pool', 'excluded-ip-address A.B.C.D [A.B.C.D]', 'Des adresses à ne pas distribuer (une ou une plage).',
+     _VRP_POOL + ['excluded-ip-address {h0a} {h0b}'], 'R'),
+    ('DHCP', 'ip-pool', 'dns-list A.B.C.D [A.B.C.D]', 'Les serveurs DNS donnés aux clients (trois au plus dans le lab).',
+     _VRP_POOL + ['dns-list {gw}'], 'R'),
+    ('DHCP', 'ip-pool', 'lease day N [hour N [minute N]]', 'La durée du bail (d’une minute à une semaine dans le lab).',
+     _VRP_POOL + ['lease day 2 hour 12'], 'R'),
+    ('DHCP', 'interface', 'dhcp select global|interface|relay',
+     'Ce que fait le port d’une requête DHCP : le pool global de son réseau, son propre pool, ou le relais.',
+     _VRP_POOL + ['quit', 'interface {p0}', 'dhcp select global'], 'R'),
+    ('DHCP', 'interface', 'dhcp server dns-list A.B.C.D', 'Les DNS du pool du port (dhcp select interface).',
+     ['dhcp enable', 'interface {p0}', 'dhcp select interface', 'dhcp server dns-list {gw}'], 'R'),
+    ('DHCP', 'interface', 'dhcp server excluded-ip-address A.B.C.D [A.B.C.D]', 'Des adresses que le pool du port ne donne pas.',
+     ['dhcp enable', 'interface {p0}', 'dhcp select interface', 'dhcp server excluded-ip-address {h0a} {h0b}'], 'R'),
+    ('DHCP', 'interface', 'dhcp server lease day N', 'Le bail du pool du port.',
+     ['dhcp enable', 'interface {p0}', 'dhcp select interface', 'dhcp server lease day 3'], 'R'),
+    ('DHCP', 'interface', 'dhcp relay server-ip A.B.C.D', 'Relayer les requêtes DHCP du port vers ce serveur.',
+     ['dhcp enable', 'interface {p0}', 'dhcp select relay', 'dhcp relay server-ip {gw}'], 'R'),
+    ('NAT', 'user', 'display nat outbound', 'Les NAT source des ports de sortie (easyip, pat, no-pat).', ['display nat outbound'], 'R'),
+    ('NAT', 'user', 'display nat static', 'Les NAT statiques.', ['display nat static'], 'R'),
+    ('NAT', 'user', 'display nat address-group', 'Les groupes d’adresses publiques.', ['display nat address-group'], 'R'),
+    ('NAT', 'user', 'display nat session all', 'Les connexions traduites en ce moment (lues dans la micro-VM).',
+     ['display nat session all'], 'R'),
+    ('NAT', 'system', 'nat address-group N A.B.C.D A.B.C.D', 'Un groupe d’adresses publiques pour la NAT source.',
+     ['nat address-group 1 198.51.100.10 198.51.100.20'], 'R'),
+    ('NAT', 'interface', 'nat outbound N', 'Easy IP : les sources de l’ACL N sortent avec l’adresse de ce port.',
+     _VRP_ACL2000 + ['interface {p1}', 'nat outbound 2000'], 'R'),
+    ('NAT', 'interface', 'nat outbound N address-group N [no-pat]',
+     'Les sources de l’ACL sortent avec les adresses du groupe (no-pat : une adresse publique par poste).',
+     ['nat address-group 1 198.51.100.10 198.51.100.20'] + _VRP_ACL2000 + ['interface {p1}', 'nat outbound 2000 address-group 1'], 'R'),
+    ('NAT', 'interface', 'nat static global A.B.C.D inside A.B.C.D',
+     'NAT statique sur le port de sortie : une adresse publique pour un poste du réseau interne.',
+     ['interface {p1}', 'nat static global 198.51.100.5 inside {peer0}'], 'R'),
+    ('VRRP', 'user', 'display vrrp [brief]', 'Les groupes VRRP : état (Master, Backup), priorité, adresse virtuelle.',
+     ['display vrrp brief'], 'R'),
+    ('VRRP', 'interface', 'vrrp vrid N virtual-ip A.B.C.D', 'Un groupe VRRP : la passerelle que les routeurs du groupe partagent.',
+     ['interface {p0}', 'vrrp vrid 1 virtual-ip {h0a}'], 'R'),
+    ('VRRP', 'interface', 'vrrp vrid N priority N', 'Priorité dans le groupe (la plus haute est Master ; 100 par défaut).',
+     ['interface {p0}', 'vrrp vrid 1 virtual-ip {h0a}', 'vrrp vrid 1 priority 120'], 'R'),
+    ('VRRP', 'interface', 'vrrp vrid N preempt-mode disable', 'Ne pas reprendre le rôle de Master à un routeur moins prioritaire.',
+     ['interface {p0}', 'vrrp vrid 1 virtual-ip {h0a}', 'vrrp vrid 1 preempt-mode disable'], 'R'),
+    ('VRRP', 'interface', 'vrrp vrid N timer advertise N', 'Intervalle des annonces du Master (secondes).',
+     ['interface {p0}', 'vrrp vrid 1 virtual-ip {h0a}', 'vrrp vrid 1 timer advertise 2'], 'R'),
+    ('VRRP', 'interface', 'vrrp vrid N authentication-mode simple plain TEXTE', 'Un mot de passe en clair dans les annonces.',
+     ['interface {p0}', 'vrrp vrid 1 virtual-ip {h0a}', 'vrrp vrid 1 authentication-mode simple plain Lab123'], 'R'),
+    ('RIP', 'user', 'display rip', 'Le processus RIP : version, réseaux, ports silencieux.', ['display rip'], 'R'),
+    ('RIP', 'user', 'display rip N route', 'Les routes apprises de chaque voisin RIP.', ['display rip 1 route'], 'R'),
+    ('RIP', 'system', 'rip [N]', 'Démarrer RIP et entrer dans sa vue (pas avec OSPF sur le même routeur du lab).',
+     ['rip 1', 'version 2', 'network {net0}'], 'R'),
+    ('RIP', 'rip', 'version 1|2', 'La version de RIP (2 dans le lab par défaut).', ['rip 1', 'version 2', 'network {net0}'], 'R'),
+    ('RIP', 'rip', 'network A.B.C.D', 'Activer RIP sur les ports de ce réseau, écrit par classe (10.0.0.0, 192.168.1.0).',
+     ['rip 1', 'network {net0}'], 'R'),
+    ('RIP', 'rip', 'silent-interface PORT', 'Annoncer le réseau du port sans y envoyer de mises à jour.',
+     ['rip 1', 'network {net0}', 'silent-interface {p0}'], 'R'),
+    ('RIP', 'rip', 'default-route originate', 'Annoncer une route par défaut.' + _VRP_STORED, ['rip 1', 'default-route originate'], 'R'),
+    ('RIP', 'system', 'undo rip N', 'Arrêter RIP.', ['rip 1', 'network {net0}', 'quit', 'undo rip 1'], 'R'),
+    ('Accès', 'user', 'telnet A.B.C.D', 'Ouvrir une session Telnet sur un autre équipement du lab.', ['telnet {gw}'], 'R'),
+    ('Accès', 'user', 'stelnet A.B.C.D', 'Ouvrir une session SSH (STelnet) : le nom d’utilisateur est demandé.', ['stelnet {gw}'], 'R'),
+    ('Accès', 'system', 'user-interface vty 0 4|console 0', 'Les lignes des sessions à distance, ou la console (vue ui).',
+     ['user-interface vty 0 4', 'authentication-mode aaa'], 'R'),
+    ('Accès', 'ui', 'authentication-mode aaa|password|none',
+     'Ce que demande une session Telnet ou SSH : un compte de la vue aaa, le mot de passe de la ligne, ou rien.',
+     ['user-interface vty 0 4', 'authentication-mode aaa'], 'R'),
+    ('Accès', 'ui', 'set authentication password cipher TEXTE', 'Le mot de passe de la ligne (authentication-mode password).',
+     ['user-interface vty 0 4', 'authentication-mode password', 'set authentication password cipher Lab123'], 'R'),
+    ('Accès', 'ui', 'protocol inbound telnet|ssh|all', 'Les protocoles acceptés sur les lignes vty.',
+     ['user-interface vty 0 4', 'protocol inbound all'], 'R'),
+    ('Accès', 'ui', 'idle-timeout N', 'Déconnecter une session inactive (minutes).' + _VRP_LOGIN,
+     ['user-interface vty 0 4', 'idle-timeout 10'], 'R'),
+    ('Accès', 'system', 'aaa', 'Les comptes locaux (vue aaa).', ['aaa', 'local-user admin password irreversible-cipher Lab123'], 'R'),
+    ('Accès', 'aaa', 'local-user NOM password irreversible-cipher TEXTE', 'Un compte local et son mot de passe.',
+     ['aaa', 'local-user admin password irreversible-cipher Lab123'], 'R'),
+    ('Accès', 'aaa', 'local-user NOM service-type telnet|ssh|terminal', 'Ce que le compte peut ouvrir (telnet, ssh : les deux à la suite).',
+     ['aaa', 'local-user admin service-type telnet ssh'], 'R'),
+    ('Accès', 'system', 'stelnet server enable', 'Accepter les sessions SSH (avec authentication-mode aaa).',
+     ['stelnet server enable'], 'R'),
+    ('Accès', 'system', 'undo telnet server enable', 'Refuser les sessions Telnet.', ['undo telnet server enable'], 'R'),
+    ('Interfaces', 'user', 'display interface brief', 'L’état physique et protocolaire de chaque port (sans compteurs).',
+     ['display interface brief'], ALL),
+    ('VLAN', 'system', 'vlan N', 'Créer un VLAN et entrer dans sa vue.', ['vlan 30', 'description Serveurs'], 'S'),
+    ('VLAN', 'vlan', 'description TEXTE', 'Le nom du VLAN (display vlan l’affiche).', ['vlan 10', 'description Ventes'], 'S'),
+    ('Routage inter-VLAN', 'system', 'interface Vlanif N', 'L’interface d’un VLAN : avec une adresse, le S5700 route entre les VLAN.',
+     ['interface Vlanif10', 'ip address 10.10.0.1 255.255.255.0'], 'S'),
+    ('Routage inter-VLAN', 'system', 'ip route-static RÉSEAU MASQUE PASSERELLE', 'Une route statique du switch (vers un routeur).',
+     ['interface Vlanif10', 'ip address 10.10.0.1 255.255.255.0', 'quit', 'ip route-static 0.0.0.0 0.0.0.0 10.10.0.254'], 'S'),
+    ('Spanning tree', 'user', 'display stp brief', 'Le rôle (ROOT, DESI, ALTE) et l’état de chaque port dans l’arbre.',
+     ['display stp brief'], 'S'),
+    ('Spanning tree', 'user', 'display stp', 'Le pont, la racine, les temporisations et chaque port.', ['display stp'], 'S'),
+    ('Spanning tree', 'system', 'stp enable', 'Démarrer le spanning tree (802.1D dans la micro-VM).', ['stp enable'], 'S'),
+    ('Spanning tree', 'system', 'stp mode stp|rstp|mstp', 'Le mode.' + ' (configuration enregistrée ; le switch micro-VM fait '
+     'tourner 802.1D)', ['stp mode stp'], 'S'),
+    ('Spanning tree', 'system', 'stp priority N', 'La priorité du pont (multiple de 4096 ; la plus basse devient la racine).',
+     ['stp priority 4096'], 'S'),
+    ('Spanning tree', 'system', 'stp root primary|secondary', 'Devenir la racine (priorité 0) ou son secours (4096).',
+     ['stp root primary'], 'S'),
+    ('Spanning tree', 'system', 'stp bpdu-protection', 'Couper un port edged qui reçoit une BPDU (protection BPDU).',
+     ['stp bpdu-protection'], 'S'),
+    ('Spanning tree', 'interface', 'stp [instance 0] cost N', 'Le coût du port (802.1t : 20000 pour un port GE).',
+     ['interface {p0}', 'stp instance 0 cost 30000'], 'S'),
+    ('Spanning tree', 'interface', 'stp [instance 0] port priority N', 'La priorité du port (128 par défaut, multiple de 16).',
+     ['interface {p0}', 'stp instance 0 port priority 64'], 'S'),
+    ('Spanning tree', 'interface', 'stp edged-port enable', 'Port vers un poste : il passe tout de suite en forwarding.',
+     ['interface {p0}', 'stp edged-port enable'], 'S'),
+    ('Eth-Trunk', 'user', 'display eth-trunk [N]', 'Les agrégats LACP et leurs ports (Selected ou Unselect).',
+     ['display eth-trunk 1'], 'S'),
+    ('Eth-Trunk', 'system', 'interface Eth-Trunk N', 'Créer un agrégat de liens (1 à 8) et entrer dans sa vue.',
+     ['interface Eth-Trunk1', 'mode lacp'], 'S'),
+    ('Eth-Trunk', 'interface', 'mode lacp', 'L’agrégat négocie ses liens en LACP (seul mode du lab).',
+     ['interface Eth-Trunk1', 'mode lacp'], 'S'),
+    ('Eth-Trunk', 'interface', 'eth-trunk N', 'Mettre ce port dans l’agrégat (le port garde ses réglages VLAN par défaut).',
+     ['interface Eth-Trunk1', 'mode lacp', 'quit', 'interface {p2}', 'undo port default vlan', 'eth-trunk 1'], 'S'),
+    ('Sécurité des ports', 'user', 'display mac-address [sticky]', 'Les adresses MAC apprises par VLAN et par port (sticky : '
+     'celles que la sécurité des ports a retenues).', ['display mac-address'], 'S'),
+    ('Sécurité des ports', 'interface', 'port-security enable', 'Limiter les adresses MAC admises sur ce port.',
+     ['interface {p0}', 'port-security enable'], 'S'),
+    ('Sécurité des ports', 'interface', 'port-security max-mac-num N', 'Le nombre d’adresses admises (1 par défaut).',
+     ['interface {p0}', 'port-security enable', 'port-security max-mac-num 2'], 'S'),
+    ('Sécurité des ports', 'interface', 'port-security protect-action protect|restrict|shutdown',
+     'Que faire d’une adresse de trop : l’ignorer, la signaler, ou couper le port (error-down).',
+     ['interface {p0}', 'port-security enable', 'port-security protect-action shutdown'], 'S'),
+    ('Sécurité des ports', 'interface', 'port-security mac-address sticky', 'Retenir les adresses apprises dans la configuration.',
+     ['interface {p0}', 'port-security enable', 'port-security mac-address sticky'], 'S'),
+]
+
 CATALOGUES = {
     'ios': _IOS_COMMON + _IOS_L3 + _IOS_OSPF + _IOS_BGP + _IOS_BGP_NETWORK + _IOS_ACL + _IOS_SWITCH + _IOS_MORE
     + ios_store.catalogue_entries(),
@@ -344,6 +501,11 @@ CATALOGUES = {
         ('Modes', 'system', 'quit', 'Remonter d’un niveau (interface, ospf, bgp…).', ['quit'], ALL),
         ('Vérification', 'user', 'display current-configuration', 'La configuration courante (syntaxe VRP).',
          ['display current-configuration'], ALL),
+        ('Vérification', 'user', 'display current-configuration interface PORT', 'La configuration d’un seul port.',
+         ['display current-configuration interface {p0}'], ALL),
+        ('Vérification', 'user', 'display current-configuration | include TEXTE',
+         'Seulement les lignes où TEXTE apparaît (une expression régulière) ; « | exclude » les retire, « | begin » part '
+         'de la première.', ['display current-configuration | include ip address'], ALL),
         ('Vérification', 'user', 'display version', 'Le modèle, la version de VRP et la durée de fonctionnement.',
          ['display version'], ALL),
         ('Vérification', 'user', 'display ip interface brief', 'Les ports, leur adresse et leur état.',
@@ -408,7 +570,7 @@ CATALOGUES = {
          ['interface {p2}', 'port link-type trunk', 'port trunk pvid vlan 10'], 'S'),
         ('VLAN', 'interface', 'port trunk allow-pass vlan LISTE|all', 'Les VLAN portés par le trunk (10 20 ou 10 to 20).',
          ['interface {p2}', 'port link-type trunk', 'port trunk allow-pass vlan 10 20'], 'S'),
-    ],
+    ] + _VRP_MORE,
     'junos': [
         ('Modes', 'operational', 'configure', 'Entrer en configuration (admin@R1#).', ['configure'], ALL),
         ('Modes', 'configuration', 'commit', 'Appliquer les lignes au nœud en marche.', ['commit'], ALL),
@@ -672,10 +834,15 @@ CONTEXTS = {
             (r'router (ospf|bgp) \d+', 'config-router'),
             (r'ip access-list extended \S+', 'config-ext-nacl'), (r'ip dhcp pool \S+', 'dhcp-config')],
     'vrp': [(r'interface .+', 'interface'), (r'ospf \d+.*', 'ospf'), (r'area \S+', 'ospf-area'), (r'bgp \d+', 'bgp'),
-            (r'ipv4-family( unicast)?', 'bgp-af-ipv4')],
+            (r'ipv4-family( unicast)?', 'bgp-af-ipv4'), (r'acl (number )?2\d{3}( match-order config)?', 'acl-basic'),
+            (r'acl (number )?3\d{3}( match-order config)?', 'acl-adv'), (r'acl name \S+( advance| 3\d{3})?', 'acl-adv'),
+            (r'ip pool \S+', 'ip-pool'), (r'rip( \d+)?', 'rip'), (r'user-interface (con|console|vty) \d+( \d+)?', 'ui'),
+            (r'aaa', 'aaa'), (r'vlan \d+', 'vlan')],
 }
 CONTEXTS['eos'] = CONTEXTS['ios']
-VRP_PARENT = {'ospf-area': 'ospf', 'bgp-af-ipv4': 'bgp', 'interface': 'system', 'ospf': 'system', 'bgp': 'system'}
+VRP_PARENT = {'ospf-area': 'ospf', 'bgp-af-ipv4': 'bgp', 'interface': 'system', 'ospf': 'system', 'bgp': 'system',
+              'acl-basic': 'system', 'acl-adv': 'system', 'ip-pool': 'system', 'rip': 'system', 'ui': 'system', 'aaa': 'system',
+              'vlan': 'system'}
 
 
 def syntax_of(node):
@@ -808,13 +975,23 @@ def global_command(node, low):
     return False
 
 
+def system_command(node, context, low):
+    """True when LOW is a command of VRP's system view and not one of the CONTEXT view's: VRP runs it in the view above
+    (« dhcp enable » typed in an ACL's view) and the prompt goes back to the system view."""
+    def starts(entry):
+        words = ' '.join(_words(entry['syntax'])).lower()
+        return bool(words) and (low == words or low.startswith(words + ' '))
+    listed = entries(node)
+    return any(e['mode'] == 'system' and starts(e) for e in listed) and not any(e['mode'] == context and starts(e) for e in listed)
+
+
 def _modes_visible(syntax, mode):
     """Modes whose commands make sense at MODE: the mode itself, and for exec modes the show and ping commands."""
     if syntax in ('ios', 'eos'):
         sub_mode = mode.startswith('config-') or mode == 'dhcp-config'
         return {mode} | ({'exec'} if mode in ('exec', 'enable') else set()) | ({'config'} if sub_mode else set())
-    if syntax == 'vrp':
-        return {mode, 'system'} if mode != 'user' else {'user'}
+    if syntax == 'vrp':  # a view takes the system view's commands, and the displays of every view
+        return {mode, 'system', 'user'} if mode != 'user' else {'user'}
     if syntax == 'routeros':
         return {'exec', 'config'}  # RouterOS applies each /menu line at once: no configuration mode
     return {mode}
@@ -887,12 +1064,13 @@ def check_known_shows():
     running = {'show running-config', 'display current-configuration', 'show configuration', 'show config running',
                'show full-configuration', '/export', *SHOWS, *(command for commands in ARP.values() for command in commands),
                *(command for commands in STATUS.values() for command in commands)}
+    from .vrp_show import known as vrp_display
     for syntax in CATALOGUES:
         if syntax == 'shell':
             continue
         for command in show_commands(syntax):
             command = command.split(' | ')[0]  # a Junos pipe filters what the command prints
-            if command not in vendor_show.COMMANDS[syntax] and command not in running:
+            if command not in vendor_show.COMMANDS[syntax] and command not in running and not (syntax == 'vrp' and vrp_display(command)):
                 missing.append((syntax, command))
     return missing
 

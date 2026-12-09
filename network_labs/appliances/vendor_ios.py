@@ -1,5 +1,6 @@
-"""Cisco IOS and Arista EOS (one subset) and Huawei VRP: their configuration printed from the lab draft, and their
-commands read back into it (vendor_config.render and vendor_config.apply pick them by the node's brand)."""
+"""Cisco IOS and Arista EOS (one subset): their configuration printed from the lab draft, and their commands read back
+into it (vendor_config.render and vendor_config.apply pick them by the node's brand). Huawei VRP's reader (vendor_vrp)
+builds on this one."""
 import ipaddress
 import itertools
 import re
@@ -9,7 +10,7 @@ from .native_models import port_names
 from .vendor_config import (
     _acl_address, _bgp_finish, _bgp_neighbor, _bgp_network, _bgp_policy, _delete_route, _ios_pools, _is_ipv4,
     _mask_of_wildcard, _network, _ospf_area, _ospf_enabled, _ospf_finish, _ospf_network, _ospf_policy, _port,
-    _prefix, _set_address, _upsert_route, _wildcard, ios_name, routes, vrp_name)
+    _prefix, _set_address, _upsert_route, _wildcard, ios_name, routes)
 
 
 def _switchport_lines(switchport):
@@ -130,58 +131,6 @@ def _render_ios(node, eos=False):
     if node.get('cli_config'):  # « ip route NET MASK PORT » lines, kept as typed
         lines += [l for l in ios_store.config(node)['global'] if l.lower().startswith('ip route ')]
     return '\n'.join(lines + ['!'] + ios_store.render_tail(node) + ['end']) + '\n'
-
-
-def _render_vrp(node):
-    """As display current-configuration prints it: ports in full (GigabitEthernet0/0/1), the global settings indented."""
-    shown = {port: vrp_name(label) for port, label in port_names(node).items()}
-    lines = ['# Network LABS · sous-ensemble VRP', '# le nœud exécute Linux, pas Huawei VRP', '#', f' sysname {node["name"]}', '#']
-    vlans = [vid for vid in node.get('vlans', []) if vid != 1]
-    if vlans:
-        lines += [' vlan batch ' + ' '.join(map(str, vlans)), '#']
-    for port, address in node['interfaces'].items():
-        lines.append('interface ' + shown[port])
-        described, extra = ios_store.render_interface(node, port)
-        lines += [' ' + line for line in described]
-        switchport = node.get('switchports', {}).get(port)
-        if node['role'] == 'switch':
-            if switchport and switchport['mode'] == 'trunk':  # VLAN 1, the default, is not printed
-                allowed = switchport['allowed']
-                lines += [' port link-type trunk'] + ([f' port trunk pvid vlan {switchport["native_vlan"]}']
-                                                      if switchport['native_vlan'] != 1 else [])
-                lines.append(' port trunk allow-pass vlan ' + ('all' if allowed == 'all' else ' '.join(map(str, allowed))))
-            else:
-                vlan = switchport['vlan'] if switchport else 1
-                lines += [' port link-type access'] + ([f' port default vlan {vlan}'] if vlan != 1 else [])
-        elif address:
-            interface = ipaddress.IPv4Interface(address)
-            lines.append(f' ip address {interface.ip} {interface.netmask}')
-        ospf_port = _ospf_enabled(node).get(port)
-        if ospf_port:
-            if ospf_port['network_type'] == 'point-to-point':
-                lines.append(' ospf network-type p2p')
-            elif ospf_port['priority'] != 1:
-                lines.append(f' ospf dr-priority {ospf_port["priority"]}')
-            lines.append(f' ospf cost {ospf_port["cost"]}')
-        lines.append('#')
-    if node.get('bgp'):
-        policy = node['bgp']
-        lines += [f'bgp {policy["asn"]}', f' router-id {policy["router_id"]}']
-        lines += [f' peer {n["address"]} as-number {n["remote_as"]}' for n in policy['neighbors']]
-        lines.append(' ipv4-family unicast')
-        for network in policy['networks']:
-            net = ipaddress.IPv4Network(network)
-            lines.append(f'  network {net.network_address} {net.netmask}')
-        lines.append('#')
-    if node.get('ospf'):
-        policy = node['ospf']
-        lines.append(f'ospf {policy["process_id"]} router-id {policy["router_id"]}')
-        lines += [f' silent-interface {shown[port]}' for port, value in _ospf_enabled(node).items() if value['passive']]
-        lines += [' area 0.0.0.0'] + [f'  network {_wildcard(network)}' for network in policy['networks']] + ['#']
-    for network, gateway in routes(node):
-        net = ipaddress.IPv4Network(network)
-        lines.append(f'ip route-static {net.network_address} {net.netmask} {gateway}')
-    return '\n'.join(lines + ([] if lines[-1] == '#' else ['#']) + ['return']) + '\n'
 
 
 def _set_pools(node, every):
@@ -912,92 +861,3 @@ def _vlan_list(text):
         low, _, high = part.partition('-')
         values += range(int(low), int(high or low) + 1)
     return sorted(set(values))
-
-
-class VRP(IOS):
-    """Huawei VRP commands, translated to the IOS subset they share."""
-    comment = '#'
-
-    def line(self, command):
-        low, words = command.lower(), command.split()
-        if low in ('system-view', 'return', 'save', 'commit'):
-            self.port = None
-            return
-        if low == 'quit':
-            # One level up, as on VRP: an OSPF area returns to its process, the BGP address family to BGP, the rest to system.
-            if self.ospf and getattr(self, 'in_area', False):
-                self.in_area = False
-                return None
-            if self.bgp and getattr(self, 'in_family', False):
-                self.in_family = False
-                return None
-            self.in_area = self.in_family = False
-            return super().line('exit')
-        if words[0].lower() == 'sysname':
-            return super().line('hostname ' + words[1])
-        match = re.fullmatch(r'(undo )?bgp (\d+)', low)
-        if match:
-            return super().line(('no ' if match[1] else '') + f'router bgp {match[2]}')
-        if self.bgp:
-            match = re.fullmatch(r'router-id (\S+)', low)
-            if match:
-                return super().line('bgp router-id ' + match[1])
-            match = re.fullmatch(r'(undo )?peer (\S+) as-number (\d+)', low)
-            if match:
-                return super().line(('no ' if match[1] else '') + f'neighbor {match[2]} remote-as {match[3]}')
-            match = re.fullmatch(r'undo peer (\S+)', low)
-            if match:
-                return super().line(f'no neighbor {match[1]}')
-            if low in ('ipv4-family unicast', 'ipv4-family'):
-                self.in_family = True
-                return None
-            match = re.fullmatch(r'(undo )?network (\S+)(?: (\S+))?', low)
-            if match:
-                mask = match[3]
-                prefix = f'{match[2]}/{mask}' if mask and mask.isdigit() else match[2]
-                suffix = f' mask {mask}' if mask and not mask.isdigit() else ''
-                return super().line(('no ' if match[1] else '') + f'network {prefix}' + suffix)
-        match = re.fullmatch(r'(undo )?ospf (\d+)(?: router-id (\S+))?', low)
-        if match:
-            super().line(('no ' if match[1] else '') + f'router ospf {match[2]}')
-            if match[3]:
-                super().line('router-id ' + match[3])
-            return
-        if self.ospf:
-            match = re.fullmatch(r'area (\S+)', low)
-            if match:
-                self.in_area = True
-                return _ospf_area(match[1])
-            match = re.fullmatch(r'(undo )?network (\S+) (\S+)', low)
-            if match:
-                return super().line(('no ' if match[1] else '') + f'network {match[2]} {match[3]} area 0')
-            match = re.fullmatch(r'(undo )?silent-interface (.+)', low)
-            if match:
-                return super().line(('no ' if match[1] else '') + 'passive-interface ' + command.split()[-1])
-        translations_ospf = [(r'ospf cost (\d+)', 'ip ospf cost {}'), (r'ospf dr-priority (\d+)', 'ip ospf priority {}'),
-                             (r'ospf network-type (p2p|broadcast)', 'ip ospf network {}')]
-        for pattern, template in translations_ospf:
-            match = re.fullmatch(pattern, low)
-            if match and self.port is not None:
-                value = 'point-to-point' if match[1] == 'p2p' else match[1]
-                return super().line(template.format(value))
-        if low.startswith('vlan batch '):
-            for vid in _vlan_list(','.join(words[2:]).replace(',to,', '-')):
-                super().line(f'vlan {vid}')
-            return
-        translations = [(r'undo vlan (\d+)', 'no vlan {}'), (r'undo ip address', 'no ip address'),
-                        (r'ip route-static (.+)', 'ip route {}'), (r'undo ip route-static (.+)', 'no ip route {}'),
-                        (r'port link-type (access|trunk)', 'switchport mode {}'), (r'port default vlan (\d+)', 'switchport access vlan {}'),
-                        (r'port trunk pvid vlan (\d+)', 'switchport trunk native vlan {}'), (r'undo shutdown', 'no shutdown')]
-        for pattern, template in translations:
-            match = re.fullmatch(pattern, low)
-            if match:
-                return super().line(template.format(*match.groups()))
-        match = re.fullmatch(r'port trunk allow-pass vlan (.+)', low)
-        if match:
-            allowed = 'all' if match[1] == 'all' else ','.join(match[1].replace(' to ', '-').split())
-            return super().line('switchport trunk allowed vlan ' + allowed)
-        if low.startswith(('interface ', 'ip address ', 'description ')) or low == 'shutdown':
-            return super().line(command)
-        raise ValueError('Sous-ensemble VRP : sysname, interface, ip address, ip route-static, vlan batch, port link-type, '
-                         'port default vlan, port trunk, ospf (area 0, network, silent-interface, ospf cost).')

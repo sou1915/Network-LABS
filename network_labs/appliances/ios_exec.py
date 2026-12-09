@@ -468,7 +468,6 @@ def spanning_tree(console, vlan=None):
     """« show spanning-tree [vlan N] »: the 802.1D tree of the switch guest's bridge (one tree for every VLAN, shown
     as VLAN0001), read from the running bridge, or computed from the cables while the lab is stopped."""
     from . import guest_stp
-    from .guest_startup import parse_stp
     node = console.node()
     if node['role'] != 'switch':
         return "% Invalid input detected at '^' marker."
@@ -478,10 +477,18 @@ def spanning_tree(console, vlan=None):
     if vlan not in (None, 1):
         return (f'Spanning tree instance(s) for vlan {vlan} does not exist.\n'
                 '% Network LABS : ce switch fait tourner un seul arbre 802.1D pour tous ses VLAN (show spanning-tree vlan 1).')
+    return guest_stp.render(node, stp_view(console))
+
+
+def stp_view(console):
+    """The switch's 802.1D tree (guest_stp): read from its running bridge, or computed from the cables while the lab is
+    stopped."""
+    from . import guest_stp
+    from .guest_startup import parse_stp
+    node = console.node()
     listing, spec = parse_stp(console.query('bridge-stp-show')), console.spec_now()
     cabled = {end[1] for link in spec['links'] for end in link if end[0] == node['name']}
-    view = guest_stp.from_guest(listing, node, cabled) if listing.get('bridge') else guest_stp.from_model(spec, node['name'])
-    return guest_stp.render(node, view)
+    return guest_stp.from_guest(listing, node, cabled) if listing.get('bridge') else guest_stp.from_model(spec, node['name'])
 
 
 def routes_of(console, codes):

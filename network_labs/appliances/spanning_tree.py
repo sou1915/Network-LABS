@@ -145,14 +145,18 @@ def ios_port(node, port, key, value):
     if key == 'priority' and value is not None and (value > 240 or value % 16):
         raise ValueError('Port Priority in increments of 16 is required\n% Allowed values are:\n'
                          '  0   16  32  48  64  80  96  112 128 144 160 176 192 208 224 240')
-    settings = turn_on(node).setdefault('ports', {}).setdefault(port, {})
+    settings = turn_on(node).setdefault('ports', {}).setdefault(port, {})  # (None: the brand's default)
     settings[key] = value if value is not None else ios_cost(node, port) if key == 'cost' else 128
 
 
 def ios_cost(node, port):
-    """IOS's default STP cost of a port (short method): 19 on FastEthernet, 4 on GigabitEthernet, 2 on 10 Gigabit."""
+    """A port's default STP cost: IOS's (short method) 19 on FastEthernet, 4 on GigabitEthernet, 2 on 10 Gigabit; a
+    Huawei switch's (VRP's 802.1t) 20000 on GE, 2000 on XGE."""
     from .native_models import port_names
+    from .vendor_config import dialect
     label = port_names(node).get(port, port).lower()
+    if dialect(node) == 'vrp':
+        return 2000 if label.startswith('xge') else 20000
     return 2 if label.startswith('te') else 4 if label.startswith('gi') else 19 if label.startswith('fa') else 100
 
 
