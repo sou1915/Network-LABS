@@ -77,6 +77,19 @@ class FortiOSTest(unittest.TestCase):
                          ('web-out', 'eth0', 'eth1', 'tcp', 443, 'accept'))
         self.assertEqual(firewall['guest_network']['routes'], [{'network': '10.50.0.0/16', 'gateway': '198.51.100.254'}])
 
+    def test_several_static_routes_read_back_whole(self):
+        # « edit N » is a position in the route list: reading a route back must not move it (two routes once lost one).
+        routes = [{'network': '10.9.0.0/16', 'gateway': '192.0.2.12'}, {'network': '30.7.0.0/16', 'gateway': '192.0.2.11'},
+                  {'network': '89.0.0.0/8', 'gateway': '198.51.100.20'}]
+        for kept in (2, 3):
+            node(self.lab, 'FW1')['guest_network'] = {'addresses': [], 'routes': routes[:kept]}
+            lab = validate(self.lab)
+            self.assertEqual(vendor_config.apply(lab, 'FW1', vendor_config.render(lab, 'FW1')), lab)
+        text = 'config router static\n    edit 2\n        set dst 30.7.0.0 255.255.0.0\n        set gateway 192.0.2.99\n    next\nend'
+        changed = node(vendor_config.apply(lab, 'FW1', text), 'FW1')['guest_network']['routes']
+        self.assertEqual([(r['network'], r['gateway']) for r in changed],  # a new gateway for entry 2, the others kept
+                         [('10.9.0.0/16', '192.0.2.12'), ('30.7.0.0/16', '192.0.2.99'), ('89.0.0.0/8', '198.51.100.20')])
+
     def test_delete_policy_and_address_change(self):
         text = 'config firewall policy\n    delete 1\nend\nconfig system interface\n    edit "port1"\n' \
                '        set ip 192.0.2.254 255.255.255.0\n    next\nend\n'
@@ -154,6 +167,10 @@ class NewDialectTest(unittest.TestCase):
             vendor_config.apply(lab, 'FW1', 'set network virtual-router default routing-table ip static-route x destination 10.9.0.0/16')
         with self.assertRaisesRegex(ValueError, 'application'):
             vendor_config.apply(lab, 'FW1', 'set rulebase security rules r application web-browsing')
+        route = 'set network virtual-router default routing-table ip static-route x destination 10.9.0.0/16 nexthop'
+        for line in (route, route + ' ip-address', 'set rulebase security rules r from'):  # a value missing: refused, never a crash
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, 'valeur manquante'):
+                vendor_config.apply(lab, 'FW1', line)
 
 
 @unittest.skipUnless(os.environ.get('DISPLAY'), 'GUI requires X display')
@@ -208,6 +225,8 @@ class FortiOSWorkflowTest(unittest.TestCase):
         self.assertIn('set nat enable', vendor_config.render(lab, 'FW1'))
         renamed = vendor_config.apply(lab, 'FW1', 'config firewall policy\n edit 3\n set name "web"\n next\nend')
         self.assertEqual({r['name'] for r in node(renamed, 'FW1')['firewall']['nat']} & {'web-nat', 'web-out-nat'}, {'web-nat'})
+        unnamed = vendor_config.apply(lab, 'FW1', 'config firewall policy\n edit 3\n unset name\n next\nend')  # the lab's name
+        self.assertIn('policy-3-nat', {r['name'] for r in node(unnamed, 'FW1')['firewall']['nat']})
         off = vendor_config.apply(lab, 'FW1', 'config firewall policy\n edit 3\n set nat disable\n next\nend')
         self.assertNotIn('web-out-nat', {r['name'] for r in node(off, 'FW1')['firewall']['nat']})
         gone = vendor_config.apply(lab, 'FW1', 'config firewall policy\n delete 3\nend')
@@ -271,6 +290,25 @@ class IOSRouterFeaturesTest(unittest.TestCase):
             vendor_config.apply(lab, 'R1', 'no interface gi0/0/0.20\nno interface gi0/0/0.10')
         with self.assertRaisesRegex(ValueError, 'Sous-interface'):
             vendor_config.apply(lab, 'R1', 'interface gi0/0/0.20\n switchport mode access')
+
+    def test_a_global_line_after_a_block_leaves_it_as_on_ios(self):
+        # A « show running-config » pasted back: « ! » is a comment, so a global line comes right after a block's lines.
+        # IOS tries a line its sub-mode refuses in global configuration, and leaves the sub-mode.
+        from network_labs.appliances.microvm import router_on_a_stick_example
+        lab = modelled(router_on_a_stick_example(KERNEL, DISK), R1='cisco-isr4331')
+        text = '\n'.join(['interface gi0/0/0.30', ' encapsulation dot1Q 30', ' ip address 203.0.113.1 255.255.255.0', 'ntp master 3',
+                          'ip dhcp pool LAN', ' network 203.0.113.0 255.255.255.0', 'logging buffered 8192',
+                          'ip access-list extended WEB', ' permit tcp any any eq 80', 'service timestamps log datetime msec'])
+        result = node(vendor_config.apply(lab, 'R1', text), 'R1')
+        self.assertEqual(result['subinterfaces']['eth0.30']['address'], '203.0.113.1/24')
+        self.assertEqual(result['cli_config']['global'], ['ntp master 3', 'logging buffered 8192', 'service timestamps log datetime msec'])
+        self.assertEqual(result['acls']['WEB'], [{'action': 'permit', 'protocol': 'tcp', 'source': '0.0.0.0/0',
+                                                  'destination': '0.0.0.0/0', 'dport': 80}])
+        # Refused in the sub-mode and in global configuration: the sub-mode's own refusal.
+        with self.assertRaisesRegex(ValueError, 'Ligne 2 : bogus words\nSous-interface'):
+            vendor_config.apply(lab, 'R1', 'interface gi0/0/0.20\n bogus words')
+        with self.assertRaisesRegex(ValueError, 'ip dhcp pool : network'):
+            vendor_config.apply(lab, 'R1', 'ip dhcp pool LAN\n bogus 1')
 
     def test_dhcp_pool(self):
         from network_labs.appliances.microvm import dhcp_example

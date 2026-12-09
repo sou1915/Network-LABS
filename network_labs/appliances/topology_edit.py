@@ -96,9 +96,17 @@ def free_ports(spec,name):
 
 
 def next_port(spec,name):
+    """The port a Linux container gets when a cable needs one more (a micro-VM keeps its model's ports)."""
     node=next((n for n in spec['nodes'] if n['name']==name),None)
-    if node is None or node['runtime']!='oci' or len(node['interfaces'])>=64:
-        raise ValueError('Ajout de port disponible uniquement pour les nœuds OCI avec moins de 64 interfaces.')
+    if node is None:
+        raise ValueError('Équipement absent du brouillon.')
+    if node['runtime']!='oci':
+        count=len(node['interfaces'])
+        cabled='son seul port est câblé' if count==1 else f'ses {count} ports sont câblés'
+        raise ValueError(f'{name} n’a plus de port libre ({cabled}) : retirer un de ses câbles (clic droit dessus) avant d’en '
+                         'brancher un autre.')
+    if len(node['interfaces'])>=64:
+        raise ValueError(f'{name} : 64 ports au plus.')
     return next(f'eth{i}' for i in range(100) if f'eth{i}' not in node['interfaces'])
 
 

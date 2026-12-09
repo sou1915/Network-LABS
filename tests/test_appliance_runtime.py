@@ -69,6 +69,15 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'OSPFv3/DNS'):  # no links: the routers are not paired (was KeyError 'links')
             validate(spec)
 
+    def test_a_project_nested_too_deep_is_a_clear_error(self):
+        spec = example('/rootfs')
+        deep = []
+        for _ in range(5000):  # a crafted file: copy.deepcopy gave up with a RecursionError the workbench did not show
+            deep = [deep]
+        spec['nodes'][0]['routes'] = deep
+        with self.assertRaisesRegex(ValueError, 'imbriquées trop profondément'):
+            validate(spec)
+
     def test_reject_unknown_runtime_budget_typos_and_bad_links(self):
         changes = [lambda s: s['nodes'][0].update(runtime='libkrun'),
                    lambda s: s.update(budget_mib=512),

@@ -17,9 +17,11 @@ def _switchport_lines(switchport):
     """A switch port's lines as IOS prints them: only what differs from the default (access port in VLAN 1, trunk
     native VLAN 1 with every VLAN allowed); an untouched port prints none."""
     if switchport['mode'] == 'trunk':
-        allowed = switchport['allowed']
+        from .ios_exec import vlan_ranges
+        allowed = switchport['allowed']  # IOS writes runs of VLANs as ranges: 10-20,30
         return ([' switchport trunk native vlan ' + str(switchport['native_vlan'])] if switchport['native_vlan'] != 1 else []) + \
-            ([] if allowed == 'all' else [' switchport trunk allowed vlan ' + ','.join(map(str, allowed))]) + [' switchport mode trunk']
+            ([] if allowed == 'all' else [' switchport trunk allowed vlan ' + (vlan_ranges(allowed) or 'none')]) + \
+            [' switchport mode trunk']
     if switchport['vlan'] == 1:
         return []
     return [f' switchport access vlan {switchport["vlan"]}', ' switchport mode access']
@@ -144,6 +146,7 @@ def _set_pools(node, every):
 
 class IOS:
     comment = '!'
+    own_vlans = (1, 1002, 1003, 1004, 1005)  # IOS's own VLANs: always there, never deleted nor renamed
 
     def __init__(self, node):
         self.node, self.port = node, None
@@ -157,7 +160,45 @@ class IOS:
         self.block = self.block_mode = None  # inside 'line con 0', 'router rip'…: lines kept in the configuration
         self.range = None  # 'interface range': the ports the next interface lines apply to
 
+    parent_mode = True  # a line a sub-mode refuses is tried in global configuration (VRP finds its views its own way)
+
     def line(self, command):
+        """One configuration line. In a sub-mode (an interface, a routing process, an ACL, a DHCP pool), a line it refuses
+        is tried in global configuration, as IOS does, and leaves the sub-mode: « ntp master » typed under an interface,
+        or a « show running-config » pasted back, where a global line follows a block. Refused there too, the sub-mode's
+        own refusal is the answer, and the parser stays in the sub-mode."""
+        inside = self._submode() if self.parent_mode else None
+        if inside is None:
+            return self._line(command)
+        try:
+            return self._line(command)
+        except (ValueError, KeyError, IndexError) as error:
+            refused = error
+        self._leave_submode()
+        try:
+            return self._line(command)
+        except (ValueError, KeyError, IndexError):
+            self._restore_submode(inside)
+            raise refused from None
+
+    def _submode(self):
+        """Where the parser stands, when inside a sub-mode (None in global configuration)."""
+        opened = self.pool is not None and self.pool.get('open')
+        if self.port is None and not (self.ospf or self.bgp or opened) and self.acl is None and self.block is None:
+            return None
+        return self.port, self.range, self.ospf, self.acl, self.bgp, self.block, self.block_mode, self.pool, opened
+
+    def _leave_submode(self):
+        self.port, self.range, self.ospf, self.acl, self.bgp, self.block, self.block_mode = None, None, False, None, False, None, None
+        if self.pool is not None:
+            self.pool['open'] = False
+
+    def _restore_submode(self, state):
+        self.port, self.range, self.ospf, self.acl, self.bgp, self.block, self.block_mode, self.pool, opened = state
+        if self.pool is not None:
+            self.pool['open'] = opened
+
+    def _line(self, command):
         node, low = self.node, command.lower()
         if low in ('enable', 'configure terminal', 'conf t', 'write memory', 'wr'):
             return
@@ -168,14 +209,19 @@ class IOS:
             return
         words = command.split()
         if self.block is not None:
+            if self.block_mode == 'config-vlan' and low.startswith('name ') and int(self.block.split()[1]) in self.own_vlans:
+                raise ValueError(f'Default VLAN {self.block.split()[1]} may not have its name changed.')
             if ios_store.store(node, self.block_mode, command, block=self.block):
                 return
             self.block = self.block_mode = None  # a global command leaves the block, as on IOS
         match = re.fullmatch(r'(no )?vlan (\d+)', low)
         if match:  # « vlan N » creates it and enters config-vlan (« name … »); « no vlan N » removes it and its name
+            vid = vlan_id(match[2])
+            if match[1] and vid in self.own_vlans:
+                raise ValueError(f'Default VLAN {vid} may not be deleted.')
             self.port, self.ospf, self.acl, self.bgp, self.range = None, False, None, False, None
-            self._vlan(int(match[2]), bool(match[1]))
-            header = f'vlan {int(match[2])}'
+            self._vlan(vid, bool(match[1]), own=vid in self.own_vlans[1:])  # 1002-1005: always listed, act/unsup
+            header = f'vlan {vid}'
             if match[1]:
                 ios_store.drop_block(node, header)
             self.block, self.block_mode = (None, None) if match[1] else (header, 'config-vlan')
@@ -358,7 +404,7 @@ class IOS:
         if sub is not None:
             match = re.fullmatch(r'encapsulation dot1q (\d{1,4})', low)
             if match:
-                sub['vlan'] = int(match[1])
+                sub['vlan'] = vlan_id(match[1])
                 return
             if low.startswith('ip address '):
                 sub['address'] = _prefix(words[2]) if '/' in words[2] else _prefix(words[2], words[3])
@@ -499,6 +545,9 @@ class IOS:
         if not negative:
             if number is None:
                 raise ValueError('Incomplete command.')
+            if self._secured(port):  # (IOS: « a secure port cannot belong to an EtherChannel port group »)
+                raise ValueError(f'Network LABS : {self._ios_port(port)} a la sécurité de port : un port sécurisé n’entre pas dans '
+                                 'un EtherChannel ; retirez d’abord ses lignes « switchport port-security ».')
             if mode not in ('active', 'passive'):
                 raise ValueError('Network LABS : EtherChannel en LACP sur les switchs micro-VM : mode active ou passive '
                                  '(pas de mode on, desirable ou auto).')
@@ -512,6 +561,28 @@ class IOS:
             channel['mode'] = mode
             channel['members'].append(port)
         sync_ports(node)
+        if bundle_of(node, port) == port:
+            self._own_stp(port)
+
+    def _secured(self, port):
+        """Whether PORT holds « switchport port-security … » lines, which the lab runs on a plain access port only."""
+        node = self.node
+        if node['role'] != 'switch' or node.get('runtime') != 'firecracker':
+            return False
+        return any(line.lower().startswith('switchport port-security') for line in ios_store.config(node)['interfaces'].get(port, []))
+
+    def _ios_port(self, port):
+        """PORT as IOS names it (FastEthernet0/1)."""
+        return ios_name(port_names(self.node).get(port, port))
+
+    def _own_stp(self, port):
+        """A port back on its own, out of a Port-channel: its « spanning-tree cost | port-priority » lines, which IOS kept
+        under the port while the bundle ran STP, act again."""
+        from .spanning_tree import ios_port
+        for line in ((self.node.get('cli_config') or {}).get('interfaces') or {}).get(port, []):
+            match = re.fullmatch(r'spanning-tree (cost|port-priority) (\d+)', line.lower())
+            if match:
+                ios_port(self.node, port, 'cost' if match[1] == 'cost' else 'priority', int(match[2]))
 
     def _drop_port_channel(self, bond):
         """« no interface port-channel N »: its members leave it, each with the bundle's settings."""
@@ -525,6 +596,8 @@ class IOS:
             ports[member] = dict(settings)
         from .spanning_tree import sync_ports
         sync_ports(node)
+        for member in channel['members']:
+            self._own_stp(member)
 
     def _stp_priority(self, match):
         """« spanning-tree vlan N priority X » and « … root primary|secondary » (stored as the priority line it writes, as
@@ -802,9 +875,13 @@ class IOS:
         _set_pools(node, every[:place] + [server] + every[place + 1:] if place is not None else every + [server])
 
 
-    def _vlan(self, vid, remove):
+    def _vlan(self, vid, remove, own=False):
+        """Add VLAN VID to the switch (or take it out). OWN: one of IOS's own VLANs, always there (1002 to 1005 are
+        listed act/unsup by show vlan): « vlan 1002 » only enters its sub-mode."""
         if self.node['role'] != 'switch':
             raise ValueError('vlan : uniquement sur un switch.')
+        if own:
+            return
         vlans = set(self.node.get('vlans') or [1])
         self.node['vlans'] = sorted(vlans - {vid} if remove else vlans | {vid})
 
@@ -816,34 +893,52 @@ class IOS:
         port = bundle_of(self.node, self.port)  # on an EtherChannel member, IOS configures the whole bundle
         current = ports.get(port, {'mode': 'access', 'vlan': 1})
         match = re.fullmatch(r'switchport (mode (access|trunk)|access vlan (\d+)|trunk native vlan (\d+)|'
-                             r'trunk allowed vlan (all|[\d,\-]+))', low)
+                             r'trunk allowed vlan (?:(add|remove|except) ([\d,\-]+)|(all|none|[\d,\-]+)))', low)
         if not match:
-            raise ValueError('switchport : mode access|trunk, access vlan N, trunk native vlan N, trunk allowed vlan L.')
+            raise ValueError('switchport : mode access|trunk, access vlan N, trunk native vlan N, '
+                             'trunk allowed vlan [add|remove|except] L|all|none.')
         if match[2] == 'access':
             current = {'mode': 'access', 'vlan': current.get('vlan', 1)}
         elif match[2] == 'trunk':
+            if self._secured(port):
+                raise ValueError(f'Network LABS : {self._ios_port(port)} a la sécurité de port, que le lab ne fait marcher que sur '
+                                 'un port d’accès : retirez d’abord ses lignes « switchport port-security ».')
             current = {'mode': 'trunk', 'native_vlan': current.get('native_vlan', 1), 'allowed': current.get('allowed', 'all')}
         elif match[3]:
-            current = {'mode': 'access', 'vlan': int(match[3])}
+            current = {'mode': 'access', 'vlan': vlan_id(match[3])}
         elif current['mode'] != 'trunk':
             raise ValueError('Passer le port en « switchport mode trunk » d’abord.')
         elif match[4]:
-            current['native_vlan'] = int(match[4])
+            current['native_vlan'] = vlan_id(match[4])
         else:
-            current['allowed'] = 'all' if match[5] == 'all' else _vlan_list(match[5])
+            current['allowed'] = _allowed(current['allowed'], match[5], match[6] or match[7])
         ports[port] = current
         self._vlan(current.get('vlan') or current.get('native_vlan'), False)
 
 
+def _allowed(allowed, verb, text):
+    """A trunk's allowed VLANs after « switchport trunk allowed vlan [add|remove|except] TEXT », as IOS works them out:
+    'all' when every VLAN 1 to 4094 is allowed (IOS then prints no line)."""
+    every = set(range(1, 4095))
+    have = every if allowed == 'all' else set(allowed)
+    if verb is None:
+        wanted = every if text == 'all' else set() if text == 'none' else set(_vlan_list(text))
+    else:
+        typed = set(_vlan_list(text))
+        wanted = {'add': have | typed, 'remove': have - typed, 'except': every - typed}[verb]
+    return 'all' if wanted == every else sorted(wanted)
+
+
 def _port_range(node, text):
     """The ports of « interface range fa0/1 - 4 , fa0/6 »: those the node has (a micro-VM holds up to four)."""
-    found = []
+    found, shown = [], port_names(node)
+    top = max((int(n[1]) for name in [*shown, *shown.values()] for n in [re.search(r'(\d+)$', name)] if n), default=0)
     for part in text.split(','):
         match = re.fullmatch(r'\s*(\S*?)(\d+)\s*(?:-\s*(\d+))?\s*', part)
         if not match:
             raise ValueError('interface range PORT - N [, PORT]')
         stem, first, last = match[1], int(match[2]), int(match[3] or match[2])
-        for number in range(first, last + 1):
+        for number in range(first, min(last, top) + 1):  # no port of the node ends with a higher number
             try:
                 port = _port(node, f'{stem}{number}')
             except ValueError:
@@ -855,9 +950,23 @@ def _port_range(node, text):
     return found
 
 
+def vlan_id(text):
+    """A VLAN number typed: 1 to 4094, as IOS takes them."""
+    vid = int(text)
+    if not 1 <= vid <= 4094:
+        raise ValueError(f'VLAN hors plage : {vid} (de 1 à 4094).')
+    return vid
+
+
 def _vlan_list(text):
-    values = []
+    """The VLANs of « 10,20,30-35 »: each from 1 to 4094, a range from the lower to the higher."""
+    values = set()
     for part in text.split(','):
         low, _, high = part.partition('-')
-        values += range(int(low), int(high or low) + 1)
-    return sorted(set(values))
+        if not low.isdecimal() or not (high or low).isdecimal():
+            raise ValueError(f'Liste de VLAN invalide : « {text} » (10,20 ou 10-20).')
+        first, last = vlan_id(low), vlan_id(high or low)
+        if first > last:
+            raise ValueError(f'Liste de VLAN invalide : {part} (le plus petit VLAN d’abord).')
+        values.update(range(first, last + 1))
+    return sorted(values)

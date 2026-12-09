@@ -1,7 +1,8 @@
 """Telnet and SSH into a lab device, as IOS lets them in: what « line vty 0 4 » (or 0 15), the usernames, the RSA key and
 « access-class » allow, with IOS's own answers. A Huawei device reads VRP's own lines instead: « user-interface vty 0 4 »
 (authentication-mode, set authentication password, protocol inbound), the « aaa » view's local users and their
-service-type, « stelnet server enable ».
+service-type, « stelnet server enable ». A MikroTik device reads « /ip service » (which services answer, from where) and
+« /user » (admin with an empty password until changed), routeros_store.
 
 The session itself is the target's CLI (guest_console), entered once the login succeeds; the address must answer for
 real (a ping from where the command was typed, through the running guests) and no access list on the way may drop the
@@ -21,6 +22,12 @@ def huawei(node):
     """A Huawei device: VRP's « user-interface vty », « aaa » and « stelnet server enable » say who logs in."""
     from .vendor_config import dialect
     return dialect(node) == 'vrp'
+
+
+def mikrotik(node):
+    """A MikroTik device: RouterOS always asks a user and a password (« Login: »)."""
+    from .vendor_config import dialect
+    return dialect(node) == 'routeros'
 
 
 def _blocks(node):
@@ -58,6 +65,8 @@ def transports(node):
 
 def login(node):
     """'local' (usernames), 'line' (the line password) or None (no login asked)."""
+    if mikrotik(node):
+        return 'local'
     if huawei(node):  # VRP asks the vty password unless « authentication-mode aaa » (users) or « none »
         mode = (_value(vty(node), 'authentication-mode ') or 'authentication-mode password').split()[-1].lower()
         return {'aaa': 'local', 'none': None}.get(mode, 'line')
@@ -80,6 +89,9 @@ def _aaa(node):
 def user_ok(node, user, typed, kind='telnet'):
     """Whether USER (a « username … secret|password … » line; on VRP a « local-user » whose service-type has KIND) logs
     in with TYPED."""
+    if mikrotik(node):
+        from .routeros_store import user_ok as routeros_user
+        return routeros_user(node, user, typed, kind)
     if huawei(node):
         lines = _aaa(node)
         word = re.escape(user)
@@ -139,6 +151,9 @@ def opening(kind, target, source):
     """Why a TELNET/SSH session to TARGET from SOURCE stops before the login, as IOS says it; None when the login starts."""
     if target is None or target.get('role') == 'host' or target.get('runtime') != 'firecracker':
         return REFUSED
+    if mikrotik(target):  # the service enabled on its usual port, the source in its « address » list
+        from .routeros_store import service_open
+        return None if service_open(target, kind, source) else REFUSED
     if kind not in transports(target) or (kind == 'ssh' and not ssh_ready(target)):
         return REFUSED
     if source is not None and not access_class_allows(target, source):

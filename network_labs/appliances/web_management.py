@@ -157,7 +157,7 @@ class NativeDeviceAPI:
         if window.pending:
             raise ValueError('Une opération est déjà en cours : attendre sa fin.')
         port,mode=payload['port'],payload['mode']
-        if port not in node['interfaces'] or mode not in ('static','dhcp'):
+        if not isinstance(port,str) or port not in node['interfaces'] or mode not in ('static','dhcp'):
             raise ValueError('Port ou mode invalide.')
         if not all(isinstance(payload[k],str) for k in ('address','gateway')):
             raise ValueError('Adresse et passerelle textuelles.')

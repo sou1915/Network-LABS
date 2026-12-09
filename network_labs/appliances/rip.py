@@ -1,5 +1,6 @@
 """RIP on router micro-VMs, from the IOS lines « router rip / version / network / passive-interface », run by BIRD 2
-(and from Huawei VRP's « rip N / version / network / silent-interface », the same process).
+(and from Huawei VRP's « rip N / version / network / silent-interface », the same process; MikroTik RouterOS's « /routing
+rip network » and « interface » entries, routeros_store).
 
 As on IOS, « network A.B.C.D » is classful: RIP runs on every port whose address is in that class A, B or C network, and
 announces those ports' networks. A passive (VRP: silent) interface is announced but sends no updates (it still
@@ -31,6 +32,10 @@ def process(node):
     """{'router_id', 'version', 'interfaces': [{'port', 'passive'}]} when RIP runs on at least one port, else None."""
     if node.get('role') != 'router' or node.get('runtime') != 'firecracker':
         return None
+    from .vendor_config import dialect
+    if node.get('cli_config') and dialect(node) == 'routeros':
+        from .routeros_store import rip_process
+        return rip_process(node)
     block = _block(node)
     if block is None:
         return None
@@ -58,7 +63,9 @@ def process(node):
 
 
 def validate(node):
-    if _block(node) is not None and node.get('ospf'):
+    from .vendor_config import dialect
+    typed = _block(node) is not None or dialect(node) == 'routeros' and process(node) is not None
+    if typed and node.get('ospf'):
         raise ValueError('RIP et OSPF sur le même routeur : pas encore (un seul démon BIRD par micro-VM).')
 
 

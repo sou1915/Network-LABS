@@ -451,7 +451,7 @@ class Model:
     def _nat_in(self, name, port, destination):
         for entry in self.nat(name):
             if (entry['type'] == 'dnat' and entry.get('in') == port and entry.get('protocol', 'any') in ('any', 'icmp')
-                    and destination in ipaddress.IPv4Network(entry['destination'])):
+                    and destination in ipaddress.IPv4Network(entry.get('destination', '0.0.0.0/0'))):
                 return ipaddress.IPv4Address(entry['to'])
         return destination
 

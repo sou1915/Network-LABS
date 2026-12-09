@@ -4,7 +4,7 @@ Fa0/3: a port whose secure address is not its PC's goes err-disabled (violation 
 import unittest
 from unittest.mock import patch
 
-from network_labs.appliances import guest_console, port_guard, topology_edit
+from network_labs.appliances import guest_console, port_guard, topology_edit, vendor_config
 from network_labs.appliances.draft_lab import DraftLab
 from network_labs.appliances.runtime import guest_mac
 from network_labs.appliances.spec import validate
@@ -96,6 +96,19 @@ class PortSecurityTest(unittest.TestCase):
         self.assertIn('has reached maximum limit', replies[8])
         self.assertEqual(replies[9:11], ['', ''])
         self.assertIn('Maximum is less than number of currently secured mac-addresses', replies[11])
+
+    def test_a_secured_port_stays_an_access_port_out_of_any_etherchannel(self):
+        replies = self.type('SW1', ['en', 'conf t', 'int fa0/1', 'switchport port-security',
+                                    'switchport port-security violation restrict', 'switchport mode trunk',
+                                    'channel-group 1 mode active', 'end'])
+        self.assertIn('Network LABS : FastEthernet0/1 a la sécurité de port, que le lab ne fait marcher que sur un port d’accès',
+                      replies[5])
+        self.assertIn('un port sécurisé n’entre pas dans un EtherChannel', replies[6])
+        text = vendor_config.render(self.box['spec'], 'SW1')  # the saved configuration reads back as it is
+        self.assertEqual(vendor_config.apply(self.box['spec'], 'SW1', text), self.box['spec'])
+        self.type('SW1', ['en', 'conf t', 'int fa0/1', 'no switchport port-security violation restrict', 'no switchport port-security',
+                          'switchport mode trunk', 'end'])
+        self.assertEqual(self.node()['switchports']['eth0']['mode'], 'trunk')
 
 
 GUARD = '''== eth1

@@ -159,8 +159,13 @@ def _on_port(node, port, gateway):
 
 
 def _upsert_route(node, network, gateway):
-    current = [(n, g) for n, g in routes(node) if n != network]
-    _set_routes(node, current + [(network, gateway)])
+    """Add the route to NETWORK, or change its gateway where it stands: the routes keep their order (FortiOS's
+    « edit N » and RouterOS's numbers are positions in it)."""
+    current = routes(node)
+    if network in [n for n, _ in current]:
+        _set_routes(node, [(n, gateway if n == network else g) for n, g in current])
+    else:
+        _set_routes(node, current + [(network, gateway)])
 
 
 def _delete_route(node, network):

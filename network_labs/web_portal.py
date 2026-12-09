@@ -78,11 +78,17 @@ class WebPortal:
                     return self.respond(404,{'error':'Action absente.'})
                 try:
                     length=int(self.headers.get('Content-Length','0'))
-                    if not 0<length<=262144:return self.respond(413,{'error':'Requête trop volumineuse.'})
+                    if length<=0:
+                        return self.respond(400,{'error':'Requête vide : un objet JSON est attendu.'})
+                    if length>262144:
+                        return self.respond(413,{'error':'Requête trop volumineuse.'})
                     if self.headers.get('Content-Type','').split(';')[0]!='application/json':raise ValueError('JSON requis.')
                     data=json.loads(self.rfile.read(length))
                     if not isinstance(data,dict):raise ValueError('Objet JSON requis.')
-                except (ValueError,UnicodeError) as error:return self.respond(400,{'error':str(error)})
+                except (ValueError,UnicodeError) as error:
+                    return self.respond(400,{'error':str(error)})
+                except RecursionError:  # (JSON nested too deep for the parser)
+                    return self.respond(400,{'error':'JSON trop imbriqué.'})
                 status,data=portal.submit(parsed.path.rsplit('/',1)[1],data);self.respond(status,data)
         self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler);self.server.daemon_threads=True
         self.host='127.0.0.1:'+str(self.server.server_port);self.origin='http://'+self.host

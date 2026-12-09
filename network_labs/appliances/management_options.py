@@ -40,7 +40,7 @@ def sections(node):
 def configure_section(spec,name,section,config):
     draft=copy.deepcopy(spec)
     node=next((n for n in draft['nodes'] if n['name']==name),None)
-    if node is None or section not in {item['id'] for item in sections(node)}:
+    if node is None or not isinstance(section,str) or section not in {item['id'] for item in sections(node)}:
         raise ValueError('Section non disponible pour cet équipement natif.')
     from .management_switching import set_tree,set_aggregation
     if not isinstance(config,dict):raise ValueError('Objet de configuration requis.')

@@ -88,6 +88,31 @@ def vrp_view_header(context, label):
     return {'ip-pool': 'ip pool ', 'rip': 'rip ', 'vlan': 'vlan '}[context] + label[len(prefix):] if prefix else label
 
 
+# The PC commands that need a destination: typed without one, the PC says so (they exist, on Linux as on Windows).
+TARGETED = {'ping': 'ping 192.0.2.1', 'traceroute': 'traceroute 192.0.2.1', 'tracert': 'tracert 192.0.2.1',
+            'pathping': 'pathping 192.0.2.1', 'nslookup': 'nslookup www.lab.local', 'telnet': 'telnet 192.0.2.1',
+            'ssh': 'ssh -l admin 192.0.2.1', 'curl': 'curl http://192.0.2.1/', 'wget': 'wget -qO- http://192.0.2.1/'}
+IOS_PLAIN = ('Command rejected', 'Default VLAN ')  # IOS prints these refusals as they are, without « % »
+
+
+def ios_error(message):
+    return message if message.startswith(IOS_PLAIN) else '% ' + message
+
+
+# RouterOS's own replies to a line it refuses, printed as they are (the lab's own reasons keep their « % »).
+ROUTEROS_REPLIES = ('input does not match any value of', 'invalid value for argument', 'no such item', 'failure:',
+                    'expected end of command', 'syntax error', 'bad command name', 'ambiguous value')
+
+
+def routeros_error(message):
+    """A refused RouterOS line as RouterOS says it: each line is applied on its own, so its « Ligne 1 : … » is left out."""
+    if message.startswith('Ligne ') and '\n' in message:
+        message = message.split('\n', 1)[1]
+    if message.startswith(ROUTEROS_REPLIES):
+        return message
+    return '% ' + message.replace('\n', '\n% ')
+
+
 class Console(JunosConsole):
     def __init__(self, lab, node, manager_factory=None):
         from .runtime import Manager
@@ -190,18 +215,21 @@ class Console(JunosConsole):
             return self.change(manager, spec, wanted)
 
     def dhcp_bindings(self):
-        """[{'address', 'mac'}] this node's DHCP server has given: the guest's lease file, or the model's leases."""
+        """[{'address', 'mac', 'hostname'}] this node's DHCP server has given: the guest's lease file, or the model's leases
+        (the stopped lab's: the MAC the client's port will have, no host name, as BusyBox's client sends none)."""
         from .dhcp import pool_network, pools, with_pool
         node = self.node()
         if not pools(node):
             return []
         networks = [pool_network(with_pool(node, pool)) for pool in pools(node)]  # every pool: one per LAN or VLAN
         with self.manager().locked() as manager:
-            if hasattr(manager, 'query_node'):  # the lab is stopped: the leases the network model gives
+            if hasattr(manager, 'query_node'):  # the lab is stopped: the leases the network model gives, to each client's port
                 from . import network_model
-                model = network_model.Model(manager.read()['spec'])
-                return [{'address': str(lease.ip), 'mac': ''} for lease, _ in model.leases.values()
-                        if any(lease.ip in network for network in networks)]
+                from .draft_lab import port_mac
+                spec = manager.read()['spec']
+                model, nodes = network_model.Model(spec), {n['name']: n for n in spec['nodes']}
+                return [{'address': str(lease.ip), 'mac': port_mac(nodes[name], port) or '', 'hostname': ''}
+                        for (name, port), (lease, _) in model.leases.items() if any(lease.ip in network for network in networks)]
             from .guest_startup import leases
             socket = manager.directory / self.name / 'guest.vsock'
             return [row for pool in pools(node) for row in leases(socket, pool['interface'])]
@@ -219,6 +247,8 @@ class Console(JunosConsole):
         trying = f'Trying {address} ...' if kind == 'telnet' else ''
         if self.syntax == 'vrp':  # VRP's client: « Trying … », « Press CTRL+K to abort », then « Connected to … »
             trying = f'Trying {address} ...\nPress CTRL+K to abort'
+        if self.syntax == 'routeros':  # RouterOS's client, a Unix telnet: « Trying A... », « Connected to A. »
+            trying = f'Trying {address}...' if kind == 'telnet' else ''
         spec = self.spec_now()
         target = remote_login.owner(spec, address)
         model = network_model.Model(spec)
@@ -232,15 +262,20 @@ class Console(JunosConsole):
         opened = [f'{trying}Open'] if kind == 'telnet' else []
         if self.syntax == 'vrp':
             opened = [trying, f'Connected to {address} ...']
+        if self.syntax == 'routeros' and kind == 'telnet':
+            opened = [trying, f'Connected to {address}.', "Escape character is '^]'."]
         if why:
             return '\n'.join(opened + ['', why, '', f'[Connection to {address} closed by foreign host]'])
         banner = ios_store.banner(target)
         verification = 'Login authentication' if remote_login.huawei(target) else 'User Access Verification'
+        if remote_login.mikrotik(target):  # RouterOS's telnet server names itself, then asks « Login: »
+            from .vendor_status import ROUTEROS_VERSION
+            banner, verification = None, f'MikroTik v{ROUTEROS_VERSION}'
         opened += ([banner] if banner else []) + (['', verification, ''] if kind == 'telnet' else [''])
         login = remote_login.login(target)
         source = model.source_address(self.name, ipaddress.IPv4Address(address))
         state = {'kind': kind, 'target': target['name'], 'address': address, 'user': user, 'attempts': 0, 'login': login,
-                 'from': str(source) if source else '',
+                 'from': str(source) if source else '', 'mikrotik': remote_login.mikrotik(target),
                  'stage': 'username' if login == 'local' and (kind == 'telnet' or user is None) else 'password'}
         if login is None:  # no « login » on the vty lines: straight in
             self.remote_start(state)
@@ -263,6 +298,8 @@ class Console(JunosConsole):
             return ''
         state['attempts'] += 1
         rejected = 'Error: Local authentication is rejected.' if remote_login.huawei(target) else None
+        if state.get('mikrotik'):
+            rejected = 'Login failed, incorrect username or password'
         if state['attempts'] < 3:
             state['stage'] = 'username' if local and state['kind'] == 'telnet' else 'password'
             return rejected + '\n' if rejected else '% Login invalid\n' if local else ''
@@ -314,7 +351,8 @@ class Console(JunosConsole):
         if self.remote is not None:
             return self.remote.prompt()
         if self.login_state is not None:
-            return 'Username: ' if self.login_state['stage'] == 'username' else 'Password: '
+            asks = 'Login: ' if self.login_state.get('mikrotik') else 'Username: '  # RouterOS's « Login: »
+            return asks if self.login_state['stage'] == 'username' else 'Password: '
         name = self.name
         if self.syntax is None:
             return 'C:\\>' if self.windows else f'root@{name}:~# '
@@ -328,13 +366,15 @@ class Console(JunosConsole):
             config = f'{name}({shown or "config"})#'
             return {'exec': f'{name}>', 'enable': f'{name}#', 'config': config}[self.mode]
         if self.syntax == 'vrp':  # typed straight after it, as on a Huawei console: <R1>display version
+            name = self.hostname
             return f'[{name}{"-" + self.label if self.label else ""}]' if self.mode == 'config' else f'<{name}>'
         if self.junos_question:
             return 'Exit with uncommitted changes? [yes,no] (yes) '
         if self.syntax in ('junos', 'panos'):
             return f'admin@{name}' + ('# ' if self.mode == 'config' else '> ')
-        if self.syntax == 'routeros':  # the menu it is in, as RouterOS 6 shows it: [admin@R1] /ip address>
-            return f'[admin@{name}] ' + (f'/{self.ros_menu}' if self.ros_menu else '') + '> '
+        if self.syntax == 'routeros':  # the user and the menu, as RouterOS 6 shows them: [admin@R1] /ip address>
+            user = (self.vty or {}).get('user') or 'admin'
+            return f'[{user}@{name}] ' + (f'/{self.ros_menu}' if self.ros_menu else '') + '> '
         return vendor_show.PROMPTS[self.syntax].format(name) + ' '
 
     # ---- one line ----
@@ -501,9 +541,13 @@ class Console(JunosConsole):
             return f'% Ambiguous command:  "{detail}"'
         if status == 'invalid' and not self.parses(command):
             return self.marker(detail)
+        where, count = (self.context, self.label), len(self.pending)
         self.pending.append(command)
         self.enter(command, low)
-        return self.ios_apply()
+        reply = self.ios_apply()
+        if len(self.pending) == count:  # the line was refused (« vlan 0 »): IOS stays where it was
+            self.context, self.label = where
+        return reply
 
     def ios_exec(self, command, from_config=False):
         """User and privileged EXEC; « show … | include|exclude|begin|section TEXT » filters the output, as on IOS."""
@@ -543,7 +587,7 @@ class Console(JunosConsole):
         if re.fullmatch(r'(write( memory)?|wr|copy running-config startup-config|copy run start|erase startup-config|write erase)',
                         low) and self.mode == 'exec' and not from_config:
             return self.marker(0)
-        if self.mode == 'exec' and not from_config and re.fullmatch(r'(show|sh) (running-config|run|startup-config|start)', low):
+        if self.mode == 'exec' and not from_config and re.fullmatch(r'(show|sh) (running-config|run|startup-config|start)( .*)?', low):
             return self.marker(re.match(r'\s*\S+\s+', command).end())  # privileged EXEC only (R1#), as on IOS
         if re.fullmatch(r'(show|sh) (running-config|run)', low):
             return self.ios_running()
@@ -597,7 +641,8 @@ class Console(JunosConsole):
 
     def ios_apply(self, final=False):
         """Apply the block typed since « configure terminal » to the running device, as IOS applies each line.
-        A block that is not complete yet (BGP without a neighbour…) waits for the next lines; at « end » it is said."""
+        A sub-mode block the lab cannot take yet (BGP without a neighbour, « router ospf » without a network of its ports)
+        waits for its next lines, and the lines around it take effect meanwhile; at « end » it is said, and left out."""
         if not self.pending:
             return ''
         note = ''
@@ -607,14 +652,18 @@ class Console(JunosConsole):
             text = str(error)
             if text.startswith(f'Ligne {len(self.pending)} :'):
                 self.pending.pop()
-                return '% ' + text.split('\n', 1)[-1]
-            if not final:
-                return ''
-            dropped = self.drop_culprit()
-            if dropped is None:
-                return f'% {text} (pas encore appliqué)'
-            note = f'% {text}\n% Ligne ignorée : {dropped} (les autres lignes sont appliquées)'
-            changed = vendor_config.apply(self.base, self.name, '\n'.join(self.pending))
+                return ios_error(text.split('\n', 1)[-1])
+            dropped = self.drop_culprit() if final else None
+            if dropped is not None:
+                note = f'% {text}\n% Ligne ignorée : {dropped} (les autres lignes sont appliquées)'
+                changed = vendor_config.apply(self.base, self.name, '\n'.join(self.pending))
+            else:
+                changed, waiting = self.without_waiting()
+                if changed is None:
+                    return f'% {text} (pas encore appliqué)' if final else ''
+                if final:
+                    kind = 'Bloc ignoré' if len(waiting) > 1 or command_catalogue.context(self.syntax, waiting[0]) else 'Ligne ignorée'
+                    note = f'% {text}\n% {kind} : {waiting[0]} (les autres lignes sont appliquées)'
         wanted = next(n for n in changed['nodes'] if n['name'] == self.name)
         with self.manager().locked() as manager:
             manager.state = None
@@ -626,6 +675,41 @@ class Console(JunosConsole):
         from . import ios_store
         self.hostname = ios_store.hostname(wanted)
         return '\n'.join(part for part in (note, self.ios_events(before, wanted, spec)) if part)
+
+    def without_waiting(self):
+        """The lab with the pending lines IOS has taken, in their order, leaving out each block (or line) the lab refuses
+        at its turn: (the changed lab, the first segment left out), or (None, None) when nothing is left out that way."""
+        kept, waiting = [], None
+        for segment in self.ios_segments():
+            try:
+                vendor_config.apply(self.base, self.name, '\n'.join(kept + segment))
+            except ValueError:
+                waiting = waiting or segment
+                continue
+            kept += segment
+        if waiting is None:
+            return None, None
+        try:
+            return vendor_config.apply(self.base, self.name, '\n'.join(kept)), waiting
+        except ValueError:
+            return None, None
+
+    def ios_segments(self):
+        """The pending lines as IOS reads them: each global line alone, each sub-mode block whole (the line that enters
+        it, its lines, and the « exit » that leaves it; a global line leaves it too)."""
+        segments, inside = [], False
+        for line in self.pending:
+            low = line.lower()
+            if command_catalogue.context(self.syntax, low) is not None:
+                segments.append([line])
+                inside = True
+            elif inside and (low == 'exit' or not command_catalogue.global_command(self.catalogue_node, low)):
+                segments[-1].append(line)
+                inside = low != 'exit'
+            else:
+                segments.append([line])
+                inside = False
+        return segments
 
     def drop_culprit(self):
         """At « end », a block the lab refuses because of one line: that line is left out and the others are applied,
@@ -723,6 +807,8 @@ class Console(JunosConsole):
                 return self.remote_open(command)
         if self.syntax == 'routeros' and low.startswith('/') and low.endswith(' export'):
             return self.routeros_export(low[1:-len(' export')])
+        if self.syntax == 'routeros' and low.startswith(('/system telnet', '/system ssh')):
+            return self.routeros_client(command)
         if re.fullmatch(r'(show|sh) (running-config|run|configuration|full-configuration)|display current-configuration'
                         r'|show config running|/export', low):
             node = self.node()
@@ -744,6 +830,11 @@ class Console(JunosConsole):
         if self.syntax == 'vrp':
             from . import vrp_show
             shown = vrp_show.answer(self, command)  # display acl, ip pool, nat, vrrp, rip, stp, eth-trunk, mac-address…
+            if shown is not None:
+                return shown
+        if self.syntax == 'routeros':
+            from . import routeros_show
+            shown = routeros_show.answer(self, command)  # /ip pool, dhcp-server, firewall nat, routing rip|ospf, user, service…
             if shown is not None:
                 return shown
         try:
@@ -785,6 +876,12 @@ class Console(JunosConsole):
             word, column = word[1:], column + 1
         return f'bad command name {word} (line 1 column {column})'
 
+    def routeros_column(self, command, position):
+        """The column (from 1, on the line as typed) of the word at POSITION in COMMAND (its menu words in full)."""
+        index = len(command[:position].split())
+        starts = [found.start() for found in re.finditer(r'\S+', self.as_typed)]
+        return (starts[index] if index < len(starts) else len(self.as_typed)) - self.shift + 1
+
     def routeros_line(self, typed):
         """TYPED read from the menu the prompt is in, as RouterOS reads it (« print » in /ip address is « /ip address
         print », « .. route print » the menu above's): (the reply, None) when the line only moves to a menu (« /ip
@@ -807,6 +904,19 @@ class Console(JunosConsole):
             self.ros_menu = moved
             return '', None
         return None, ' '.join(full.split())
+
+    def routeros_client(self, command):
+        """« /system telnet A » and « /system ssh A [user=NOM] » (« address=A » too): the session they open, as the
+        IOS client's (remote_open); SSH logs in as the user of this terminal unless « user= » names another."""
+        kind, words = command.split()[1].lower(), command.split()[2:]
+        values = dict(word.split('=', 1) for word in words if '=' in word)
+        address = values.get('address') or next((word for word in words if '=' not in word), '')
+        if not address or set(values) - ({'address', 'user'} if kind == 'ssh' else {'address'}):
+            return 'Network LABS : /system telnet A.B.C.D ou /system ssh A.B.C.D user=NOM'
+        if kind == 'telnet':
+            return self.remote_open(f'telnet {address}')
+        user = values.get('user') or (self.vty or {}).get('user') or 'admin'
+        return self.remote_open(f'ssh -l {user} {address}')
 
     def routeros_export(self, menu):
         """« /ip address export »: what « /export » prints for that menu, after its header."""
@@ -834,7 +944,8 @@ class Console(JunosConsole):
         if self.syntax == 'fortios' and low.startswith('config '):
             self.mode, self.pending, self.depth = 'config', [], 0
             return True
-        if self.syntax == 'routeros' and low.startswith('/') and not low.startswith(('/ping', '/tool traceroute', '/export')) \
+        if self.syntax == 'routeros' and low.startswith('/') and \
+                not low.startswith(('/ping', '/tool traceroute', '/export', '/system telnet', '/system ssh')) \
                 and not any(len(word) > 1 and 'print'.startswith(word) or word == 'export' for word in low.split()[1:]):
             self.mode, self.pending = 'config', []
             return True
@@ -869,6 +980,11 @@ class Console(JunosConsole):
             refusal = self.vrp_refusal(command)
             if refusal is not None:
                 return refusal  # not kept: VRP took the view's other lines, and stays in the same view
+        if self.syntax == 'routeros':
+            wrong = vendor_routeros.bad_argument(command)
+            if wrong is not None:  # a property the menu does not take: refused before anything is read
+                self.mode = 'exec'
+                return f'expected end of command (line 1 column {self.routeros_column(command, wrong)})'
         self.pending.append(command)
         self.enter(command, low)
         if self.syntax == 'fortios':
@@ -888,10 +1004,13 @@ class Console(JunosConsole):
         with self.manager().locked() as manager:
             spec = manager.read()['spec']
         try:
-            vendor_config.apply(spec, self.name, '\n'.join(self.pending + [command]))
-            return None
+            changed = vendor_config.apply(spec, self.name, '\n'.join(self.pending + [command]))
         except ValueError as error:
             head, _, message = str(error).partition('\n')
+        else:
+            from . import ios_store
+            self.hostname = ios_store.hostname(next(n for n in changed['nodes'] if n['name'] == self.name))  # « sysname » at once
+            return None
         if not head.startswith(f'Ligne {len(self.pending) + 1} :'):
             return None
         status, position = command_catalogue.check(self.catalogue_node, self.catalogue_mode(), command, abbreviated=True)
@@ -1013,6 +1132,8 @@ class Console(JunosConsole):
             try:
                 changed = vendor_config.apply(spec, self.name, '\n'.join(lines))
             except ValueError as error:
+                if self.syntax == 'routeros':
+                    return routeros_error(str(error))
                 return '% ' + str(error).replace('\n', '\n% ')
             reply = self.change(manager, spec, next(n for n in changed['nodes'] if n['name'] == self.name))
             return '' if quiet and reply == 'Aucun changement.' else reply
@@ -1089,6 +1210,8 @@ class Console(JunosConsole):
                 'route : « route print » affiche la table de routage de ce PC.'
         if words == ['hostname']:
             return self.name
+        if words[0] in TARGETED and all(w.startswith(('-', '/')) or w.isdigit() for w in words[1:]):
+            raise ValueError(f'{words[0]} : la destination manque (par exemple : {TARGETED[words[0]]}).')  # not « unknown command »
         if self.windows:  # as cmd.exe says it, then what this PC knows
             return (f"'{command.split()[0]}' n’est pas reconnu en tant que commande interne\nou externe, un programme exécutable ou "
                     'un fichier de commandes.\n(Network LABS : ipconfig, ping, tracert, pathping, nslookup, netstat, route print, '
@@ -1143,7 +1266,7 @@ class Console(JunosConsole):
         syntax = command_catalogue.syntax_of(self.catalogue_node)
         lines = [f'Mode {mode} — {self.mode_hint(syntax, mode)}'] if mode in command_catalogue.MODES[syntax] else []
         width = min(46, max((len(e['syntax']) for e in found), default=0))
-        name = self.hostname if self.syntax in ('ios', 'eos') else self.name
+        name = self.hostname if self.syntax in ('ios', 'eos', 'vrp') else self.name
         lines += [f'  {e["syntax"]:<{width}}  {command_catalogue.own_prompts(e["help"], name)}' for e in found]
         topics = ', '.join(command_catalogue.topics(self.catalogue_node))
         lines += ['', f'« MOT ? » : les commandes qui commencent par MOT · « help SUJET » : un sujet avec exemples ({topics}) · '
@@ -1152,7 +1275,7 @@ class Console(JunosConsole):
 
     def mode_hint(self, syntax, mode):
         """How MODE is reached, with this device's own prompt (its hostname as typed, on IOS)."""
-        return command_catalogue.mode_hint(self.catalogue_node, mode, self.hostname if self.syntax in ('ios', 'eos') else self.name)
+        return command_catalogue.mode_hint(self.catalogue_node, mode, self.hostname if self.syntax in ('ios', 'eos', 'vrp') else self.name)
 
     def topic_help(self, text):
         """Every command of a topic (or matching words), with its mode and example."""
@@ -1163,7 +1286,7 @@ class Console(JunosConsole):
             return '% Aucun sujet ni commande pour « ' + text.strip() + ' » ; sujets : ' + \
                 ', '.join(command_catalogue.topics(self.catalogue_node))
         lines = []
-        name = self.hostname if self.syntax in ('ios', 'eos') else self.name
+        name = self.hostname if self.syntax in ('ios', 'eos', 'vrp') else self.name
         for entry in found:
             lines += [f'{entry["syntax"]}   [{entry["mode"]}]', f'    {command_catalogue.own_prompts(entry["help"], name)}']
             lines += ['    ex. ' + ' ; '.join(entry['example'])]
@@ -1180,7 +1303,7 @@ class Console(JunosConsole):
         if not found:
             return '% Commande inconnue ici : « help » liste les commandes de ce mode.'
         width = min(46, max(len(e['syntax']) for e in found))
-        name = self.hostname if self.syntax in ('ios', 'eos') else self.name
+        name = self.hostname if self.syntax in ('ios', 'eos', 'vrp') else self.name
         return '\n'.join(f'  {e["syntax"]:<{width}}  {command_catalogue.own_prompts(e["help"], name)}' for e in found)
 
     def complete(self, buffer):

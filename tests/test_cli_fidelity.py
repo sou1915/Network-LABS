@@ -119,6 +119,30 @@ class TerminalTest(unittest.TestCase):
         self.assertNotIn('Gi0/0/0', console.line('show ip ospf interface brief'))  # no address: OSPF is not on it
         self.assertIn('network 192.168.1.0 0.0.0.255 area 0', console.line('show running-config'))  # the statement stays
 
+    def test_lines_after_a_block_the_lab_refuses_still_take_effect(self):
+        # « router ospf 1 » whose network matches no port: the lab cannot run it. IOS takes each line as it comes, so the
+        # logging line and static route typed after it are in the running configuration at once; at « end » the block is
+        # said and left out, and the other lines stay.
+        replies = self.type('R1', 'en', 'conf t', 'int g0/0/0', 'ip add 192.168.1.1 255.255.255.0', 'no shut', 'exit',
+                            'router ospf 1', 'network 10.99.0.0 0.0.0.255 area 0', 'exit', 'logging buffered 8192',
+                            'ip route 10.98.0.0 255.255.0.0 192.168.1.2', 'do show running-config', 'end')
+        self.assertIn('aucun port de ce routeur', replies[7])  # the network statement: refused as typed
+        self.assertIn('logging buffered 8192', replies[11])
+        self.assertIn('ip route 10.98.0.0 255.255.0.0 192.168.1.2', replies[11])
+        self.assertIn('% Bloc ignoré : router ospf 1 (les autres lignes sont appliquées)', replies[12])
+        from network_labs.appliances.vendor_config import routes
+        node = self.node('R1')
+        self.assertEqual((routes(node), node.get('ospf')), ([('10.98.0.0/16', '192.168.1.2')], None))
+        self.assertIn('logging buffered 8192', node['cli_config']['global'])
+        # A BGP block waits for its neighbour: completed later in the same session, it takes the router-id typed first.
+        self.type('R1', 'en', 'conf t', 'router bgp 65001', 'bgp router-id 1.1.1.1', 'exit', 'ntp master 3', 'router bgp 65001',
+                  'neighbor 192.168.1.2 remote-as 65002', 'end')
+        console = self.console('R1')
+        console.line('en')
+        self.assertEqual(console.line('show running-config | section bgp'),
+                         'router bgp 65001\n bgp router-id 1.1.1.1\n neighbor 192.168.1.2 remote-as 65002')
+        self.assertIn('ntp master 3', self.node('R1')['cli_config']['global'])
+
     def test_a_port_numbered_inside_a_network_statement_joins_ospf(self):
         self.type('R1', *OSPF)
         self.type('R1', 'en', 'conf t', 'int g0/0/2', 'ip add 10.9.9.1 255.255.255.0', 'no shut', 'end')

@@ -49,7 +49,10 @@ def asset(value):
 
 
 def validate(data):
-    data = copy.deepcopy(data)
+    try:
+        data = copy.deepcopy(data)
+    except RecursionError:  # (a file nested thousands of levels deep: not a project)
+        raise ValueError('Projet illisible : données imbriquées trop profondément.') from None
     keys(data, ('version', 'name', 'budget_mib', 'budget_vcpus', 'reserve_mib', 'nodes', 'links', 'layout', 'external'), 'Lab')
     if type(data.get('version')) is not int or data['version'] not in (1, 2):
         raise ValueError('Native manifest version 1 or 2 required.')
@@ -163,7 +166,8 @@ def validate(data):
                 raise ValueError('A Firecracker DHCP client must be a host; routers and firewalls keep static addresses.')
             from .dhcp import pools
             if any(server['reservations'] for server in pools(node)):
-                raise ValueError('Firecracker DHCP server: no reservations on guests yet.')  # a remote (relayed) network is fine
+                # a remote (relayed) network is fine
+                raise ValueError('Network LABS : les réservations DHCP (baux statiques) ne sont pas encore servies par les micro-VM.')
             subinterfaces = node['subinterfaces']
             if any(sub['vlan'] is None or not sub['address'] for sub in subinterfaces.values()):
                 raise ValueError('Firecracker subinterfaces need a VLAN and an IPv4 address.')
@@ -234,8 +238,11 @@ def validate(data):
     validate_components(data, validate_links(data))
     from .external import validate as validate_external
     validate_external(data)  # ports joined to this computer (NAT to the Internet, or a bridge)
-    if sum(n['memory_mib'] for n in data['nodes']) + reserve > budget:
-        raise ValueError('Node memory allocations + GUI/host overhead reserve exceed lab budget.')
+    used_mib = sum(n['memory_mib'] for n in data['nodes'])
+    if used_mib + reserve > budget:  # (the lab's memory limit on this computer, the workbench's reserve included)
+        raise ValueError(f'Mémoire du lab dépassée : {len(data["nodes"])} équipements demandent {used_mib} Mio, plus {reserve} Mio '
+                         f'de réserve pour l’interface, au-delà du budget du lab ({budget} Mio). Retirer un équipement, ou '
+                         'augmenter « budget_mib » dans l’onglet Équipements · JSON si cet ordinateur a cette mémoire.')
     # Optional key: absent means the default, so existing manifests keep their exact shape.
     vcpu_budget = integer(data.get('budget_vcpus', DEFAULT_VCPU_BUDGET), 1, 1024, 'budget_vcpus')
     if sum(n['vcpus'] for n in data['nodes'] if n['runtime'] == 'firecracker') > vcpu_budget:

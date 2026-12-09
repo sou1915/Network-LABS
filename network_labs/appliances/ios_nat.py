@@ -19,6 +19,9 @@ Huawei VRP's NAT is set on the outgoing port itself (vendor_vrp keeps its lines 
 - « nat static global G inside L »: L leaves the port as G, and G arriving there is sent to L.
 The port holds the static and group addresses in its subnet, as for IOS.
 
+MikroTik RouterOS's « /ip firewall nat » rules (masquerade, src-nat, dst-nat) are compiled by routeros_store into the
+same entries; RouterOS answers ARP only for its own addresses, so no address is held for them.
+
 The sources of a list are its « permit » entries, in order; a « deny » entry stops the permits it covers entirely (a deny
 that covers only part of a later permit is not honoured: the whole permit is translated).
 """
@@ -112,6 +115,10 @@ def rules(node):
 
 def entries(node):
     """The NAT entries the router's NAT lines give (empty when nothing would be translated)."""
+    from .vendor_config import dialect
+    if node.get('role') == 'router' and node.get('cli_config') and dialect(node) == 'routeros':
+        from .routeros_store import nat_entries
+        return nat_entries(node)
     statics, sources, _ = rules(node)
     found = []
     for number, (local, public, ports) in enumerate(statics, 1):  # static first: a published host keeps its public address

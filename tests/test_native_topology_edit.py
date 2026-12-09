@@ -46,6 +46,26 @@ class TopologyEditTests(unittest.TestCase):
         self.assertNotIn('eth2',self.spec['nodes'][1]['interfaces'])
         with self.assertRaises(ValueError):edit.add_port(self.spec,'SW1','eth0')
 
+    def test_a_micro_vm_with_every_port_cabled_says_so(self):
+        from network_labs.appliances.microvm import router_chain_example
+        with self.assertRaisesRegex(ValueError, 'R1 n’a plus de port libre \\(ses 2 ports sont câblés\\)'):
+            edit.next_port(router_chain_example('/k', '/d'), 'R1')
+        spec = router_chain_example('/k', '/d')
+        for name in ('PC1', 'PC2'):  # a one-port PC: « son seul port », not « ses 1 ports »
+            spec = edit.add_microvm_node(spec, name=name, role='host', kernel='/k', disk='/d', ports=1)
+        spec = edit.connect(spec, ('PC1', 'eth0'), ('PC2', 'eth0'))
+        with self.assertRaisesRegex(ValueError, 'PC1 n’a plus de port libre \\(son seul port est câblé\\)'):
+            edit.next_port(spec, 'PC1')
+
+    def test_the_thirteenth_micro_vm_says_how_much_memory_and_what_to_do(self):
+        from network_labs.appliances.ui_quick import blank_project
+        spec = blank_project('memoire')
+        for number in range(1, 13):  # 12 × 128 Mio + 512 Mio of reserve: the 2048 Mio of a new project
+            spec = edit.add_microvm_node(spec, name=f'PC{number}', role='host', kernel='/k', disk='/d')
+        with self.assertRaisesRegex(ValueError, 'Mémoire du lab dépassée : 13 équipements demandent 1664 Mio, plus 512 Mio '
+                                    'de réserve .* budget du lab \\(2048 Mio\\)\\. Retirer un équipement, ou augmenter « budget_mib »'):
+            edit.add_microvm_node(spec, name='PC13', role='host', kernel='/k', disk='/d')
+
     def test_configure_identity_address_gateway_and_admin_atomically(self):
         original=copy.deepcopy(self.spec)
         draft=edit.configure_node(self.spec,'PC2',new_name='CLIENT2',port='eth0',address='192.0.2.22/24',gateway='192.0.2.10',enabled=False)

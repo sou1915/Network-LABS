@@ -1,11 +1,13 @@
 """IOS DHCP relay typed in the routers' terminals: R2 serves 192.168.10.0/24, a LAN on none of its ports, and R1's
 « ip helper-address » relays PC1's requests to it; the pool is served on the port the relayed requests arrive by."""
+import re
 import unittest
 
 from network_labs.appliances import guest_console, ios_relay, topology_edit
 from network_labs.appliances.draft_lab import DraftLab
 from network_labs.appliances.guest_startup import relay_command
 from network_labs.appliances.network_model import Model
+from network_labs.appliances.runtime import guest_mac
 from network_labs.appliances.spec import validate
 from network_labs.appliances.ui_quick import blank_project
 
@@ -58,7 +60,10 @@ class IosRelayTest(unittest.TestCase):
         self.assertEqual((str(lease), str(router)), ('192.168.10.10/24', '192.168.10.1'))
         self.assertIn('inet 192.168.10.10/24', self.type('PC1', ['ip addr'])[0])
         self.assertIn('4 packets received', self.type('PC1', ['ping 10.0.12.2'])[0])
-        self.assertRegex(self.type('R2', ['en', 'sh ip dhcp binding'])[-1], r'\n192\.168\.10\.10\s+\(projet\).*GigabitEthernet0/0/1$')
+        digits = '01' + guest_mac('PC1', 'eth0').replace(':', '')  # IOS's client ID: 01 then PC1's MAC, as its micro-VM has it
+        client = '.'.join(digits[i:i + 4] for i in range(0, len(digits), 4))
+        self.assertRegex(self.type('R2', ['en', 'sh ip dhcp binding'])[-1],
+                         rf'\n192\.168\.10\.10\s+{re.escape(client)}\s.*GigabitEthernet0/0/1$')
         self.assertIn('interface GigabitEthernet0/0/0\n ip address 192.168.10.1 255.255.255.0\n ip helper-address 10.0.12.2',
                       self.type('R1', ['en', 'sh run'])[-1])
 

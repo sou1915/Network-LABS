@@ -115,6 +115,20 @@ def _pools(node):
     return found
 
 
+def _serving(node, pool, run):
+    """The lab's note under a pool's counts: the range the micro-VM's DHCP server hands out, or why it hands out
+    nothing from this pool yet."""
+    from .dhcp import pools as current
+    if any((server['start'], server['end']) == (str(run[0]), str(run[1])) for server in current(node)):
+        return f'  Network LABS : le serveur DHCP de la micro-VM distribue {run[0]} - {run[1]}.'
+    if not vendor_vrp.dhcp_view(node)[0]:
+        return '  Network LABS : ce pool ne distribue rien : DHCP n’est pas activé (dhcp enable).'
+    if pool['interface']:
+        return None
+    return ('  Network LABS : ce pool ne distribue rien : il faut « dhcp select global » sur le port de son réseau '
+            '(ou sur celui par où arrivent les requêtes relayées).')
+
+
 def _lease_words(text):
     seconds = vendor_vrp._lease(text.split()) if text else 86400
     return f'{seconds // 86400} Days {seconds // 3600 % 24} Hours {seconds // 60 % 60} Minutes'
@@ -126,7 +140,7 @@ def _counts(pool, leases):
     network = pool['network']
     hosts = list(network.hosts()) if network.prefixlen < 31 else []
     gateway = ipaddress.IPv4Address(pool['gateway']) if pool['gateway'] else None
-    total = len(hosts) - (1 if gateway in network else 0)
+    total = len(hosts) - (1 if gateway is not None and gateway in network else 0)  # (a pool may have no gateway-list)
     used = [lease for lease in leases if ipaddress.IPv4Address(lease['address']) in network]
     run = pool['run']
     served = int(run[1]) - int(run[0]) + 1 if run else 0
@@ -185,8 +199,9 @@ def pools(console, kind=None, wanted=None, used=None):
         lines += [' ' + RULE, f'{"Start":>14}{"End":>16}{"Total":>8}{"Used":>6}{"Idle":>6}{"Disable":>9}', ' ' + RULE,
                   f'{first:>16}{last:>16}{total:>6}{used_count:>6}{idle:>6}{disabled:>9}', ' ' + RULE]
         run = pool['run']
-        if run:
-            lines.append(f'  Network LABS : le serveur DHCP de la micro-VM distribue {run[0]} - {run[1]}.')
+        note = _serving(node, pool, run) if run else None
+        if note:
+            lines.append(note)
     if used:
         hosts = list(pool['network'].hosts()) if pool['network'] else []
         rows = sorted((ipaddress.IPv4Address(lease['address']), lease['mac']) for lease in leases

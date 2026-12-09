@@ -48,6 +48,8 @@ _IOS_COMMON = [
     ('Modes', 'config', 'exit', 'Sortir du sous-mode (interface, router, …) vers config.', ['exit'], ALL),
     ('Vérification', 'exec', 'show running-config', 'La configuration courante, dans la syntaxe du constructeur.',
      ['show running-config'], ALL),
+    ('Vérification', 'exec', 'show running-config interface PORT', 'La configuration courante d’une seule interface.',
+     ['show running-config interface {p0}'], ALL),
     ('Vérification', 'exec', 'show ip interface brief', 'Les ports, leur adresse et leur état, lus dans la micro-VM.',
      ['show ip interface brief'], ALL),
     ('Vérification', 'exec', 'show ip route', 'La table de routage réelle (C, L, S, O, B).', ['show ip route'], ALL),
@@ -161,11 +163,22 @@ _IOS_SWITCH = [
     ('VLAN', 'config', 'no vlan N', 'Supprimer le VLAN N.', ['vlan 30', 'no vlan 30'], 'S'),
     ('VLAN', 'config-if', 'switchport mode access|trunk', 'Port d’accès (un VLAN) ou trunk 802.1Q.',
      ['interface {p2}', 'switchport mode trunk'], 'S'),
-    ('VLAN', 'config-if', 'switchport access vlan N', 'Le VLAN d’un port d’accès.', ['interface {p0}', 'switchport access vlan 20'], 'S'),
-    ('VLAN', 'config-if', 'switchport trunk native vlan N', 'Le VLAN natif (non étiqueté) du trunk.',
+    ('VLAN', 'config-if', 'switchport access vlan VLAN', 'Le VLAN d’un port d’accès.',
+     ['interface {p0}', 'switchport access vlan 20'], 'S'),
+    ('VLAN', 'config-if', 'switchport trunk native vlan VLAN', 'Le VLAN natif (non étiqueté) du trunk.',
      ['interface {p2}', 'switchport mode trunk', 'switchport trunk native vlan 10'], 'S'),
-    ('VLAN', 'config-if', 'switchport trunk allowed vlan LISTE|all', 'Les VLAN portés par le trunk (10,20 ou 10-20).',
+    ('VLAN', 'config-if', 'switchport trunk allowed vlan LISTE', 'Les VLAN portés par le trunk (10,20 ou 10-20).',
      ['interface {p2}', 'switchport mode trunk', 'switchport trunk allowed vlan 10,20'], 'S'),
+    ('VLAN', 'config-if', 'switchport trunk allowed vlan add LISTE', 'Ajouter ces VLAN à la liste du trunk.',
+     ['interface {p2}', 'switchport mode trunk', 'switchport trunk allowed vlan 10,20', 'switchport trunk allowed vlan add 30'], 'S'),
+    ('VLAN', 'config-if', 'switchport trunk allowed vlan remove LISTE', 'Retirer ces VLAN de la liste du trunk.',
+     ['interface {p2}', 'switchport mode trunk', 'switchport trunk allowed vlan remove 20'], 'S'),
+    ('VLAN', 'config-if', 'switchport trunk allowed vlan except LISTE', 'Tous les VLAN sauf ceux-là.',
+     ['interface {p2}', 'switchport mode trunk', 'switchport trunk allowed vlan except 1-9'], 'S'),
+    ('VLAN', 'config-if', 'switchport trunk allowed vlan all', 'Tous les VLAN (par défaut).',
+     ['interface {p2}', 'switchport mode trunk', 'switchport trunk allowed vlan all'], 'S'),
+    ('VLAN', 'config-if', 'switchport trunk allowed vlan none', 'Aucun VLAN sur le trunk.',
+     ['interface {p2}', 'switchport mode trunk', 'switchport trunk allowed vlan none'], 'S'),
 ]
 
 
@@ -749,6 +762,89 @@ CATALOGUES = {
          ['/ip route add dst-address=10.99.0.0/16 gateway={gw}'], 'R'),
         ('Routage statique', 'config', '/ip route remove [find dst-address=RÉSEAU/N]', 'Supprimer une route statique.',
          ['/ip route add dst-address=10.99.0.0/16 gateway={gw}', '/ip route remove [find dst-address=10.99.0.0/16]'], 'R'),
+        ('DHCP', 'exec', '/ip pool print', 'Les pools d’adresses et leurs plages.', ['/ip pool print'], 'R'),
+        ('DHCP', 'exec', '/ip pool used print', 'Les adresses que le serveur DHCP a données, pool par pool.', ['/ip pool used print'], 'R'),
+        ('DHCP', 'exec', '/ip dhcp-server print', 'Les serveurs DHCP : leur port, leur pool, leur bail (X : désactivé).',
+         ['/ip dhcp-server print'], 'R'),
+        ('DHCP', 'exec', '/ip dhcp-server network print', 'La passerelle et les serveurs DNS donnés aux clients de chaque réseau.',
+         ['/ip dhcp-server network print'], 'R'),
+        ('DHCP', 'exec', '/ip dhcp-server lease print', 'Les baux : les statiques, puis ceux que le serveur a donnés (D).',
+         ['/ip dhcp-server lease print'], 'R'),
+        ('DHCP', 'exec', '/ip dhcp-relay print', 'Les relais DHCP et le serveur de chacun.', ['/ip dhcp-relay print'], 'R'),
+        ('DHCP', 'config', '/ip pool add name=NOM ranges=A.B.C.D-A.B.C.D', 'Un pool : la plage d’adresses à distribuer.',
+         ['/ip pool add name=lan ranges={h0a}-{h0b}'], 'R'),
+        ('DHCP', 'config', '/ip dhcp-server add name=NOM interface=PORT address-pool=NOM disabled=no',
+         'Le serveur DHCP du port (RouterOS l’ajoute désactivé : disabled=no le met en marche).',
+         ['/ip pool add name=lan ranges={h0a}-{h0b}', '/ip dhcp-server add address-pool=lan disabled=no interface={p0} name=dhcp-lan',
+          '/ip dhcp-server network add address={net0}/{len0} gateway={ip0}'], 'R'),
+        ('DHCP', 'config', '/ip dhcp-server network add address=RÉSEAU/N gateway=A.B.C.D dns-server=A.B.C.D',
+         'La passerelle et le DNS que reçoivent les clients de ce réseau.',
+         ['/ip dhcp-server network add address={net0}/{len0} dns-server={ip0} gateway={ip0}'], 'R'),
+        ('DHCP', 'config', '/ip dhcp-server set NOM lease-time=DURÉE', 'La durée du bail (10m par défaut ; 1h, 1d…).',
+         ['/ip pool add name=lan ranges={h0a}-{h0b}', '/ip dhcp-server add address-pool=lan disabled=no interface={p0} name=dhcp-lan',
+          '/ip dhcp-server set dhcp-lan lease-time=1h'], 'R'),
+        ('DHCP', 'config', '/ip dhcp-server disable|enable NOM', 'Arrêter ou remettre en marche un serveur.',
+         ['/ip pool add name=lan ranges={h0a}-{h0b}', '/ip dhcp-server add address-pool=lan disabled=no interface={p0} name=dhcp-lan',
+          '/ip dhcp-server disable dhcp-lan'], 'R'),
+        ('DHCP', 'config', '/ip dhcp-server lease add address=A.B.C.D mac-address=MAC',
+         'Un bail statique : ce client reçoit toujours cette adresse.',
+         ['/ip dhcp-server lease add address={h0a} mac-address=02:00:00:00:00:10'], 'R'),
+        ('DHCP', 'config', '/ip dhcp-relay add interface=PORT dhcp-server=A.B.C.D disabled=no',
+         'Relais DHCP : les demandes reçues sur le port vont au serveur A.B.C.D (relais ajouté désactivé sans disabled=no).',
+         ['/ip dhcp-relay add dhcp-server={gw} disabled=no interface={p0}'], 'R'),
+        ('NAT', 'exec', '/ip firewall nat print', 'Les règles de NAT, dans l’ordre où elles s’appliquent.', ['/ip firewall nat print'],
+         'R'),
+        ('NAT', 'exec', '/ip firewall connection print', 'Les connexions suivies ; les traduites sont marquées s (srcnat) ou d (dstnat).',
+         ['/ip firewall connection print'], 'R'),
+        ('NAT', 'config', '/ip firewall nat add chain=srcnat action=masquerade out-interface=PORT',
+         'Masquerade : le LAN sort avec l’adresse du port de sortie.',
+         ['/ip firewall nat add action=masquerade chain=srcnat out-interface={p1}'], 'R'),
+        ('NAT', 'config', '/ip firewall nat add chain=srcnat action=src-nat src-address=RÉSEAU/N to-addresses=A.B.C.D',
+         'NAT source vers une adresse choisie (out-interface=PORT : sur ce port seulement).',
+         ['/ip firewall nat add action=src-nat chain=srcnat out-interface={p1} src-address={net0}/{len0} to-addresses={ip1}'], 'R'),
+        ('NAT', 'config', '/ip firewall nat add chain=dstnat action=dst-nat protocol=tcp dst-port=N to-addresses=A.B.C.D to-ports=N',
+         'Redirection de port : publier un serveur du LAN (in-interface=PORT : le port d’arrivée).',
+         ['/ip firewall nat add action=dst-nat chain=dstnat dst-port=8080 in-interface={p1} protocol=tcp to-addresses={peer0} '
+          'to-ports=80'], 'R'),
+        ('NAT', 'config', '/ip firewall nat remove N', 'Retirer une règle (son numéro dans print).',
+         ['/ip firewall nat add action=masquerade chain=srcnat out-interface={p1}', '/ip firewall nat remove 0'], 'R'),
+        ('RIP', 'exec', '/routing rip route print', 'Les routes RIP : les réseaux des ports (C), puis celles apprises (R).',
+         ['/routing rip route print'], 'R'),
+        ('RIP', 'exec', '/routing rip print', 'Les réglages de RIP : ce qu’il redistribue (rien) et ses minuteries.',
+         ['/routing rip print'], 'R'),
+        ('RIP', 'exec', '/routing rip network print', 'Les réseaux où RIP tourne.', ['/routing rip network print'], 'R'),
+        ('RIP', 'exec', '/routing rip interface print', 'Les ports réglés : passifs ou non.', ['/routing rip interface print'], 'R'),
+        ('RIP', 'config', '/routing rip network add network=RÉSEAU/N', 'RIP (version 2) sur les ports de ce réseau, qui l’annoncent.',
+         ['/routing rip network add network={net0}/{len0}', '/routing rip network add network={net1}/{len1}'], 'R'),
+        ('RIP', 'config', '/routing rip interface add interface=PORT passive=yes',
+         'Port passif : son réseau est annoncé, il n’envoie pas de mises à jour.',
+         ['/routing rip network add network={net0}/{len0}', '/routing rip interface add interface={p0} passive=yes'], 'R'),
+        ('OSPF', 'exec', '/routing ospf neighbor print', 'Les voisins OSPF et l’état de l’adjacence (Full).',
+         ['/routing ospf neighbor print'], 'R'),
+        ('OSPF', 'exec', '/routing ospf interface print', 'Les ports où OSPF tourne : coût, priorité, type de réseau.',
+         ['/routing ospf interface print'], 'R'),
+        ('OSPF', 'exec', '/routing ospf network print', 'Les réseaux annoncés (zone backbone).', ['/routing ospf network print'], 'R'),
+        ('OSPF', 'exec', '/routing ospf instance print', 'L’instance par défaut et son identifiant de routeur.',
+         ['/routing ospf instance print'], 'R'),
+        ('OSPF', 'config', '/routing ospf network add network=RÉSEAU/N area=backbone', 'OSPF sur les ports de ce réseau (zone backbone).',
+         ['/routing ospf network add area=backbone network={net1}/{len1}'], 'R'),
+        ('OSPF', 'config', '/routing ospf instance set default router-id=A.B.C.D', 'L’identifiant du routeur.',
+         ['/routing ospf network add area=backbone network={net1}/{len1}', '/routing ospf instance set default router-id=1.1.1.1'], 'R'),
+        ('OSPF', 'config', '/routing ospf interface add interface=PORT cost=N passive=yes|no network-type=broadcast|point-to-point '
+         'priority=N', 'Le coût, le mode passif, le type de réseau et la priorité d’un port.',
+         ['/routing ospf network add area=backbone network={net1}/{len1}',
+          '/routing ospf interface add cost=50 interface={p1} network-type=broadcast priority=10'], 'R'),
+        ('Accès distant', 'exec', '/user print', 'Les comptes qui peuvent se connecter en Telnet ou en SSH.', ['/user print'], 'R'),
+        ('Accès distant', 'exec', '/ip service print', 'Les services (telnet, ssh…), leur port et d’où ils acceptent.',
+         ['/ip service print'], 'R'),
+        ('Accès distant', 'config', '/user add name=NOM group=full|read|write password=MOT', 'Un compte pour Telnet et SSH.',
+         ['/user add group=full name=bob password=Lab123'], 'R'),
+        ('Accès distant', 'config', '/user set admin password=MOT', 'Le mot de passe d’admin (vide sur un RouterOS neuf).',
+         ['/user set admin password=Lab123'], 'R'),
+        ('Accès distant', 'config', '/ip service disable telnet|ssh', 'Fermer un service (enable : le rouvrir).',
+         ['/ip service disable telnet'], 'R'),
+        ('Accès distant', 'config', '/ip service set telnet|ssh address=RÉSEAU/N', 'N’accepter un service que depuis ce réseau.',
+         ['/ip service set ssh address={net0}/{len0}'], 'R'),
     ],
     'shell': [
         ('Vérification', 'shell', 'ip addr', 'Les ports et leurs adresses (sortie BusyBox).', ['ip addr'], 'H'),
@@ -1064,13 +1160,16 @@ def check_known_shows():
     running = {'show running-config', 'display current-configuration', 'show configuration', 'show config running',
                'show full-configuration', '/export', *SHOWS, *(command for commands in ARP.values() for command in commands),
                *(command for commands in STATUS.values() for command in commands)}
+    from .routeros_show import known as routeros_print
     from .vrp_show import known as vrp_display
     for syntax in CATALOGUES:
         if syntax == 'shell':
             continue
         for command in show_commands(syntax):
             command = command.split(' | ')[0]  # a Junos pipe filters what the command prints
-            if command not in vendor_show.COMMANDS[syntax] and command not in running and not (syntax == 'vrp' and vrp_display(command)):
+            if command in vendor_show.COMMANDS[syntax] or command in running or syntax == 'vrp' and vrp_display(command):
+                continue
+            if not (syntax == 'routeros' and routeros_print(command)):
                 missing.append((syntax, command))
     return missing
 
@@ -1078,6 +1177,8 @@ def check_known_shows():
 # ---- IOS context help and errors, as Packet Tracer and the real CLI give them ----
 
 GREEDY = {'TEXTE', 'SOURCE', 'DESTINATION'}  # take the rest of the line (free text, ACL address forms)
+BOUNDED = {'VLAN': (1, 4094)}  # a number IOS checks as it is typed: out of range, the ^ goes under it
+ADDRESSES = {'A.B.C.D', 'MASQUE', 'JOKER'}  # a dotted IPv4 address, checked as it is typed (a next hop may be a port)
 PLACEHOLDERS = {'A.B.C.D': ('A.B.C.D', 'Adresse IPv4'), 'MASQUE': ('A.B.C.D', 'Masque de sous-réseau'),
                 'JOKER': ('A.B.C.D', 'Masque joker (inverse)'), 'PASSERELLE': ('A.B.C.D', 'Adresse du prochain saut'),
                 'RÉSEAU': ('A.B.C.D', 'Réseau de destination'), 'AS': ('<1-4294967295>', 'Numéro d’AS'),
@@ -1094,7 +1195,11 @@ KEYWORD_HELP = {'ip': 'Configuration IPv4', 'ospf': 'Paramètres OSPF', 'dhcp': 
                 'network': 'Réseau annoncé', 'trunk': 'Port trunk 802.1Q', 'access': 'Port d’accès', 'mode': 'Mode du port',
                 'vlan': 'VLAN', 'interface-brief': '', 'running-config': 'Configuration courante',
                 'configure': 'Entrer en configuration', 'terminal': 'Depuis ce terminal', 'ping': 'Écho ICMP',
-                'traceroute': 'Chemin jusqu’à une destination', 'standby': 'Groupe HSRP (passerelle de secours)'}
+                'traceroute': 'Chemin jusqu’à une destination', 'standby': 'Groupe HSRP (passerelle de secours)',
+                # the type before a password or a secret (« enable password 7 … »), as IOS's « ? » tells them apart
+                'privilege': 'Niveau de privilège du compte (15 : tout)',
+                '0': 'Le mot de passe suit en clair', '5': 'Le secret suit haché (MD5, type 5)',
+                '7': 'Le mot de passe suit chiffré (type 7)', '9': 'Le secret suit haché (scrypt, type 9)'}
 
 
 # What a word after « show » displays, where the command it starts goes on (« show ip ? », « show ip ospf ? »); a word
@@ -1153,17 +1258,39 @@ def _match(tokens, words, i=0, k=0):
     token = tokens[i]
     if token.startswith('['):
         skipped = _match(tokens, words, i + 1, k)
-        used = _match(tokens, words, i + 1, k + 1) if token.strip('[]').split('|')[0] not in ('eq',) else \
-            (_match(tokens, words, i + 2, k + 2) if words[k].lower() == 'eq' else ('invalid', k))
+        inner = token.strip('[]')
+        if inner.split('|')[0] == 'eq':
+            used = _match(tokens, words, i + 2, k + 2) if words[k].lower() == 'eq' else ('invalid', k)
+        else:  # a one-word option: one of its keywords (« [local] », « [0|7] »), or a value its placeholder takes
+            used = _match(tokens, words, i + 1, k + 1) if _stands_for(token, words[k]) else ('invalid', k)
         return max(skipped, used, key=lambda r: ({'ok': 2, 'incomplete': 1, 'invalid': 0}[r[0]], r[1]))
-    keyword = _keyword(token)
-    if keyword is None:
-        if token in GREEDY:
-            return 'ok', len(words)
-        return _match(tokens, words, i + 1, k + 1)
-    if words[k].lower() in keyword:
+    if token in GREEDY and _keyword(token) is None:
+        return 'ok', len(words)
+    if _stands_for(token, words[k]):
         return _match(tokens, words, i + 1, k + 1)
     return 'invalid', k
+
+
+def _keywords_of(token):
+    """The keyword alternatives of a syntax token, an option's too (its digits as well: « [0|7] »; a plain « 0 », as in
+    « line vty 0 4 », stays a number to fill), or None for a placeholder."""
+    if token.startswith('['):
+        inner = token.strip('[]')
+        return _keyword(inner) or (inner.split('|') if re.fullmatch(r'\d+(?:\|\d+)*', inner) else None)
+    return _keyword(token)
+
+
+def _stands_for(token, word):
+    """Whether WORD stands for one syntax TOKEN: one of its keywords, or a value its placeholder takes (a VLAN in
+    range, a dotted address)."""
+    keyword = _keywords_of(token)
+    if keyword is not None:
+        return word.lower() in keyword
+    token = token.strip('[]')
+    low, high = BOUNDED.get(token, (None, None))
+    if low is not None and not (re.fullmatch(r'[0-9]{1,9}', word) and low <= int(word) <= high):
+        return False
+    return token not in ADDRESSES or bool(re.fullmatch(ios_store.IP, word))
 
 
 def _ios_entries(node, mode, own=False):
@@ -1212,7 +1339,7 @@ def _next_keywords(tokens, words):
     def walk(i, k):
         if k == len(words):
             while i < len(tokens):
-                keyword = _keyword(tokens[i].strip('[]')) if tokens[i].startswith('[') else _keyword(tokens[i])
+                keyword = _keywords_of(tokens[i])
                 if keyword:
                     found.update(keyword)
                 if not tokens[i].startswith('['):
@@ -1225,7 +1352,8 @@ def _next_keywords(tokens, words):
         keyword = _keyword(token)
         if token.startswith('['):
             walk(i + 1, k)
-            walk(i + 1, k + 1)
+            if _stands_for(token, words[k]):
+                walk(i + 1, k + 1)
         elif keyword is None:
             if token not in GREEDY:
                 walk(i + 1, k + 1)
@@ -1265,16 +1393,20 @@ def ios_help(node, mode, typed, privileged=True):
                 rows.setdefault(word, entry['help'])
         if status in ('incomplete', 'ok'):
             index = _position(tokens, words)
-            if index is not None and index < len(tokens) and _keyword(tokens[index].strip('[]')) is None:
-                name = tokens[index].strip('[]').split('|')[0]
-                shown, text = PLACEHOLDERS.get(name, (name, entry['help']))
-                if name == 'PORT.N':
-                    continue
-                if name == 'PORT':
-                    for label in vendor_config.port_names(node).values():
-                        rows.setdefault(vendor_config.ios_name(label) if syntax_of(node) == 'ios' else label, 'Interface')
-                else:
-                    rows.setdefault(shown, text)
+            while index is not None and index < len(tokens):  # the value to type next, past the options (« [0|7] »)
+                if _keywords_of(tokens[index]) is None:
+                    name = tokens[index].strip('[]').split('|')[0]
+                    shown, text = PLACEHOLDERS.get(name, (name, entry['help']))
+                    if name == 'PORT.N':
+                        break
+                    if name == 'PORT':
+                        for label in vendor_config.port_names(node).values():
+                            rows.setdefault(vendor_config.ios_name(label) if syntax_of(node) == 'ios' else label, 'Interface')
+                    else:
+                        rows.setdefault(shown, text)
+                if not tokens[index].startswith('['):
+                    break
+                index += 1
     if not rows and not complete:
         return '% Unrecognized command'
     width = max([len(k) for k in rows] + [4]) + 2
@@ -1288,13 +1420,13 @@ def _position(tokens, words):
     """The index of the token right after WORDS in one syntax, following its simplest path (None if it does not fit)."""
     i = 0
     for word in words:
-        while i < len(tokens) and tokens[i].startswith('[') and not (_keyword(tokens[i].strip('[]')) or [None])[0] == word:
+        while i < len(tokens) and tokens[i].startswith('[') and word.lower() not in (_keywords_of(tokens[i]) or []):
             if len(words) and i + 1 < len(tokens):
                 break
             i += 1
         if i >= len(tokens):
             return None
-        keyword = _keyword(tokens[i].strip('[]'))
+        keyword = _keywords_of(tokens[i])
         if keyword is not None and word.lower() not in keyword:
             return None
         if tokens[i].strip('[]') in GREEDY:
