@@ -92,7 +92,15 @@ def vrp_view_header(context, label):
 TARGETED = {'ping': 'ping 192.0.2.1', 'traceroute': 'traceroute 192.0.2.1', 'tracert': 'tracert 192.0.2.1',
             'pathping': 'pathping 192.0.2.1', 'nslookup': 'nslookup www.lab.local', 'telnet': 'telnet 192.0.2.1',
             'ssh': 'ssh -l admin 192.0.2.1', 'curl': 'curl http://192.0.2.1/', 'wget': 'wget -qO- http://192.0.2.1/'}
-IOS_PLAIN = ('Command rejected', 'Default VLAN ')  # IOS prints these refusals as they are, without « % »
+def windows_unknown(command):
+    """What cmd.exe says of a command it does not know, then what this Windows PC knows."""
+    return (f"'{command.split()[0]}' n’est pas reconnu en tant que commande interne\nou externe, un programme exécutable ou "
+            'un fichier de commandes.\n(Network LABS : ipconfig, ping, tracert, pathping, nslookup, netstat, route print, '
+            'arp -a, netsh, telnet, ssh, curl, hostname, ver, cls, exit · « help » : la liste.)')
+
+
+IOS_PLAIN = ('Command rejected', 'Default VLAN ', 'Bad mask ', 'Not a valid host address - ')  # IOS prints these
+# refusals as they are, without « % »
 
 
 def ios_error(message):
@@ -1143,6 +1151,12 @@ class Console(JunosConsole):
         current = self.node(spec)
         if wanted == current:
             return 'Aucun changement.'
+        from .spec import validate
+        try:  # a change the project itself refuses is said as it is: saving and restarting would not take it either
+            validate(dict(spec, nodes=[wanted if n['name'] == self.name else n for n in spec['nodes']]))
+        except ValueError as error:
+            return '% ' + str(error).replace('\n', '\n% ')
+        stopped = hasattr(manager, 'query_node')  # the lab is stopped: the CLI writes into the project
         if wanted.get('firewall') != current.get('firewall'):
             manager.configure_firewall(self.name, wanted['firewall'])
             current = dict(current, firewall=wanted['firewall'])
@@ -1151,14 +1165,18 @@ class Console(JunosConsole):
             try:
                 manager.configure_routing(self.name, wanted)
             except ValueError as error:
+                if stopped:
+                    return '% ' + str(error)
                 return '% Pas applicable à chaud : ' + str(error) + ' (l’atelier : Enregistrer puis redémarrer).'
-        if hasattr(manager, 'query_node'):  # the lab is stopped: the CLI wrote into the project
+        if stopped:
             return 'Enregistré dans le projet (appliqué au ▶ Démarrer).'
         return 'Appliqué au nœud en marche (relu dans la micro-VM).'
 
     # ---- host shell ----
 
     def host(self, command, low):
+        if self.windows and low.split()[0] in ('traceroute', 'wget', 'ip', 'ifconfig'):  # Linux's commands: cmd.exe knows none
+            return windows_unknown(command)
         from .service_commands import host as service_command
         served = service_command(self, command)  # nslookup, ping NAME, curl, wget -qO-, logread
         if served is not None:
@@ -1208,17 +1226,19 @@ class Console(JunosConsole):
             from .pc_net import route_linux
             return route_linux(self.query('routes'), numeric=False) if not self.windows else \
                 'route : « route print » affiche la table de routage de ce PC.'
+        if self.windows and words[0] == 'route':  # Windows knows route add / delete: not taken by the lab (yet)
+            return ('Network LABS : « route ' + ' '.join(words[1:2]) + ' » n’est pas pris en charge sur ce PC ; « route print » '
+                    'affiche la table, la passerelle se règle avec « netsh interface ip set address "Ethernet" static A.B.C.D '
+                    'MASQUE PASSERELLE ».')
         if words == ['hostname']:
             return self.name
         if words[0] in TARGETED and all(w.startswith(('-', '/')) or w.isdigit() for w in words[1:]):
             raise ValueError(f'{words[0]} : la destination manque (par exemple : {TARGETED[words[0]]}).')  # not « unknown command »
-        if self.windows:  # as cmd.exe says it, then what this PC knows
-            return (f"'{command.split()[0]}' n’est pas reconnu en tant que commande interne\nou externe, un programme exécutable ou "
-                    'un fichier de commandes.\n(Network LABS : ipconfig, ping, tracert, pathping, nslookup, netstat, route print, '
-                    'arp -a, netsh, telnet, ssh, curl, hostname, ver, cls, exit · « help » : la liste.)')
-        raise ValueError(f'{words[0]}: commande non disponible (ping, traceroute, tracert, pathping, nslookup, ipconfig [/all|/renew|'
-                         '/release], netstat [-a|-n|-r|-e|-s], route print, netsh, arp -a, ip addr, ip route, ip neigh, curl, '
-                         'wget -qO-, logread, hostname, exit).')
+        if self.windows:
+            return windows_unknown(command)
+        raise ValueError(f'{words[0]}: commande non disponible (ping, traceroute, tracert, nslookup, ip addr, ip route, ip link, '
+                         'ip neigh, ifconfig, route [-n], netstat, ipconfig [/all], arp -a, telnet, ssh, curl, wget -qO-, logread, '
+                         'hostname, clear, exit · « help » : la liste).')
 
     def host_change(self, words):
         """ip addr add|del A.B.C.D/N dev ethX, ip route add|del default|NET/N via A.B.C.D: applied to the running host."""

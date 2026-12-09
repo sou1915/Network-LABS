@@ -135,6 +135,29 @@ class CcnaTest(unittest.TestCase):
         self.run_lines(sw, 'ip host www.lab.local 192.0.2.80', 'end')
         self.assertEqual(self.node('SW1')['cli_config']['global'], ['ip host www.lab.local 192.0.2.80'])
 
+    def test_an_address_no_port_takes_is_refused_in_ios_own_words_and_the_port_keeps_its_own(self):
+        r1 = self.console('R1')
+        self.run_lines(r1, 'en', 'conf t', 'int g0/0/0')
+        for line, reply in (('ip address 192.168.1.0 255.255.255.0', 'Bad mask /24 for address 192.168.1.0'),  # the network's
+                            ('ip address 192.168.1.255 255.255.255.0', 'Bad mask /24 for address 192.168.1.255'),  # its broadcast
+                            ('ip address 172.20.100.96 255.255.255.252', 'Bad mask /30 for address 172.20.100.96'),
+                            ('ip address 192.168.0.65 255.255.255.196', 'Bad mask 0xFFFFFFC4 for address 192.168.0.65'),
+                            ('ip address 127.0.0.1 255.0.0.0', 'Not a valid host address - 127.0.0.1'),
+                            ('ip address 224.0.0.5 255.255.255.0', 'Not a valid host address - 224.0.0.5'),
+                            ('ip address 0.0.0.0 0.0.0.0', 'Not a valid host address - 0.0.0.0'),
+                            ('ip address 10.9.9.1 255.255.255.0 secondary',
+                             '% Adresse secondaire (secondary) : une seule adresse IPv4 par port dans le lab ; '
+                             'utiliser un autre port ou une sous-interface.')):
+            with self.subTest(line=line):
+                self.assertEqual(r1.line(line), reply)
+        typed = 'R1(config-if)#ip address 10.9.9.1 255.255.255.0 '
+        self.assertEqual(r1.line('ip address 10.9.9.1 255.255.255.0 bogus'),
+                         ' ' * len(typed) + "^\n% Invalid input detected at '^' marker.")
+        self.run_lines(r1, 'end')
+        self.assertEqual(self.node('R1')['interfaces']['eth0'], '192.168.1.1/24')  # none of them replaced it
+        self.run_lines(r1, 'conf t', 'int g0/0/1', 'ip address 192.168.2.0 255.255.255.254', 'end')  # a /31 has no such address
+        self.assertEqual(self.node('R1')['interfaces']['eth1'], '192.168.2.0/31')
+
     def test_trunk_allowed_vlans_add_remove_except_none_and_show_run_interface(self):
         sw = self.console('SW1')
         self.assertTrue(sw.line('show run int fa0/3').endswith("% Invalid input detected at '^' marker."))  # privileged EXEC only

@@ -346,6 +346,9 @@ class ConsoleWindow:
         """« ? » as on IOS: printed after the line, the answer below, then the prompt and the same line again."""
         if self.busy or not self.started or self.paging is not None:
             return 'break'
+        if self.secret():  # at « Password: » a ? is part of the password, not a question
+            self.hidden += '?'
+            return 'break'
         text = self.typed()
         self.write('?\n')
         self.send({'op': 'line', 'session': self.session, 'node': self.node, 'text': text + '?'},
@@ -368,14 +371,18 @@ class ConsoleWindow:
         return 'break'
 
     def control_z(self, event=None):
-        if self.busy or not self.started:
+        if self.paging is not None:
+            return self.page('Control-z')  # ends the listing, as any key but space and Return (it left the pager open)
+        if self.busy or not self.started or self.secret():
             return 'break'
         self.write('^Z\n')
         self.send({'op': 'line', 'session': self.session, 'node': self.node, 'text': 'end'}, self.answered)
         return 'break'
 
     def recall(self, step):
-        if not self.history or not self.started or self.busy:
+        if self.paging is not None:
+            return self.page('Up' if step < 0 else 'Down')  # ends the listing, as any key but space and Return
+        if not self.history or not self.started or self.busy or self.secret():  # (a past command shown at « Password: »)
             return 'break'
         self.position = max(0, min(len(self.history), self.position + step))
         self.set_typed(self.history[self.position] if self.position < len(self.history) else '')

@@ -221,6 +221,12 @@ def validate(node):
     if not isinstance(value, dict) or set(value) - {'hostname', 'global', 'interfaces', 'blocks', 'startup'}:
         raise ValueError('cli_config: hostname, global, interfaces, blocks, startup.')
     full = dict(_empty(), **value)
+    blocks = full['blocks']  # (a hand-edited file: each part of the right type before its lines are read)
+    if not (isinstance(full['global'], list) and isinstance(full['interfaces'], dict)
+            and all(isinstance(lines, list) for lines in full['interfaces'].values()) and isinstance(blocks, list)
+            and all(isinstance(b, dict) and set(b) == {'header', 'lines'} and isinstance(b['lines'], list) for b in blocks)
+            and (full['hostname'] is None or isinstance(full['hostname'], str))):
+        raise ValueError('cli_config: global [lines], interfaces {port: [lines]}, blocks [{header, lines}], hostname text.')
     lines = list(full['global']) + [l for ls in full['interfaces'].values() for l in ls] + \
         [b['header'] for b in full['blocks']] + [l for b in full['blocks'] for l in b['lines']]
     if len(lines) > LIMIT_LINES or any(not isinstance(l, str) or not l.isprintable() or len(l) > LIMIT_TEXT for l in lines):
@@ -235,7 +241,8 @@ def validate(node):
     defaults = ({'header': 'line con 0', 'lines': []}, {'header': 'line vty 0 4', 'lines': ['login']})
     vlans = set(node.get('vlans') or [])
     full['blocks'] = [b for b in full['blocks'] if b not in defaults  # what IOS shows when nothing was configured
-                      and not (b['header'].startswith('vlan ') and (not b['lines'] or int(b['header'][5:]) not in vlans))]
+                      and not (b['header'].startswith('vlan ') and (not b['lines'] or not b['header'][5:].isdigit()
+                                                                 or int(b['header'][5:]) not in vlans))]
     empty = not (full['hostname'] or full['global'] or full['interfaces'] or full['blocks'] or full['startup'])
     node['cli_config'] = None if empty else full  # nothing beyond the model: no stored configuration
 

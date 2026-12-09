@@ -19,6 +19,47 @@ def addresses(node):
             **{name: svi['address'] for name, svi in node.get('svis', {}).items()}}
 
 
+# The ranges no port holds: Linux takes such an address on a port, then every other device drops what it sends (a
+# « martian » source); a router refuses them.
+SPECIAL = ((ipaddress.IPv4Network('0.0.0.0/8'), 'réservée à « ce réseau » (0.0.0.0/8)'),
+           (ipaddress.IPv4Network('127.0.0.0/8'), 'de boucle locale (127.0.0.0/8), propre à chaque équipement'),
+           (ipaddress.IPv4Network('224.0.0.0/4'), 'de multidiffusion (224.0.0.0/4)'),
+           (ipaddress.IPv4Network('255.255.255.255/32'), 'de diffusion générale'),
+           (ipaddress.IPv4Network('240.0.0.0/4'), 'réservée (240.0.0.0/4)'))
+
+
+def special(ip):
+    """Why no port holds IP (a reserved, loopback, multicast or broadcast range), or None for an address a device holds."""
+    return next((why for network, why in SPECIAL if ip in network), None)
+
+
+def edge(held):
+    """'réseau' or 'diffusion' when the port's address is its network's own address or its broadcast, else None.
+    A /31 (two routers, RFC 3021) and a /32 have no such address."""
+    network = held.network
+    if network.prefixlen > 30 or held.ip not in (network.network_address, network.broadcast_address):
+        return None
+    return 'réseau' if held.ip == network.network_address else 'diffusion'
+
+
+def check_hosts(node):
+    """Each port's address is one a device holds: neither its network's own address nor its broadcast (a router refuses
+    them, a PC answers the broadcast as a broadcast), nor one of the ranges no port carries."""
+    for address in addresses(node).values():
+        if not address:
+            continue
+        held = ipaddress.IPv4Interface(address)
+        why = special(held.ip)
+        if why:
+            raise ValueError(f'{node["name"]} : {held.ip} est une adresse {why} ; aucun port ne la prend. '
+                             'Prendre une adresse privée (10.x.x.x, 172.16 à 172.31.x.x ou 192.168.x.x).')
+        kind = edge(held)
+        if kind:
+            what = 'l’adresse du réseau' if kind == 'réseau' else 'l’adresse de diffusion du réseau'
+            raise ValueError(f'{node["name"]} : {held.ip} est {what} {held.network}, pas celle d’un équipement : '
+                             f'prendre une adresse de {held.network[1]} à {held.network[-2]}.')
+
+
 def validate_lan(node):
     from .ipv6 import validate_node
     validate_node(node)

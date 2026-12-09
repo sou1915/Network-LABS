@@ -684,6 +684,17 @@ class WorkbenchGUITests(unittest.TestCase):
         window.commit_edit(edit.add_node(window.manifest(),name='PC3',role='host',rootfs='/tmp/rootfs'))
         window.connect_dialog('SW1','PC3');win=dialog();button(win,'Connecter au brouillon').invoke();self.root.update()
         self.assertIn([['SW1','eth2'],['PC3','eth0']],window.manifest()['links'])
+        window.add_device_dialog()
+        win = dialog()
+        ports = win.winfo_children()[0].grid_slaves(row=3, column=1)[0]
+        ports.delete(0, 'end')
+        ports.insert(0, 'deux')
+        before = window.manifest()
+        with patch.object(window, 'error') as error:
+            button(win, 'Ajouter au brouillon').invoke()
+        self.assertEqual(str(error.call_args.args[0]), 'Ports « deux » : un nombre entier, de 1 à 16.')
+        self.assertEqual(window.manifest(), before)
+        win.destroy()
 
     def test_device_form_invalid_stale_and_successful_apply(self):
         window=self.window;window.choose_node('PC2');self.root.update();window.load_config(force=True)

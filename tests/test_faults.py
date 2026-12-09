@@ -68,5 +68,8 @@ class PanneTabTest(unittest.TestCase):
             window.commit_edit(vendor_config.apply(window.editing_spec(), 'R1', 'ip route 198.51.100.0 255.255.255.0 203.0.113.2'))
             window.check_mission()
             self.assertTrue(window.mission_score.get().startswith('1 / 3'))
+            window.editor.insert('1.0', '{')  # the JSON tab left unreadable: said so, not « load the lab first »
+            self.assertFalse(window.check_mission())
+            self.assertIn('Le projet ne se lit plus (onglet Équipements · JSON)', window.mission_status.get())
         finally:
             root.destroy()

@@ -163,7 +163,7 @@ class TopologyEditing:
                 values['rootfs'].set(path)
         ttk.Button(form,text='Parcourir…',command=browse,style='Native.TButton').grid(row=2,column=2)
         hint=('Linux natif · pare-feu : trafic transitant bloqué par défaut.\n'
-              'Micro-VM : 1 à 4 ports, une IPv4/préfixe par port séparées par des virgules, ou « dhcp ».')
+              'Micro-VM : 1 à 16 ports, une IPv4/préfixe par port séparées par des virgules, ou « dhcp ».')
         if model:
             info=model_info(model)
             win.title('Ajouter · '+info['brand']+' '+info['model'])
@@ -174,6 +174,8 @@ class TopologyEditing:
             try:
                 current=self.editing_spec()
                 field=lambda key:values[key].get().strip()
+                if not field('ports').isdecimal():
+                    raise ValueError(f'Ports « {field("ports")} » : un nombre entier, de 1 à 16.')
                 if field('runtime')=='firecracker':
                     result=topology_edit.add_microvm_node(current,name=field('name'),role=field('role'),kernel=field('kernel'),
                                                           disk=field('disk'),ports=int(field('ports')),addresses=field('address'),

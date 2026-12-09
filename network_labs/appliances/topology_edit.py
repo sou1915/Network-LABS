@@ -1,7 +1,33 @@
 """Atomic offline topology edits, validated by the native manifest grammar."""
 import copy
 import ipaddress
+import re
 from .spec import validate
+
+
+def typed_address(text, label='Adresse', example='192.168.1.10'):
+    """An IPv4 address typed in a form, said in French when it is not one (Python's own reasons are English)."""
+    try:
+        return str(ipaddress.IPv4Address(text.strip()))
+    except ValueError:
+        raise ValueError(f'{label} « {text.strip()} » : pas une adresse IPv4. Quatre nombres de 0 à 255 séparés par des points, '
+                         f'par exemple {example}.') from None
+
+
+def typed_interface(text):
+    """A port's address typed in a form, as the project keeps it ('10.0.0.10/24'): a.b.c.d/n, a.b.c.d/255.255.255.0 or
+    « a.b.c.d 255.255.255.0 ». A mask is asked for: without one the address would be a /32, a network of itself alone."""
+    text = re.sub(r'\s*/\s*', '/', ' '.join(text.split()))
+    if not text:
+        return ''
+    address, _, mask = (text if '/' in text else text.replace(' ', '/', 1)).partition('/')
+    typed_address(address, example='192.168.1.10/24')
+    if not mask:
+        raise ValueError(f'{address} : il manque le masque. Écrire par exemple {address}/24 (masque 255.255.255.0).')
+    try:
+        return str(ipaddress.IPv4Interface(f'{address}/{mask}'))
+    except ValueError:
+        raise ValueError(f'« {mask} » : pas un masque. De /0 à /32 (par exemple /24), ou en points (255.255.255.0).') from None
 
 
 def add_node(spec, *, name, role, rootfs, ports=1, address='',firewall=None,model=None):
@@ -10,8 +36,11 @@ def add_node(spec, *, name, role, rootfs, ports=1, address='',firewall=None,mode
         raise ValueError('Création graphique : poste Linux, switch ou routeur OCI.')
     if type(ports) is not int or not 1<=ports<=16:
         raise ValueError('Choisir entre 1 et 16 interfaces.')
+    if role == 'switch' and address.strip():
+        raise ValueError(f'{name} : les ports d’un switch n’ont pas d’adresse IP ; laisser le champ vide '
+                         '(une adresse de gestion se met sur une interface VLAN).')
     draft['nodes'].append({'name':name,'role':role,'runtime':'oci','rootfs':rootfs,
-                           'interfaces':{f'eth{i}':address if i==0 else '' for i in range(ports)}})
+                           'interfaces':{f'eth{i}':typed_interface(address) if i==0 else '' for i in range(ports)}})
     if firewall is not None:
         draft['nodes'][-1]['firewall']=copy.deepcopy(firewall)
     if model:
@@ -46,7 +75,7 @@ def add_microvm_node(spec, *, name, role, kernel, disk, ports=1, addresses='', m
     elif not text:
         node['interfaces'] = {f'eth{i}': '' for i in range(ports)}  # unconfigured, as a new device: set from its terminal
     else:
-        values = [value.strip() for value in text.split(',')]
+        values = [typed_interface(value) for value in text.split(',')]
         if len(values) != ports:
             raise ValueError(f'Donner une adresse IPv4/préfixe par interface ({ports}) ou rien, séparées par des virgules, '
                              'ou « dhcp ».')
@@ -70,14 +99,16 @@ def connect(spec, a, b):
 def disconnect(spec, a, b):
     draft=copy.deepcopy(spec);endpoints={tuple(a),tuple(b)}
     matches=[link for link in draft['links'] if {tuple(e) for e in link}==endpoints]
-    if len(matches)!=1:raise ValueError('Le câble sélectionné ne correspond plus au brouillon.')
+    if len(matches)!=1:
+        raise ValueError('Le câble sélectionné ne correspond plus au brouillon.')
     draft['links'].remove(matches[0])
     return validate(draft)
 
 
 def remove_node(spec, name):
     draft=copy.deepcopy(spec)
-    if not any(n['name']==name for n in draft['nodes']):raise ValueError('Équipement absent du brouillon.')
+    if not any(n['name']==name for n in draft['nodes']):
+        raise ValueError('Équipement absent du brouillon.')
     draft['nodes']=[n for n in draft['nodes'] if n['name']!=name]
     draft['links']=[link for link in draft['links'] if all(e[0]!=name for e in link)]
     if 'external' in draft:
@@ -143,9 +174,11 @@ def configure_node(spec,name,*,new_name,port,address,gateway,enabled):
         for entry in draft.get('external',[]):
             if entry['node']==name:
                 entry['node']=new_name
-    node['interfaces'][port]=address
-    if gateway:node['gateway']=gateway
-    else:node.pop('gateway',None)
+    node['interfaces'][port]=typed_interface(address)
+    if gateway.strip():
+        node['gateway']=typed_address(gateway,'Passerelle','192.168.1.1')
+    else:
+        node.pop('gateway',None)
     if not guest:
         shutdown=[p for p in node.get('shutdown',[]) if p!=port]
         if not enabled:

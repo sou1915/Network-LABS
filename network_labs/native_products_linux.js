@@ -305,6 +305,10 @@
   function openWin(kind, data = {}) {
     const v = V();
     v.fly = null;
+    if (!SIZES[kind]) {  // an app the lab draws no window for (the text editor): said so, the desktop stays as it was
+      render();
+      return later(APPS[kind] ? APPS[kind].label() : kind);
+    }
     const existing = SINGLE.has(kind) && v.wins.find(x => x.kind === kind);
     if (existing) {
       Object.assign(existing, data, {min: false});

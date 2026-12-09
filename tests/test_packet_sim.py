@@ -88,6 +88,23 @@ class PacketSimTest(unittest.TestCase):
         self.assertEqual((last['kind'], last['to']), ('DROP', 'R1'))
         self.assertEqual(last['drop'], 'R1 n’a aucune route vers 203.0.113.9')
 
+    def test_a_loopback_ping_answers_on_the_device_itself(self):
+        """127.0.0.0/8 is the device's own, on a PC (Linux, Windows) as in the lab's guests: no frame leaves it, even with a
+        default route, and the terminals print the replies (the first test a student makes of a PC's stack)."""
+        from network_labs.appliances.network_model import Model
+        spec = router_on_a_stick_example('/k', '/d')
+        model = Model(spec)
+        self.assertEqual(model.ping('VM1', '127.0.0.1'), (True, 'VM1 (retour VM1)'))
+        self.assertTrue(model.ping('R1', '127.8.9.10')[0])  # the whole /8
+        self.assertEqual(model.trace('VM1', '127.0.0.1'), {'hops': ['127.0.0.1'], 'reached': True, 'why': None})
+        self.assertEqual(simulate(spec, 'VM1', '127.0.0.1'), {'events': [], 'ok': True, 'why': None})
+        from network_labs.appliances import guest_console
+        from network_labs.appliances.draft_lab import DraftLab
+        draft = DraftLab(lambda: spec, lambda changed: None)
+        reply = guest_console.Console(spec['name'], 'VM1', lambda _: draft).line('ping -c 1 127.0.0.1')
+        self.assertIn('64 bytes from 127.0.0.1: seq=0 ttl=64', reply)
+        self.assertIn('1 packets transmitted, 1 packets received, 0% packet loss', reply)
+
 
 @unittest.skipUnless(os.environ.get('DISPLAY'), 'GUI requires X display')
 class SimulationWindowTest(unittest.TestCase):
@@ -117,6 +134,28 @@ class SimulationWindowTest(unittest.TestCase):
                 sim.step_forward()
             sim.finish()
             self.assertIn('Ping réussi', sim.status.get())
+        finally:
+            root.destroy()
+
+    def test_a_source_deleted_while_the_panel_is_open_is_said_and_the_lists_follow_the_project(self):
+        import tkinter as tk
+        from network_labs.__main__ import App
+        root = tk.Tk()
+        try:
+            window = App(root).open_native_lab()
+            window.load_spec(router_on_a_stick_example('/k', '/d'))
+            root.update()
+            sim = window.open_simulation('VM1', '198.51.100.10')
+            window.nodes.selection_set('VM1')
+            window.delete_selected()
+            root.update()
+            sim.load()  # VM1 still chosen: was a KeyError the student never saw
+            self.assertEqual(sim.status.get(), 'Impossible : VM1 n’est plus dans le projet : choisir une autre source.')
+            root.tk.call(sim.source.cget('postcommand'))  # the list, as it opens, is the project's devices now
+            self.assertNotIn('VM1', sim.source['values'])
+            self.assertIn('SW1', sim.source['values'])
+            root.tk.call(sim.destination.cget('postcommand'))
+            self.assertFalse(any(value.startswith('VM1 ·') for value in sim.destination['values']))
         finally:
             root.destroy()
 

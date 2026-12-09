@@ -153,7 +153,11 @@ def simulate(spec, source, destination, arp=True):
     {'step', 'kind' (ARP | ICMP), 'what', 'from', 'from_port', 'to', 'to_port', 'tag', 'layers': {...}, 'arrival'},
     events of one step moving together (a flooded broadcast); a dropped packet ends with an event whose 'drop' says why."""
     model, fabric = Model(spec), _Fabric(spec)
+    if source not in model.nodes:  # (a device removed or renamed while the simulation panel showed it)
+        raise ValueError(f'{source} n’est plus dans le projet : choisir une autre source.')
     destination = ipaddress.IPv4Address(destination)
+    if destination.is_loopback:  # answered by the device itself: no frame on a cable, as a ping of its own address
+        return {'events': [], 'ok': True, 'why': None}
     address = model.source_address(source, destination)
     events, cache, step = [], set(), [0]
     if address is None:

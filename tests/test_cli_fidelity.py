@@ -60,6 +60,29 @@ class TerminalTest(unittest.TestCase):
                                            'ou externe, un programme exécutable ou un fichier de commandes.'))
         self.assertIn('C:\\>', console.line('?').splitlines()[0])  # the help names the Command Prompt, not a Linux shell
 
+    def test_each_pc_answers_only_its_own_systems_commands(self):
+        windows = self.console('PC1')
+        for line in ('traceroute 192.168.1.1', 'traceroute', 'wget -qO- http://192.168.1.1/', 'ip addr add 192.168.1.10/24 dev eth0',
+                     'ip route add default via 192.168.1.1'):  # Linux's: cmd.exe knows none of them
+            with self.subTest(line=line):
+                self.assertTrue(windows.line(line).startswith(f"'{line.split()[0]}' n’est pas reconnu en tant que commande interne"))
+        self.assertEqual(self.node('PC1')['interfaces']['eth0'], '')
+        self.assertTrue(windows.line('route add 10.9.0.0 mask 255.255.0.0 192.168.1.1').startswith(
+            'Network LABS : « route add » n’est pas pris en charge sur ce PC ; « route print » affiche la table'))
+        self.node('PC1').pop('model')
+        self.box['spec'] = validate(self.box['spec'])
+        linux = self.console('PC1')
+        self.assertEqual(linux.line('ip addr add 192.168.1.10/24 dev eth0'), '')
+        # A change the project refuses is said as it is, not as « save, then restart »: that would not take it either.
+        self.assertEqual(linux.line('ip route add default via 192.168.1.255'),
+                         '% PC1 : la passerelle 192.168.1.255 est l’adresse de diffusion du réseau 192.168.1.0/24 : '
+                         'donner l’adresse du routeur de ce réseau.')
+        with self.assertRaises(ValueError) as refused:  # the list names what this Linux PC answers, not Windows' commands
+            linux.line('route print')
+        self.assertTrue(str(refused.exception).startswith('route: commande non disponible (ping, traceroute, tracert, nslookup, '))
+        self.assertNotIn('netsh', str(refused.exception))
+        self.assertNotIn('/renew', str(refused.exception))
+
     def test_help_writes_the_devices_own_prompt(self):
         self.assertEqual(command_catalogue.own_prompts('au démarrage (R1>) ; « enable » donne R1#', 'Branch'),
                          'au démarrage (Branch>) ; « enable » donne Branch#')

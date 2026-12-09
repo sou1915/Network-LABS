@@ -23,9 +23,24 @@ def load():
     if not isinstance(data, dict):
         return {'missions': {}, 'paths': {}, 'seen': []}
     missions = data.get('missions') if isinstance(data.get('missions'), dict) else {}
+    missions = {key: _entry(value) for key, value in missions.items() if isinstance(value, dict)}
     paths = data.get('paths') if isinstance(data.get('paths'), dict) else {}
     seen = [v for v in data.get('seen', []) if isinstance(v, str)] if isinstance(data.get('seen'), list) else []
     return {'missions': missions, 'paths': {k: v for k, v in paths.items() if isinstance(v, str)}, 'seen': seen}
+
+
+COUNTS = ('best', 'total', 'tries', 'hints')
+
+
+def _entry(entry):
+    """A mission's saved result with its damaged fields left out, each then taking its default as for a new mission (a
+    « hints » that is not a number stopped the workbench from opening)."""
+    kept = {key: entry[key] for key in COUNTS if type(entry.get(key)) is int and entry[key] >= 0}
+    if type(entry.get('solved')) is bool:
+        kept['solved'] = entry['solved']
+    if isinstance(entry.get('last'), str):
+        kept['last'] = entry['last']
+    return kept
 
 
 def _save(data):

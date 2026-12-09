@@ -10,7 +10,32 @@ from .native_models import port_names
 from .vendor_config import (
     _acl_address, _bgp_finish, _bgp_neighbor, _bgp_network, _bgp_policy, _delete_route, _ios_pools, _is_ipv4,
     _mask_of_wildcard, _network, _ospf_area, _ospf_enabled, _ospf_finish, _ospf_network, _ospf_policy, _port,
-    _prefix, _set_address, _upsert_route, _wildcard, ios_name, routes)
+    _prefix, _set_address, _upsert_route, _wildcard, dialect, ios_name, routes)
+
+
+def _address(node, words):
+    """The prefix an « ip address » line gives a port (one per port in the lab: a « secondary » would replace it). IOS
+    refuses, in its own words and without « % », a mask whose bits are not contiguous, the network's own address or its
+    broadcast, and an address no port holds; the other brands' wording is not known here, the lab's check says it."""
+    extra = words[3 if '/' in words[2] else 4:]
+    if extra == ['secondary']:
+        raise ValueError('Adresse secondaire (secondary) : une seule adresse IPv4 par port dans le lab ; '
+                         'utiliser un autre port ou une sous-interface.')
+    if extra:  # (the console shows IOS's « ^ » under it: the catalogue does not know the word either)
+        raise ValueError(f'ip address : « {extra[0]} » en trop après le masque.')
+    if '/' in words[2] or dialect(node) != 'ios':
+        return _prefix(words[2]) if '/' in words[2] else _prefix(words[2], words[3])
+    from .lan import edge, special
+    ip, mask = ipaddress.IPv4Address(words[2]), int(ipaddress.IPv4Address(words[3]))
+    host_bits = ~mask & 0xFFFFFFFF
+    if host_bits & (host_bits + 1):
+        raise ValueError(f'Bad mask 0x{mask:08X} for address {ip}')
+    held = ipaddress.IPv4Interface(_prefix(words[2], words[3]))
+    if special(ip):
+        raise ValueError(f'Not a valid host address - {ip}')
+    if edge(held):
+        raise ValueError(f'Bad mask /{held.network.prefixlen} for address {ip}')
+    return str(held)
 
 
 def _switchport_lines(switchport):
@@ -391,7 +416,7 @@ class IOS:
         if self.port in (node.get('svis') or {}):
             svi = node['svis'][self.port]
             if low.startswith('ip address '):
-                svi['address'] = _prefix(words[2]) if '/' in words[2] else _prefix(words[2], words[3])
+                svi['address'] = _address(node, words)
             elif low == 'no ip address':
                 svi['address'] = ''
             elif low in ('shutdown', 'no shutdown'):
@@ -407,7 +432,7 @@ class IOS:
                 sub['vlan'] = vlan_id(match[1])
                 return
             if low.startswith('ip address '):
-                sub['address'] = _prefix(words[2]) if '/' in words[2] else _prefix(words[2], words[3])
+                sub['address'] = _address(node, words)
                 return
             if low == 'no ip address':
                 sub['address'] = ''
@@ -416,7 +441,7 @@ class IOS:
                 return
             raise ValueError('Sous-interface : encapsulation dot1Q <vlan>, ip address, description.')
         if low.startswith('ip address '):
-            return _set_address(node, self.port, _prefix(words[2]) if '/' in words[2] else _prefix(words[2], words[3]))
+            return _set_address(node, self.port, _address(node, words))
         match = re.fullmatch(r'(no )?ip access-group (\S+) (in|out)', low)
         if match:
             if match[3] == 'out':

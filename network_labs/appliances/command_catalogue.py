@@ -76,7 +76,8 @@ _IOS_COMMON = [
      ['ip route 10.99.0.0 255.255.0.0 192.0.2.254', 'no ip route 10.99.0.0 255.255.0.0'], 'S'),
 ]
 _IOS_L3 = [
-    ('Interfaces', 'config-if', 'ip address A.B.C.D MASQUE', 'Adresse IPv4 du port.',
+    ('Interfaces', 'config-if', 'ip address A.B.C.D MASQUE [secondary]',
+     'Adresse IPv4 du port (une par port dans le lab : « secondary » est refusé, la première adresse reste).',
      ['interface {p0}', 'ip address {ip0} {mask0}'], 'RF'),
     ('Interfaces', 'config', 'interface PORT.N', 'Sous-interface 802.1Q (routeur sur un lien, inter-VLAN).',
      ['interface {p2}.10', 'encapsulation dot1Q 10', 'ip address 10.10.0.1 255.255.255.0'], 'RF'),
@@ -157,7 +158,8 @@ _IOS_SWITCH = [
     ('VLAN', 'config', 'vlan N', 'Créer le VLAN N (mode config-vlan : name).', ['vlan 30'], 'S'),
     ('Gestion', 'config', 'interface vlan N', 'L’interface de gestion du switch (éteinte au départ : no shutdown).',
      ['interface vlan 1', 'ip address 192.0.2.250 255.255.255.0', 'no shutdown'], 'S'),
-    ('Gestion', 'config-if', 'ip address A.B.C.D MASQUE', 'L’adresse de gestion du switch (sur interface vlan N).',
+    ('Gestion', 'config-if', 'ip address A.B.C.D MASQUE [secondary]',
+     'L’adresse de gestion du switch (sur interface vlan N ; une seule : « secondary » est refusé).',
      ['interface vlan 1', 'ip address 192.0.2.250 255.255.255.0'], 'S'),
     ('Gestion', 'config', 'no interface vlan N', 'Supprimer l’interface de gestion.', ['interface vlan 1', 'no interface vlan 1'], 'S'),
     ('VLAN', 'config', 'no vlan N', 'Supprimer le VLAN N.', ['vlan 30', 'no vlan 30'], 'S'),
