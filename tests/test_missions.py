@@ -1,4 +1,5 @@
 """Guided labs: each mission starts unsolved, its solution passes, and the policy evaluator follows iptables order."""
+import json
 import os
 import unittest
 
@@ -130,3 +131,10 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(oct(progress.path().stat().st_mode & 0o777), '0o600')
         progress.path().write_text('{broken')
         self.assertEqual(progress.load(), {'missions': {}, 'paths': {}, 'seen': []})
+        # A damaged entry (« hints » not a number stopped the workbench from opening): its bad fields take their defaults.
+        progress.path().write_text(json.dumps({'missions': {'route-manquante': {'solved': True, 'hints': 'x', 'best': None,
+                                                                                'total': 3, 'tries': [1]},
+                                                            'vlan-oublie': 'solved'}}))
+        self.assertEqual(progress.load()['missions'], {'route-manquante': {'solved': True, 'total': 3}})
+        entry = progress.record('route-manquante', 2, 3, hints=1)
+        self.assertEqual((entry['best'], entry['solved'], entry['hints'], entry['tries']), (2, True, 1, 1))

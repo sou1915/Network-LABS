@@ -79,7 +79,7 @@ def open_project(window, path):
     try:
         with open(path, encoding='utf-8') as handle:
             window.load_spec(json.load(handle), path)
-    except (OSError, ValueError, TypeError, KeyError) as error:
+    except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:  # (RecursionError: JSON nested too deep)
         messagebox.showerror('Network LABS', f'Projet non ouvert : {path}\n{error}', parent=window.window)
 
 

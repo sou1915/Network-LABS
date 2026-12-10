@@ -23,7 +23,9 @@ COMPOUND = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, a
 
 def added_lines(base):
     """{path: {line numbers added in the working tree relative to the merge base with BASE}}."""
-    diff = subprocess.run(['git', 'diff', '--unified=0', '--no-color', base + '...', '--', '*.py'],
+    # --merge-base compares with the files on disk: « BASE... » would compare with the last commit, whose
+    # line numbers no longer match the files read below once they hold uncommitted changes.
+    diff = subprocess.run(['git', 'diff', '--unified=0', '--no-color', '--merge-base', base, '--', '*.py'],
                           capture_output=True, text=True, check=True).stdout
     result, path = {}, None
     for line in diff.splitlines():

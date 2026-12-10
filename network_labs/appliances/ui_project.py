@@ -123,7 +123,8 @@ class ProjectFiles:
             try:
                 self.load_spec(json.loads(Path(path).read_text()),path)
                 self.tabs.select(self.topology_tab)
-            except (OSError,ValueError,TypeError,KeyError) as error:self.error(error)
+            except (OSError,ValueError,TypeError,KeyError,RecursionError) as error:  # (RecursionError: JSON nested too deep)
+                self.error(error)
 
     def save(self,ask=False):
         """Save the project: in its file, or (never saved) in the projects folder by its name, without a dialog."""

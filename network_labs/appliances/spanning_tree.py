@@ -117,7 +117,7 @@ def vlan_list(text):
     found = set()
     for part in text.split(','):
         low, _, high = part.partition('-')
-        if not low.isdigit() or (high and not high.isdigit()):
+        if not low.isdigit() or (high and not high.isdigit()) or not 1 <= int(low) <= int(high or low) <= 4094:
             raise ValueError('Invalid input detected at \'^\' marker.')
         found.update(range(int(low), int(high or low) + 1))
     return found

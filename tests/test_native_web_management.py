@@ -280,3 +280,15 @@ class NativePortalTests(unittest.TestCase):
             self.assertEqual(self.section('VM1','vmresources',config)['status'],400)
             self.assertEqual(self.app.manifest(),before)
         self.assertEqual(self.section('VM1','routing',{'routes':[],'gateway':'','forwarding':True})['status'],400)
+
+    def test_a_list_or_object_where_a_name_is_expected_is_refused_cleanly(self):
+        api = NativeDeviceAPI(self.app)  # (a list as the port, a dict as the section: a TypeError before)
+        revision = api.dispatch('state', {'node': 'PC1'})['revision']
+        address = {'node': 'PC1', 'revision': revision, 'mode': 'static', 'address': '192.168.10.50/24', 'gateway': ''}
+        before = self.app.manifest()
+        for action, payload in (('host_ip', dict(address, port=['eth0'])), ('host_ip', dict(address, port='eth0', mode=['static'])),
+                                ('apply', {'node': 'PC1', 'revision': revision, 'section': {'id': 'routing'}, 'config': {}}),
+                                ('apply', {'node': 'PC1', 'revision': revision, 'section': ['routing'], 'config': {}})):
+            with self.subTest(action=action, payload=payload), self.assertRaises(ValueError):
+                api.dispatch(action, payload)
+        self.assertEqual(self.app.manifest(), before)

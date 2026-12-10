@@ -46,7 +46,8 @@ class SimulationWindow:
         nodes = [n for n in workbench.graph['nodes'] if n['role'] in ('host', 'router', 'firewall', 'switch')]
         names = [n['name'] for n in nodes]
         tk.Label(card, text='Source', bg=PANEL, fg=MUTED, font=(font, 8, 'bold')).grid(row=0, column=0, sticky='w')
-        self.source = ttk.Combobox(card, values=names, width=12, state='readonly', style='Native.TCombobox', font=(font, 9))
+        self.source = ttk.Combobox(card, values=names, width=12, state='readonly', style='Native.TCombobox', font=(font, 9),
+                                   postcommand=lambda: self.source.configure(values=self.devices()))  # as the project is now
         self.source.grid(row=1, column=0, sticky='w', padx=(0, 12))
         if names:
             selected = workbench.nodes.selection() if hasattr(workbench, 'nodes') else ()
@@ -55,7 +56,8 @@ class SimulationWindow:
             self.source.set(selected[0] if selected and selected[0] in hosts else hosts[0] if hosts else names[0])
         tk.Label(card, text='Destination · adresse IP ou équipement', bg=PANEL, fg=MUTED, font=(font, 8, 'bold')).grid(
             row=0, column=1, columnspan=2, sticky='w')  # over the button too: the box's column is no wider than the box
-        self.destination = ttk.Combobox(card, values=self.targets(), width=30, style='Native.TCombobox', font=(font, 9))
+        self.destination = ttk.Combobox(card, values=self.targets(), width=30, style='Native.TCombobox', font=(font, 9),
+                                        postcommand=lambda: self.destination.configure(values=self.targets()))
         self.destination.grid(row=1, column=1, sticky='w', padx=(0, 12))
         ttk.Button(card, text='✉  Ajouter le ping', command=self.load, style='Native.Primary.TButton').grid(row=1, column=2, sticky='w')
         self.legend_box = None
@@ -145,6 +147,10 @@ class SimulationWindow:
         for kind, label in (('ARP', 'ARP'), ('ICMP', 'ICMP'), ('DROP', 'abandon')):
             tk.Label(legend, text='■', bg=background, fg=COLOURS[kind], font=(self.font, 10)).pack(side='left')
             tk.Label(legend, text=label, bg=background, fg=ink, font=(self.font, 8)).pack(side='left', padx=(1, 8))
+
+    def devices(self):
+        """The sources to choose from: the devices of the project as drawn now (added or removed since the panel opened)."""
+        return [n['name'] for n in self.workbench.graph['nodes'] if n['role'] in ('host', 'router', 'firewall', 'switch')]
 
     def targets(self):
         """The destination list: each device with its IPv4 addresses (« WEB · 198.51.100.10 »)."""

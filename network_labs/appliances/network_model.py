@@ -451,7 +451,7 @@ class Model:
     def _nat_in(self, name, port, destination):
         for entry in self.nat(name):
             if (entry['type'] == 'dnat' and entry.get('in') == port and entry.get('protocol', 'any') in ('any', 'icmp')
-                    and destination in ipaddress.IPv4Network(entry['destination'])):
+                    and destination in ipaddress.IPv4Network(entry.get('destination', '0.0.0.0/0'))):
                 return ipaddress.IPv4Address(entry['to'])
         return destination
 
@@ -526,6 +526,10 @@ class Model:
         make it a TCP or UDP connection's first packet (« telnet » is tcp 23), for the access lists on the way. LEGS,
         when given, receives each hop of the request, then of the reply (deliver())."""
         destination = ipaddress.IPv4Address(destination)
+        if source not in self.nodes:  # (a test kept for a device since removed or renamed)
+            return False, f'{source} absent du projet'
+        if destination.is_loopback:  # 127.0.0.0/8 answers on the device itself, never on a cable (Linux, Windows)
+            return True, f'{source} (retour {source})'
         address = self.source_address(source, destination)
         if address is None:
             return False, self.route(source, destination)[2]
@@ -548,7 +552,7 @@ class Model:
         arrives by, if it has a way back to SOURCE; the destination last. A router whose ACL or policy drops the
         probe stays silent."""
         destination = ipaddress.IPv4Address(destination)
-        if self.local(source, destination):
+        if self.local(source, destination) or destination.is_loopback:
             return {'hops': [str(destination)], 'reached': True, 'why': None}
         address = self.source_address(source, destination)
         if address is None:

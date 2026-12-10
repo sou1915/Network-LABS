@@ -282,7 +282,7 @@ def tree_layout(graph,groups=None,spacing=125):
             here+=span
         return here,(sum(hosts)/len(hosts) if hosts else None)
     cursor=0
-    if not top:
+    if not top and queue:  # (only hosts cabled together: no tree, the caller places them)
         start=queue[0]
         end,centre=place(start,0)
         positions[start]=(centre if centre is not None else end/2,switch_y-150)

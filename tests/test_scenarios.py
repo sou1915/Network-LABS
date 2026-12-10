@@ -91,6 +91,19 @@ class ScenarioTest(unittest.TestCase):
         self.assertEqual(scenarios.grade(fixed, item)['results'][0]['status'], 'ok')
 
 
+    def test_a_test_device_removed_or_renamed_is_named_not_a_crash(self):
+        """« Vérifier » raised a KeyError from the model (the student saw nothing); and deleting the PC a test expects to
+        be blocked must not pass that test."""
+        from network_labs.appliances import topology_edit
+        item = scenarios.scenario(52)
+        source, destination = item['probes'][0]
+        spec = topology_edit.remove_node(item['original'], source)  # the repaired lab, less a device the tests start from
+        result = scenarios.grade(spec, item)
+        self.assertEqual(result['results'][0]['status'], 'fail')
+        self.assertIn(f'absent du projet : {source} (les tests partent de là', result['results'][0]['detail'])
+        self.assertEqual(Model(spec).ping(source, destination), (False, f'{source} absent du projet'))
+
+
 class UniqueTest(unittest.TestCase):
     def setUp(self):
         import tempfile

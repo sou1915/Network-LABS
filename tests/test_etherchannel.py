@@ -115,6 +115,20 @@ class EtherChannelTest(unittest.TestCase):
         self.assertEqual(self.node('SW1')['port_channels'], {})
         self.assertEqual(self.node('SW1')['switchports']['eth0']['mode'], 'trunk')
 
+    def test_a_port_out_of_its_bundle_gets_its_own_spanning_tree_settings_back(self):
+        # IOS keeps « spanning-tree cost » and « port-priority » under the port while the bundle runs STP; out of it, they
+        # act again (the running configuration shows them all along).
+        self.type('SW1', ['en', 'conf t', 'int fa0/1', 'spanning-tree cost 100', 'spanning-tree port-priority 64', 'int fa0/2',
+                          'spanning-tree cost 50', 'end'] + SW1)
+        ports = self.node('SW1')['spanning_tree']['ports']
+        self.assertEqual((ports.get('eth0'), ports['bond1']['cost']), (None, 12))
+        self.type('SW1', ['en', 'conf t', 'int fa0/1', 'no channel-group', 'end'])
+        self.assertEqual({k: self.node('SW1')['spanning_tree']['ports']['eth0'][k] for k in ('cost', 'priority')},
+                         {'cost': 100, 'priority': 64})
+        self.type('SW1', ['en', 'conf t', 'no interface port-channel 1', 'end'])
+        self.assertEqual(self.node('SW1')['spanning_tree']['ports']['eth1']['cost'], 50)
+        self.assertRegex(self.type('SW1', ['en', 'sh spanning-tree'])[-1], r'Fa0/1 +\S+ +\S+ +100 +64\.1 ')
+
     def test_ios_refusals(self):
         replies = self.type('SW1', ['en', 'conf t', 'int fa0/1', 'channel-group 1 mode on', 'channel-group 1 mode active',
                                     'int fa0/2', 'channel-group 1 mode passive', 'end'])

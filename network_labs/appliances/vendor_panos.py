@@ -95,13 +95,13 @@ class PANOS:
         pairs = iter(values)
         for key in pairs:
             if key == 'destination':
-                entry['destination'] = _network(next(pairs))
-            elif key == 'nexthop' and next(pairs) == 'ip-address':
-                entry['gateway'] = next(pairs)
+                entry['destination'] = _network(_value(pairs, key))
+            elif key == 'nexthop' and _value(pairs, key) == 'ip-address':
+                entry['gateway'] = _value(pairs, 'ip-address')
             elif key not in ('interface', 'metric'):
                 raise ValueError('static-route <nom> destination <réseau/n> nexthop ip-address <a.b.c.d>')
             else:
-                next(pairs)
+                _value(pairs, key)
         if {'destination', 'gateway'} <= set(entry):
             _upsert_route(self.node, entry['destination'], entry['gateway'])
 
@@ -119,7 +119,7 @@ class PANOS:
             rules.append(rule)
         pairs = iter(values)
         for key in pairs:
-            value = next(pairs)
+            value = _value(pairs, key)
             if key in ('from', 'to'):
                 field = 'in' if key == 'from' else 'out'
                 rule.pop(field, None)
@@ -151,6 +151,14 @@ class PANOS:
         incomplete = [name for name, entry in self.routes.items() if not {'destination', 'gateway'} <= set(entry)]
         if incomplete:
             raise ValueError('Route incomplète (destination et nexthop) : ' + ', '.join(incomplete))
+
+
+def _value(pairs, key):
+    """The word after KEY on a « set » line (PAIRS: its words, KEY just read)."""
+    value = next(pairs, None)
+    if value is None:
+        raise ValueError(f'« {key} » : valeur manquante.')
+    return value
 
 
 def _panos_protocol(value):

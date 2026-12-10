@@ -49,7 +49,10 @@ def asset(value):
 
 
 def validate(data):
-    data = copy.deepcopy(data)
+    try:
+        data = copy.deepcopy(data)
+    except RecursionError:  # (a file nested thousands of levels deep: not a project)
+        raise ValueError('Projet illisible : données imbriquées trop profondément.') from None
     keys(data, ('version', 'name', 'budget_mib', 'budget_vcpus', 'reserve_mib', 'nodes', 'links', 'layout', 'external'), 'Lab')
     if type(data.get('version')) is not int or data['version'] not in (1, 2):
         raise ValueError('Native manifest version 1 or 2 required.')
@@ -65,7 +68,7 @@ def validate(data):
         # must own its configuration, just as if it had been loaded from JSON.
         node = copy.deepcopy(original)
         data['nodes'][node_index] = node
-        from .lan import LAN_FIELDS, addresses, validate_lan
+        from .lan import LAN_FIELDS, addresses, check_hosts, edge, validate_lan
         keys(node, ('name', 'runtime', 'role', 'model', 'rootfs', 'kernel', 'disk', 'memory_mib', 'vcpus', 'guest_network', 'command',
                     'startup', 'interfaces', 'gateway', 'firewall', 'acls', 'acl_ports', 'bgp', 'cli_config', 'services', 'dhcp_extra',
                     *LAN_FIELDS), 'Node')
@@ -113,10 +116,20 @@ def validate(data):
         validate_extra(node)  # a router micro-VM's other DHCP pools
         from .guest_services import validate as validate_services
         validate_services(node)  # a server micro-VM's DNS, HTTP, NTP and Syslog services
+        check_hosts(node)
         if node.get('gateway'):
-            ipaddress.IPv4Address(node['gateway'])
-            if not any(address and ipaddress.IPv4Address(node['gateway']) in ipaddress.IPv4Interface(address).network for address in addresses(node).values()):
-                raise ValueError('Gateway must belong to a configured interface subnet.')
+            gateway = ipaddress.IPv4Address(node['gateway'])
+            held = [ipaddress.IPv4Interface(address) for address in addresses(node).values() if address]
+            port = next((h for h in held if gateway in h.network), None)
+            if port is None:
+                networks = ', '.join(str(h.network) for h in held) or 'aucun port n’a d’adresse'
+                raise ValueError(f'{node["name"]} : la passerelle {gateway} n’est dans le réseau d’aucun de ses ports ({networks}) : '
+                                 'la prendre dans ce réseau, en général l’adresse du routeur.')
+            if edge(ipaddress.IPv4Interface(f'{gateway}/{port.network.prefixlen}')) == 'diffusion':
+                # Linux refuses a broadcast next hop (« Nexthop has invalid gateway »); its own address or the network's
+                # it takes, and a ping then fails as it does there (a routing loop, a gateway that does not answer).
+                raise ValueError(f'{node["name"]} : la passerelle {gateway} est l’adresse de diffusion du réseau {port.network} : '
+                                 'donner l’adresse du routeur de ce réseau.')
         if runtime == 'oci':
             if 'vcpus' in node:raise ValueError('vcpus is a micro-VM resource; OCI retains its existing CPU quota.')
             asset(node.get('rootfs'))
@@ -163,7 +176,8 @@ def validate(data):
                 raise ValueError('A Firecracker DHCP client must be a host; routers and firewalls keep static addresses.')
             from .dhcp import pools
             if any(server['reservations'] for server in pools(node)):
-                raise ValueError('Firecracker DHCP server: no reservations on guests yet.')  # a remote (relayed) network is fine
+                # a remote (relayed) network is fine
+                raise ValueError('Network LABS : les réservations DHCP (baux statiques) ne sont pas encore servies par les micro-VM.')
             subinterfaces = node['subinterfaces']
             if any(sub['vlan'] is None or not sub['address'] for sub in subinterfaces.values()):
                 raise ValueError('Firecracker subinterfaces need a VLAN and an IPv4 address.')
@@ -234,8 +248,11 @@ def validate(data):
     validate_components(data, validate_links(data))
     from .external import validate as validate_external
     validate_external(data)  # ports joined to this computer (NAT to the Internet, or a bridge)
-    if sum(n['memory_mib'] for n in data['nodes']) + reserve > budget:
-        raise ValueError('Node memory allocations + GUI/host overhead reserve exceed lab budget.')
+    used_mib = sum(n['memory_mib'] for n in data['nodes'])
+    if used_mib + reserve > budget:  # (the lab's memory limit on this computer, the workbench's reserve included)
+        raise ValueError(f'Mémoire du lab dépassée : {len(data["nodes"])} équipements demandent {used_mib} Mio, plus {reserve} Mio '
+                         f'de réserve pour l’interface, au-delà du budget du lab ({budget} Mio). Retirer un équipement, ou '
+                         'augmenter « budget_mib » dans l’onglet Équipements · JSON si cet ordinateur a cette mémoire.')
     # Optional key: absent means the default, so existing manifests keep their exact shape.
     vcpu_budget = integer(data.get('budget_vcpus', DEFAULT_VCPU_BUDGET), 1, 1024, 'budget_vcpus')
     if sum(n['vcpus'] for n in data['nodes'] if n['runtime'] == 'firecracker') > vcpu_budget:

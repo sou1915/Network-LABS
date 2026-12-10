@@ -176,6 +176,17 @@ class ConsoleWindowTest(unittest.TestCase):
         self.assertIn('line 39', window.text.get('1.0', 'end'))
         self.assertIsNone(window.paging)
         self.assertTrue(window.text.get('1.0', 'end').rstrip().endswith('R1#'))
+        for key in (window.control_z, lambda: window.recall(-1)):  # at « --More-- »: the listing ends, as with any other key
+            type_line('show long')
+            shown = window.text.get('1.0', 'input')[:-len(window.more)]
+            key()  # (Ctrl+Z left the pager open: the next key cut the new prompt by the marker's length and was lost)
+            self.assertIsNone(window.paging)
+            self.assertTrue(window.text.get('1.0', 'end').startswith(shown))
+            self.assertTrue(window.text.get('1.0', 'end').rstrip().endswith('R1#'))
+        window.prompt = 'Password: '  # at « Password: »: ? is a character of the password, and ↑ shows no past command
+        window.help()
+        window.recall(-1)
+        self.assertEqual((window.hidden, window.typed()), ('?', ''))
         window.close()
 
     def test_a_juniper_terminal_keeps_its_prompt_space_and_pages_with_its_own_marker(self):

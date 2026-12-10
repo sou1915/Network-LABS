@@ -342,12 +342,11 @@ def served(node, enabled, pools, ports):
     if not enabled or node.get('role') != 'router':
         return []
     held = {p: ipaddress.IPv4Interface(a) for p, a in addresses(node).items() if a}
-    down = set(node.get('shutdown') or [])
     selects = {port: next((l.split()[-1] for l in lines if l.startswith('dhcp select ')), None) for port, lines in ports.items()}
     found = []
     for port in held:
         lines = ports.get(port, [])
-        if selects.get(port) != 'interface' or port in down:
+        if selects.get(port) != 'interface':  # (a port shut down keeps its pool, as display ip pool shows)
             continue
         own = held[port]
         run = _first_run(own.network, {own.ip}, _ranges(lines, 'dhcp server excluded-ip-address '))
@@ -366,7 +365,7 @@ def served(node, enabled, pools, ports):
             continue
         address, _, mask = value.partition(' mask ')
         network = ipaddress.IPv4Network(f'{address}/{mask}')
-        port = next((p for p, a in held.items() if a.ip in network and p not in down), None)
+        port = next((p for p, a in held.items() if a.ip in network), None)
         relayed = port is None
         if relayed:
             from .ios_relay import toward
@@ -520,7 +519,8 @@ def _pool_lines(lines):
 def render(node):
     """As display current-configuration prints it: ports in full (GigabitEthernet0/0/1), the global settings indented."""
     shown = {port: vrp_name(label) for port, label in port_names(node).items()}
-    lines = ['# Network LABS · sous-ensemble VRP', '# le nœud exécute Linux, pas Huawei VRP', '#', f' sysname {node["name"]}', '#']
+    lines = ['# Network LABS · sous-ensemble VRP', '# le nœud exécute Linux, pas Huawei VRP', '#',
+             f' sysname {ios_store.hostname(node)}', '#']  # (the one typed, else the device's name)
     vlans = [vid for vid in node.get('vlans', []) if vid != 1]
     if vlans:
         lines += [' vlan batch ' + ' '.join(map(str, vlans)), '#']
@@ -691,6 +691,8 @@ def stp_lines(node):
 class VRP(IOS):
     """Huawei VRP commands: the subset shared with IOS goes through IOS's reader, VRP's own views are read here."""
     comment = '#'
+    own_vlans = (1,)  # VLAN 1, the default one; 1002 to 1005 are VLANs as any other on VRP
+    parent_mode = False  # VRP's line() finds a system-view command typed in a view itself
 
     def __init__(self, node):
         super().__init__(node)
@@ -784,7 +786,9 @@ class VRP(IOS):
             self._leave()
             self._dhcp_begin()
             enabled, pools, ports = self.dhcp
-            self.dhcp = (not low.startswith('undo'), pools, ports)
+            # « undo dhcp enable » deletes the DHCP configuration (Huawei); the ports' dhcp select / server / relay lines,
+            # which need DHCP enabled, go with it. The global pools stay: the lab takes them without dhcp enable.
+            self.dhcp = (True, pools, ports) if low == 'dhcp enable' else (False, pools, {})
             return True
         match = re.fullmatch(r'(undo )?ip pool (\S+)', command, re.IGNORECASE)
         if match:
@@ -1522,10 +1526,18 @@ class VRP(IOS):
                 return super().line(template.format(value))
         if low.startswith('vlan batch ') or low.startswith('undo vlan batch '):
             negative = low.startswith('undo ')
-            for vid in _vlan_list(','.join(words[3 if negative else 2:]).replace(',to,', '-')):
+            try:
+                vids = _vlan_list(','.join(words[3 if negative else 2:]).replace(',to,', '-'))
+            except ValueError:
+                raise ValueError('Error: Wrong parameter found at \'^\' position.') from None
+            if negative and 1 in vids:
+                raise ValueError(DEFAULT_VLAN)
+            for vid in vids:
                 super().line(('no ' if negative else '') + f'vlan {vid}')
             self.block = self.block_mode = None
             return
+        if re.fullmatch(r'undo vlan 0*1', low):
+            raise ValueError(DEFAULT_VLAN)
         translations = [(r'undo vlan (\d+)', 'no vlan {}'), (r'undo ip address', 'no ip address'),
                         (r'ip route-static (.+)', 'ip route {}'), (r'undo ip route-static (.+)', 'no ip route {}'),
                         (r'undo shutdown', 'no shutdown'), (r'undo description', 'no description')]
@@ -1567,6 +1579,9 @@ class VRP(IOS):
             node['cli_config'] = current
         if node.get('cli_config'):
             tidy(node)
+
+
+DEFAULT_VLAN = 'Network LABS : le VLAN 1 (VLAN par défaut) ne se supprime pas.'
 
 
 def _allow_pass(allowed, text, negative):

@@ -7,7 +7,8 @@ names the same server. The server side is a pool whose network is on none of the
 dhcp_server['network']): it is served on the port the relayed requests arrive by (toward()).
 
 Huawei VRP says it with « dhcp select relay » and « dhcp relay server-ip A.B.C.D » on the port, under « dhcp enable »
-(vendor_vrp keeps those lines there): the same relay.
+(vendor_vrp keeps those lines there): the same relay. MikroTik RouterOS with an enabled « /ip dhcp-relay » entry
+(routeros_store).
 """
 import ipaddress
 import re
@@ -22,6 +23,10 @@ def helpers(node):
     """{port: server address} for the numbered, unshut ports with a helper address."""
     if node.get('role') != 'router' or node.get('runtime') != 'firecracker' or not node.get('cli_config'):
         return {}
+    from .vendor_config import dialect
+    if dialect(node) == 'routeros':
+        from .routeros_store import relays as routeros_relays
+        return routeros_relays(node)
     down, current = set(node.get('shutdown') or []), ios_store.config(node)
     relays = 'dhcp enable' in current['global']  # VRP relays once DHCP is enabled (an IOS line never says it)
     found = {}

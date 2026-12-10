@@ -315,6 +315,9 @@ const { chromium } = require('playwright');
   await page.keyboard.type('ip a'); await page.keyboard.press('Enter'); await page.waitForTimeout(700);
   await page.keyboard.type('hostname evil'); await page.keyboard.press('Enter'); await page.waitForTimeout(500);
   seen.terminal = await page.textContent('.gn-term .log');
+  // The text editor: an app the lab draws no window for, said so (it once threw and left the page broken).
+  await page.click('.gn-dock [data-app="editor"]'); await page.waitForTimeout(200);
+  seen.editor = await page.evaluate(() => [document.querySelector('.px-toast')?.textContent, document.querySelectorAll('.gn-ov').length]);
   // Debian: GNOME's own shell (no dock) and its connection editor back to DHCP.
   await open('DEB'); seen.DEB = await page.evaluate(() => document.querySelector('.px-app').className);
   seen.debDock = await page.evaluate(() => Boolean(document.querySelector('.gn-dock')));
@@ -672,6 +675,7 @@ class ProductFormsTest(unittest.TestCase):
         self.assertEqual(result['manual'], ['192.168.20.70/24', '192.168.20.1', 0])  # « Appliquer » saved and closed the dialog
         self.assertIn('inet 192.168.20.70/24', result['terminal'])  # « ip a » on the PC itself
         self.assertIn('Commande non disponible ici.', result['terminal'])  # read-only: « hostname NAME » is refused
+        self.assertEqual(result['editor'], ['Éditeur de texte : pas relié au laboratoire.', 0])
         self.assertIn('adwaita', result['DEB'].split())
         self.assertFalse(result['debDock'])  # GNOME's own shell: the overview's dash, no dock
         self.assertEqual(result['dhcp'], ['eth0'])

@@ -186,6 +186,21 @@ return''')
             with self.assertRaisesRegex(ValueError, said):
                 vendor_config.apply(huawei_routers(), 'R1', f'system-view\n{text}\nreturn')
 
+    def test_a_shut_port_keeps_its_pool_and_undo_dhcp_enable_takes_the_ports_dhcp_lines(self):
+        text = 'system-view\ndhcp enable\ninterface GE0/0/0\ndhcp select interface\ndhcp server lease day 3\nquit\n' \
+               'ip pool LAN\ngateway-list 192.0.2.1\nnetwork 192.0.2.0 mask 255.255.255.0\nquit\nreturn'
+        spec, r1 = self.applied(huawei_routers(), 'R1', text)
+        self.assertEqual((r1['dhcp_server']['name'], r1['dhcp_server']['lease_seconds']), ('GE0.0.0', 3 * 86400))
+        # Shut down later, the port keeps its interface pool (display ip pool lists it): the lab says the same, read back.
+        spec, r1 = self.applied(spec, 'R1', 'system-view\ninterface GE0/0/0\nshutdown\nreturn')
+        self.assertEqual(r1['dhcp_server']['name'], 'GE0.0.0')
+        # « undo dhcp enable » deletes the DHCP configuration (Huawei): the ports' dhcp lines, which need DHCP enabled, go
+        # with it, so the configuration still reads back. The global pool stays (the lab takes it without dhcp enable).
+        spec, r1 = self.applied(spec, 'R1', 'system-view\nundo dhcp enable\nreturn')
+        self.assertIsNone(r1['dhcp_server'])
+        self.assertEqual([line for line in r1['cli_config']['interfaces'].get('eth0', []) if line.startswith('dhcp ')], [])
+        self.assertIn('ip pool LAN\n gateway-list 192.0.2.1', vendor_config.render(spec, 'R1'))
+
     def test_switch_stp_eth_trunk_port_security_and_vlanif(self):
         _, sw = self.applied(huawei_switch(), 'SW1', SWITCH)
         self.assertEqual(port_guard.policy(sw), {'eth0': {'secure': True, 'maximum': 2, 'violation': 'shutdown',
@@ -207,6 +222,16 @@ return''')
                            ('mode manual load-balance', 'le mode manuel n’est pas pris en charge')):
             with self.assertRaisesRegex(ValueError, said):
                 vendor_config.apply(huawei_switch(), 'SW1', f'system-view\ninterface Eth-Trunk1\n{line}\nreturn')
+
+    def test_vlan_batch_bounds_and_the_default_vlan(self):
+        for typed in ('vlan batch 1 to 99999999', 'vlan batch 30 to 20', 'vlan batch 4095'):
+            with self.assertRaisesRegex(ValueError, "Error: Wrong parameter found at '\\^' position."):
+                vendor_config.apply(huawei_switch(), 'SW1', f'system-view\n{typed}\nreturn')
+        for typed in ('undo vlan 1', 'undo vlan batch 1 to 3'):
+            with self.assertRaisesRegex(ValueError, 'le VLAN 1 \\(VLAN par défaut\\) ne se supprime pas'):
+                vendor_config.apply(huawei_switch(), 'SW1', f'system-view\n{typed}\nreturn')
+        _, sw = self.applied(huawei_switch(), 'SW1', 'system-view\nvlan batch 1002 1003\nundo vlan 1002\nreturn')
+        self.assertEqual(sw['vlans'], [1, 10, 20, 1003])  # 1002 to 1005 are VLANs as any other on VRP
 
     def test_trunk_allow_pass_adds_to_the_list(self):
         _, sw = self.applied(huawei_switch(), 'SW1', 'system-view\ninterface GE0/0/4\nport trunk allow-pass vlan 30\nreturn')
@@ -315,6 +340,25 @@ class VrpConsoleTest(StoppedLabTest):
         self.assertIn("Error: Wrong parameter found at '^' position.",
                       self.type('R1', 'display current-configuration interface GE0/0/7')[0])
         self.assertIn("Error: Unrecognized command found at '^' position.", self.type('R1', 'display stp')[0])  # a router's
+
+    def test_a_typed_sysname_is_the_prompt_and_the_configurations(self):
+        self.type('R1', 'system-view', 'sysname EDGE')
+        self.assertEqual(self.console('R1').prompt(), '[EDGE]')
+        self.type('R1', 'return')
+        self.assertEqual(self.type('R1', 'display current-configuration | include sysname'), [' sysname EDGE'])
+        text = vendor_config.render(self.box['spec'], 'R1')
+        self.assertEqual(vendor_config.apply(self.box['spec'], 'R1', text), self.box['spec'])  # it reads back as it is
+
+    def test_a_pool_without_a_gateway_list_is_counted_and_says_whether_it_serves(self):
+        self.type('R1', 'system-view', 'ip pool LAN', 'network 192.168.1.0 mask 255.255.255.0', 'return')
+        self.assertIn('ce pool ne distribue rien : DHCP n’est pas activé', self.type('R1', 'display ip pool name LAN')[0])
+        self.type('R1', 'system-view', 'dhcp enable', 'return')
+        self.assertRegex(self.type('R1', 'display ip pool')[0], r'Gateway-0 +: -\n[\s\S]*Total +:254\n +Used +:0 +Idle +:254')
+        self.assertIn('il faut « dhcp select global » sur le port de son réseau', self.type('R1', 'display ip pool name LAN')[0])
+        self.type('R1', 'system-view', 'interface GE0/0/0', 'ip address 192.168.1.1 255.255.255.0', 'dhcp select global', 'return')
+        pool = self.type('R1', 'display ip pool name LAN')[0]
+        self.assertRegex(pool, r'192\.168\.1\.1 +192\.168\.1\.254 +254 +\d+ +\d+ +1\n')  # the router's own address: not handed out
+        self.assertIn('le serveur DHCP de la micro-VM distribue 192.168.1.2 - 192.168.1.254.', pool)
 
     def test_telnet_and_stelnet_into_a_huawei_router_with_aaa(self):
         self.type('R1', 'system-view', 'interface GE0/0/0', 'ip address 192.168.1.1 255.255.255.0', 'quit',

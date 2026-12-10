@@ -504,6 +504,11 @@ class MissionsPanel:
         return True
 
     def check_mission(self):
+        try:
+            self.manifest()
+        except (ValueError,TypeError,KeyError) as error:  # the JSON tab edited by hand: not « load the lab first »
+            self.mission_status.set('Le projet ne se lit plus (onglet Équipements · JSON) : '+str(error))
+            return False
         if not self.mission_lab_loaded():
             self.mission_status.set('Charger d’abord le lab de cette mission.')
             return False

@@ -19,7 +19,7 @@ SHOWS = ['show ip nat translations', 'show ip nat statistics', 'show version', '
          'show mac address-table', 'show ip route static', 'show ip eigrp neighbors', 'show spanning-tree',
          'show etherchannel summary', 'show port-security', 'show port-security interface {p0}', 'show port-security address',
          'show standby', 'show standby brief', 'show vrrp', 'show vrrp brief', 'show hosts', 'show ntp status', 'show ntp associations',
-    'show logging']
+         'show logging', 'show running-config interface {p0}']
 ROUTE_CODES = {'connected': 'CL', 'static': 'S', 'rip': 'R', 'eigrp': 'D', 'ospf': 'O', 'bgp': 'B'}
 
 
@@ -71,8 +71,10 @@ def answer(console, low):
         return shown or console.marker(len(typed) - len(typed.split()[-1]))  # a port it does not have: ^ under it
     if full == 'show interfaces trunk':
         return trunks(console)
-    if re.fullmatch(r'show running-config interface \S+', full):
-        return running_interface(console, low.split()[-1])
+    if re.fullmatch(r'show running-config interfaces? \S+', full):  # « sh run int g0/0 » expands to interfaces
+        shown = running_interface(console, low.split()[-1])
+        typed = console.typed[-1] if getattr(console, 'typed', None) else low
+        return shown or console.marker(len(typed) - len(typed.split()[-1]))  # a port it does not have: ^ under it
     if full == 'show startup-config':
         startup = ios_store.config(console.node()).get('startup')
         return startup if startup else 'startup-config is not present'
@@ -522,7 +524,7 @@ def running_interface(console, wanted):
         first = block.strip().splitlines()[0] if block.strip() else ''
         if first.lower().startswith('interface ') and _short(first.split()[1]) == _short(wanted):
             return f'Building configuration...\n\nCurrent configuration : {len(block) + 1} bytes\n!\n{block.strip()}\nend'
-    return "% Invalid input detected at '^' marker."
+    return None
 
 
 def clock(console):

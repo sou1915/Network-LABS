@@ -60,6 +60,29 @@ class TerminalTest(unittest.TestCase):
                                            'ou externe, un programme exécutable ou un fichier de commandes.'))
         self.assertIn('C:\\>', console.line('?').splitlines()[0])  # the help names the Command Prompt, not a Linux shell
 
+    def test_each_pc_answers_only_its_own_systems_commands(self):
+        windows = self.console('PC1')
+        for line in ('traceroute 192.168.1.1', 'traceroute', 'wget -qO- http://192.168.1.1/', 'ip addr add 192.168.1.10/24 dev eth0',
+                     'ip route add default via 192.168.1.1'):  # Linux's: cmd.exe knows none of them
+            with self.subTest(line=line):
+                self.assertTrue(windows.line(line).startswith(f"'{line.split()[0]}' n’est pas reconnu en tant que commande interne"))
+        self.assertEqual(self.node('PC1')['interfaces']['eth0'], '')
+        self.assertTrue(windows.line('route add 10.9.0.0 mask 255.255.0.0 192.168.1.1').startswith(
+            'Network LABS : « route add » n’est pas pris en charge sur ce PC ; « route print » affiche la table'))
+        self.node('PC1').pop('model')
+        self.box['spec'] = validate(self.box['spec'])
+        linux = self.console('PC1')
+        self.assertEqual(linux.line('ip addr add 192.168.1.10/24 dev eth0'), '')
+        # A change the project refuses is said as it is, not as « save, then restart »: that would not take it either.
+        self.assertEqual(linux.line('ip route add default via 192.168.1.255'),
+                         '% PC1 : la passerelle 192.168.1.255 est l’adresse de diffusion du réseau 192.168.1.0/24 : '
+                         'donner l’adresse du routeur de ce réseau.')
+        with self.assertRaises(ValueError) as refused:  # the list names what this Linux PC answers, not Windows' commands
+            linux.line('route print')
+        self.assertTrue(str(refused.exception).startswith('route: commande non disponible (ping, traceroute, tracert, nslookup, '))
+        self.assertNotIn('netsh', str(refused.exception))
+        self.assertNotIn('/renew', str(refused.exception))
+
     def test_help_writes_the_devices_own_prompt(self):
         self.assertEqual(command_catalogue.own_prompts('au démarrage (R1>) ; « enable » donne R1#', 'Branch'),
                          'au démarrage (Branch>) ; « enable » donne Branch#')
@@ -118,6 +141,30 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(self.node('R1')['interfaces']['eth0'], '')
         self.assertNotIn('Gi0/0/0', console.line('show ip ospf interface brief'))  # no address: OSPF is not on it
         self.assertIn('network 192.168.1.0 0.0.0.255 area 0', console.line('show running-config'))  # the statement stays
+
+    def test_lines_after_a_block_the_lab_refuses_still_take_effect(self):
+        # « router ospf 1 » whose network matches no port: the lab cannot run it. IOS takes each line as it comes, so the
+        # logging line and static route typed after it are in the running configuration at once; at « end » the block is
+        # said and left out, and the other lines stay.
+        replies = self.type('R1', 'en', 'conf t', 'int g0/0/0', 'ip add 192.168.1.1 255.255.255.0', 'no shut', 'exit',
+                            'router ospf 1', 'network 10.99.0.0 0.0.0.255 area 0', 'exit', 'logging buffered 8192',
+                            'ip route 10.98.0.0 255.255.0.0 192.168.1.2', 'do show running-config', 'end')
+        self.assertIn('aucun port de ce routeur', replies[7])  # the network statement: refused as typed
+        self.assertIn('logging buffered 8192', replies[11])
+        self.assertIn('ip route 10.98.0.0 255.255.0.0 192.168.1.2', replies[11])
+        self.assertIn('% Bloc ignoré : router ospf 1 (les autres lignes sont appliquées)', replies[12])
+        from network_labs.appliances.vendor_config import routes
+        node = self.node('R1')
+        self.assertEqual((routes(node), node.get('ospf')), ([('10.98.0.0/16', '192.168.1.2')], None))
+        self.assertIn('logging buffered 8192', node['cli_config']['global'])
+        # A BGP block waits for its neighbour: completed later in the same session, it takes the router-id typed first.
+        self.type('R1', 'en', 'conf t', 'router bgp 65001', 'bgp router-id 1.1.1.1', 'exit', 'ntp master 3', 'router bgp 65001',
+                  'neighbor 192.168.1.2 remote-as 65002', 'end')
+        console = self.console('R1')
+        console.line('en')
+        self.assertEqual(console.line('show running-config | section bgp'),
+                         'router bgp 65001\n bgp router-id 1.1.1.1\n neighbor 192.168.1.2 remote-as 65002')
+        self.assertIn('ntp master 3', self.node('R1')['cli_config']['global'])
 
     def test_a_port_numbered_inside_a_network_statement_joins_ospf(self):
         self.type('R1', *OSPF)

@@ -255,12 +255,13 @@ class FortiOS:
         policy = _policy(self.node)
         rules = policy['rules']
         index = int(self.entry['id']) - 1
-        rule = dict(rules[index]) if 0 <= index < len(rules) else {'name': f'policy-{self.entry["id"]}', 'action': 'drop'}
+        default = f'policy-{self.entry["id"]}'  # the lab's name for a policy without one (« unset name »)
+        rule = dict(rules[index]) if 0 <= index < len(rules) else {'name': default, 'action': 'drop'}
         previous = rule['name']
         for key, value in fields.items():
             text = value[0] if value else None
             if key == 'name':
-                rule['name'] = text
+                rule['name'] = text or default
             elif key in ('srcintf', 'dstintf'):
                 field = 'in' if key == 'srcintf' else 'out'
                 rule.pop(field, None)

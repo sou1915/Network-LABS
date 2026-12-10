@@ -69,6 +69,31 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'OSPFv3/DNS'):  # no links: the routers are not paired (was KeyError 'links')
             validate(spec)
 
+    def test_a_project_nested_too_deep_is_a_clear_error(self):
+        spec = example('/rootfs')
+        deep = []
+        for _ in range(5000):  # a crafted file: copy.deepcopy gave up with a RecursionError the workbench did not show
+            deep = [deep]
+        spec['nodes'][0]['routes'] = deep
+        with self.assertRaisesRegex(ValueError, 'imbriquées trop profondément'):
+            validate(spec)
+
+    def test_a_stored_ios_configuration_of_the_wrong_shape_is_a_clear_error(self):
+        """Found by a mission walk: an int among the blocks was a TypeError, a list of interfaces an AttributeError (not shown
+        by the workbench at all), and a text for « global » was read as one line per character."""
+        from network_labs.appliances import microvm
+        good = {'global': ['service password-encryption'], 'blocks': [{'header': 'router rip', 'lines': ['version 2']}]}
+        for part, value in (('blocks', [1]), ('blocks', [{'header': 'router rip'}]), ('interfaces', ['eth0']),
+                            ('interfaces', {'eth0': 'no shutdown'}), ('global', 'hostname R9'), ('hostname', 5), (None, None)):
+            spec = microvm.router_chain_example('/k', '/d')
+            spec['nodes'][0]['model'] = 'cisco-isr4331'
+            spec['nodes'][0]['cli_config'] = dict(good, **({part: value} if part else {}))
+            if part is None:
+                self.assertEqual(validate(spec)['nodes'][0]['cli_config']['blocks'], good['blocks'])
+                continue
+            with self.subTest(part=part, value=value), self.assertRaisesRegex(ValueError, 'cli_config: global \\[lines\\]'):
+                validate(spec)
+
     def test_reject_unknown_runtime_budget_typos_and_bad_links(self):
         changes = [lambda s: s['nodes'][0].update(runtime='libkrun'),
                    lambda s: s.update(budget_mib=512),
@@ -109,7 +134,7 @@ class ManifestTests(unittest.TestCase):
         spec['nodes'][-1]['interfaces']['eth1'] = ''  # an unconfigured port is accepted: it comes up without an address
         self.assertEqual(validate(spec)['nodes'][-1]['interfaces']['eth1'], '')
         spec['nodes'][-1]['interfaces']['eth0'] = ''
-        with self.assertRaisesRegex(ValueError, '[Gg]ateway must'):
+        with self.assertRaisesRegex(ValueError, 'la passerelle 192.0.2.1 n’est dans le réseau d’aucun de ses ports'):
             validate(spec)  # a gateway needs eth0's network
 
     def test_oci_spec_isolates_namespaces_and_limits_resources(self):

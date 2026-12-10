@@ -15,6 +15,8 @@ COMMANDS = {'vrp': ('display version',), 'routeros': ('/system identity print', 
 NOTE = 'Network LABS : micro-VM Linux, CLI {} (sous-ensemble).'
 
 
+ROUTEROS_VERSION = '6.49.10 (long-term)'  # what the MikroTik nodes say they run
+
 def wanted(syntax, command):
     """The command COMMAND stands for in SYNTAX, None for another one. All but PAN-OS take the start of each word
     (« dis ver », « /sys res pr », « get sys stat », « show sys up »)."""
@@ -90,7 +92,7 @@ def ros_identity(node, seconds, now):
 def ros_resource(node, seconds, now):
     board = _model(node).split(' /')[0] or 'CCR'
     board = {'Cloud Hosted Router': 'CHR'}.get(board, board)
-    return _ros_items([('uptime', _ros_span(seconds)), ('version', '6.49.10 (long-term)'),
+    return _ros_items([('uptime', _ros_span(seconds)), ('version', ROUTEROS_VERSION),
                        ('total-memory', f'{float(node.get("memory_mib") or 128):.1f}MiB'), ('board-name', board),
                        ('platform', 'MikroTik')])
 

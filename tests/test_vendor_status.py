@@ -163,7 +163,7 @@ class TerminalTest(unittest.TestCase):
     def test_a_configuration_listing_ends_on_its_last_line(self):
         cases = {'huawei-ar6120': ('display current-configuration', 'return'), 'fortigate': ('show full-configuration', 'end'),
                  'palo-alto': ('show config running', 'nexthop ip-address 203.0.113.2'),
-                 'mikrotik-ccr': ('/export', 'add dst-address=198.51.100.0/24 gateway=203.0.113.2')}
+                 'mikrotik-ccr': ('/export', '/system identity\nset name=R1')}  # RouterOS exports the identity last
         for model, (command, last) in cases.items():
             with self.subTest(model=model):
                 self.assertRegex(self.console(model).line(command), re.escape(last) + r'\Z')  # then the prompt, at once

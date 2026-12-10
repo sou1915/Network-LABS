@@ -47,6 +47,17 @@ class LayoutTest(unittest.TestCase):
         x1, y1, x2, y2 = layout_bounds(graph, positions)
         self.assertTrue(x1 < min(x for x, _ in points) and y2 > max(y for _, y in points))
 
+    def test_pcs_cabled_only_to_each_other_get_a_row(self):
+        spec = blank_project('direct')  # two PCs on one cable, then a server behind the second: no router or switch
+        for name in ('PC1', 'PC2', 'SRV1'):
+            spec = topology_edit.add_microvm_node(spec, kernel='/k', disk='/d', name=name, role='host', ports=2, model='windows-11')
+        spec = topology_edit.connect(spec, ('PC1', 'eth0'), ('PC2', 'eth0'))
+        spec = topology_edit.connect(spec, ('PC2', 'eth1'), ('SRV1', 'eth0'))
+        positions = auto_layout(public_topology(validate(spec)), {}, 900)  # (was an IndexError: no tree to start from)
+        self.assertEqual(set(positions), {'PC1', 'PC2', 'SRV1'})
+        self.assertEqual(len({y for _, y in positions.values()}), 1)
+        self.assertEqual(len({x for x, _ in positions.values()}), 3)
+
     def test_the_layout_is_kept_in_the_project(self):
         spec = dict(agency(), layout={'FW1': [120, 90.25], 'GONE': [1, 1]})
         self.assertEqual(validate(spec)['layout'], {'FW1': [120.0, 90.2]})  # a device no longer in the lab is dropped

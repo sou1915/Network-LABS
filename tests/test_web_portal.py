@@ -36,6 +36,13 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(self.request('POST','/api/apply','bad',headers)['status'],400)
         self.assertEqual(self.request('GET','/../../README.md')['status'],404)
 
+    def test_an_empty_or_too_deeply_nested_request_is_a_clear_400(self):
+        headers={'Authorization':'Bearer '+self.portal.token,'Content-Type':'application/json'}
+        empty=self.request('POST','/api/apply','',headers)  # (was 413 « trop volumineuse »)
+        self.assertEqual((empty['status'],json.loads(empty['body'])['error']),(400,'Requête vide : un objet JSON est attendu.'))
+        deep=self.request('POST','/api/apply','['*100000+']'*100000,headers)  # (was a dropped connection: RecursionError)
+        self.assertEqual((deep['status'],json.loads(deep['body'])['error']),(400,'JSON trop imbriqué.'))
+
     def test_family_assets_are_served_without_arbitrary_files(self):
         for path,kind in [('/device_faces.css','text/css'),('/device_faces.js','text/javascript'),('/fortios_policy.css','text/css'),('/fortios_policy.js','text/javascript')]:
             response=self.request('GET',path)

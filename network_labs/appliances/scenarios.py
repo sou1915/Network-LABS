@@ -715,13 +715,17 @@ def mission_for(number):
 
 def grade(spec, item, real=None):
     """The network behaves as designed (model of the draft), then each probe on the running lab."""
-    try:
-        outcome = Model(validate(copy.deepcopy(spec))).ping_all(item['probes'])
-        wrong = [i for i, (ok, _) in enumerate(outcome) if ok != item['expected'][i]]
-        ok, detail = not wrong, ('le réseau se comporte comme prévu' if not wrong
-                                 else f'{len(wrong)} test(s) sur {len(outcome)} encore en écart')
-    except ValueError as error:
-        ok, detail = False, 'projet invalide : ' + str(error)
+    missing = sorted({source for source, _ in item['probes']} - {n['name'] for n in spec['nodes']})
+    if missing:  # removed or renamed: not met, even its tests that expect a block (deleting the guest PC is no fix)
+        ok, detail = False, f'absent du projet : {", ".join(missing)} (les tests partent de là : le remettre, ou le renommer comme avant)'
+    else:
+        try:
+            outcome = Model(validate(copy.deepcopy(spec))).ping_all(item['probes'])
+            wrong = [i for i, (ok, _) in enumerate(outcome) if ok != item['expected'][i]]
+            ok, detail = not wrong, ('le réseau se comporte comme prévu' if not wrong
+                                     else f'{len(wrong)} test(s) sur {len(outcome)} encore en écart')
+        except ValueError as error:
+            ok, detail = False, 'projet invalide : ' + str(error)
     results = [{'text': 'La panne est réparée (comportement du réseau)', 'kind': 'configuration',
                 'status': 'ok' if ok else 'fail', 'detail': detail}]
     for index, check in enumerate(checks_for(item)):

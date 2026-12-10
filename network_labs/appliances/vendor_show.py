@@ -929,7 +929,7 @@ def parse_sessions(text, limit=100):
         state = next((w for w in words if w.isupper() and w.isalpha() and w not in ('ASSURED', 'UNREPLIED')), '')
         sessions.append({'protocol': protocol, 'source': fields['src'], 'destination': fields['dst'],
                          'port': fields.get('dport', ''), 'state': state or ('ASSURED' if 'ASSURED' in words else ''),
-                         'replied': 'UNREPLIED' not in words, 'reply_source': replies.get('src', ''),
+                         'replied': 'UNREPLIED' not in words, 'assured': 'ASSURED' in words, 'reply_source': replies.get('src', ''),
                          'reply_destination': replies.get('dst', '')})
         if len(sessions) >= limit:
             break

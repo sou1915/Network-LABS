@@ -18,16 +18,17 @@ import re
 LIMIT_LINES = 400
 LIMIT_TEXT = 200
 EFFECT, STORED = 'effet', 'enregistré'
-IP = r'\d+\.\d+\.\d+\.\d+'
+OCTET = r'(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+IP = rf'{OCTET}(?:\.{OCTET}){{3}}'  # a dotted IPv4 address, each number 0-255 (IOS refuses 1.4095.0.1)
 
 # (mode, catalogue syntax, regex on the lower-cased line, words making its identity, help, example, effect, roles)
 GRAMMAR = [
     ('config', 'hostname NOM', r'hostname (\S+)', 1, 'Nom de l’équipement (l’invite change).', ['hostname R-CENTRE'], EFFECT, 'RSF'),
     ('config', 'banner motd #TEXTE#', r'banner motd (\^c|.).+\1', 2, 'Message affiché à l’ouverture de la console.',
      ['banner motd #Acces reserve#'], EFFECT, 'RSF'),
-    ('config', 'enable secret MOTDEPASSE', r'enable secret (?:[059] )?\S+', 2, 'Mot de passe du mode privilégié (chiffré).',
+    ('config', 'enable secret [0|5|9] MOTDEPASSE', r'enable secret (?:[059] )?\S+', 2, 'Mot de passe du mode privilégié (chiffré).',
      ['enable secret class'], EFFECT, 'RSF'),
-    ('config', 'enable password MOTDEPASSE', r'enable password (?:[07] )?\S+', 2, 'Mot de passe du mode privilégié (en clair).',
+    ('config', 'enable password [0|7] MOTDEPASSE', r'enable password (?:[07] )?\S+', 2, 'Mot de passe du mode privilégié (en clair).',
      ['enable password cisco'], EFFECT, 'RSF'),
     ('config', 'service password-encryption', r'service password-encryption', 2, 'Chiffrer les mots de passe en clair (type 7).',
      ['service password-encryption'], EFFECT, 'RSF'),
@@ -38,9 +39,12 @@ GRAMMAR = [
      ['no ip domain-lookup'], EFFECT, 'RSF'),
     ('config', 'ip domain-name NOM', r'ip domain-name \S+', 2, 'Domaine (nécessaire aux clés SSH).', ['ip domain-name lab.local'],
      EFFECT, 'RSF'),
-    ('config', 'username NOM [privilege N] secret|password MOTDEPASSE',
-     r'username \S+(?: privilege \d+)? (?:secret|password) (?:[0579] )?\S+', 2, 'Un compte local (login local, SSH).',
+    ('config', 'username NOM [privilege N] secret [0|5|9] MOTDEPASSE',
+     r'username \S+(?: privilege \d+)? secret (?:[059] )?\S+', 2, 'Un compte local (login local, SSH), son secret haché.',
      ['username admin privilege 15 secret cisco123'], EFFECT, 'RSF'),
+    ('config', 'username NOM [privilege N] password [0|7] MOTDEPASSE',
+     r'username \S+(?: privilege \d+)? password (?:[07] )?\S+', 2, 'Un compte local (login local, SSH), son mot de passe en clair '
+     'ou type 7.', ['username admin password cisco'], EFFECT, 'RSF'),
     ('config', 'crypto key generate rsa [modulus N]', r'crypto key generate rsa(?: general-keys)?(?: modulus \d+)?', 4,
      'Clés RSA pour SSH.', ['ip domain-name lab.local', 'crypto key generate rsa modulus 1024'], EFFECT, 'RSF'),
     ('config', 'ip ssh version 1|2', r'ip ssh version [12]', 3, 'Version de SSH.', ['ip ssh version 2'], STORED, 'RSF'),
@@ -152,7 +156,7 @@ GRAMMAR = [
      'Couper le port (err-disabled) s’il reçoit un BPDU, c’est-à-dire si un switch y est branché.',
      ['interface {p0}', 'spanning-tree bpduguard enable'], EFFECT, 'S'),
     ('config-if', 'no cdp enable', r'no cdp enable', 3, 'Pas de CDP sur ce port.', ['interface {p0}', 'no cdp enable'], STORED, 'RSF'),
-    ('config-line', 'password MOTDEPASSE', r'password (?:[07] )?\S+', 1, 'Mot de passe de la ligne.',
+    ('config-line', 'password [0|7] MOTDEPASSE', r'password (?:[07] )?\S+', 1, 'Mot de passe de la ligne.',
      ['line con 0', 'password cisco', 'login'], EFFECT, 'RSF'),
     ('config-line', 'login [local]', r'login(?: local)?', 1, 'Demander le mot de passe (local : un compte username).',
      ['line con 0', 'password cisco', 'login'], EFFECT, 'RSF'),
@@ -217,6 +221,12 @@ def validate(node):
     if not isinstance(value, dict) or set(value) - {'hostname', 'global', 'interfaces', 'blocks', 'startup'}:
         raise ValueError('cli_config: hostname, global, interfaces, blocks, startup.')
     full = dict(_empty(), **value)
+    blocks = full['blocks']  # (a hand-edited file: each part of the right type before its lines are read)
+    if not (isinstance(full['global'], list) and isinstance(full['interfaces'], dict)
+            and all(isinstance(lines, list) for lines in full['interfaces'].values()) and isinstance(blocks, list)
+            and all(isinstance(b, dict) and set(b) == {'header', 'lines'} and isinstance(b['lines'], list) for b in blocks)
+            and (full['hostname'] is None or isinstance(full['hostname'], str))):
+        raise ValueError('cli_config: global [lines], interfaces {port: [lines]}, blocks [{header, lines}], hostname text.')
     lines = list(full['global']) + [l for ls in full['interfaces'].values() for l in ls] + \
         [b['header'] for b in full['blocks']] + [l for b in full['blocks'] for l in b['lines']]
     if len(lines) > LIMIT_LINES or any(not isinstance(l, str) or not l.isprintable() or len(l) > LIMIT_TEXT for l in lines):
@@ -231,7 +241,8 @@ def validate(node):
     defaults = ({'header': 'line con 0', 'lines': []}, {'header': 'line vty 0 4', 'lines': ['login']})
     vlans = set(node.get('vlans') or [])
     full['blocks'] = [b for b in full['blocks'] if b not in defaults  # what IOS shows when nothing was configured
-                      and not (b['header'].startswith('vlan ') and (not b['lines'] or int(b['header'][5:]) not in vlans))]
+                      and not (b['header'].startswith('vlan ') and (not b['lines'] or not b['header'][5:].isdigit()
+                                                                 or int(b['header'][5:]) not in vlans))]
     empty = not (full['hostname'] or full['global'] or full['interfaces'] or full['blocks'] or full['startup'])
     node['cli_config'] = None if empty else full  # nothing beyond the model: no stored configuration
 
@@ -287,8 +298,12 @@ def store(node, mode, line, port=None, block=None):
             name = text.split()[1]
             current['hostname'] = None if name == node['name'] else name  # the device's own name is the default
         else:
+            if _password_at(text) is not None:
+                text = _password_kept(text, any(l.lower() == 'service password-encryption' for l in current['global']))
             key = _key_of(text, mode)
             target[:] = [l for l in target if _key_of(l, mode) != key] + [text]
+            if low == 'service password-encryption':  # IOS encrypts the passwords already there (and keeps them so after « no »)
+                _encrypt_all(current)
     elif negative and _find(mode, low[3:]) is not None:  # « no X » with X complete
         key = _key_of(low[3:], mode)
         if key == 'hostname':
@@ -384,7 +399,49 @@ def stored_secret(line):
 def password_of(line):
     """The clear password of a « password X », « password 7 X » or « enable password X » line."""
     words = line.split()
-    return untype7(words[-1]) if len(words) >= 2 and words[-2] == '7' else words[-1]
+    if len(words) >= 2 and words[-2] == '7' and valid_type7(words[-1]):
+        return untype7(words[-1])
+    return words[-1]
+
+
+def valid_type7(text):
+    """Whether TEXT reads as a type 7 password: two digits (the offset), then the password's bytes in hexadecimal."""
+    if not re.fullmatch(r'\d\d(?:[0-9A-Fa-f]{2})+', text):
+        return False
+    try:
+        untype7(text)
+    except ValueError:  # (not UTF-8 once decoded)
+        return False
+    return True
+
+
+def _password_at(line):
+    """Where the word « password » is in a line that sets one (« enable password », « password », « username U … password »),
+    else None."""
+    low = line.lower().split()
+    if low[:2] == ['enable', 'password'] or low[:1] == ['password'] or (low[:1] == ['username'] and 'password' in low):
+        return low.index('password')
+    return None
+
+
+def _password_kept(line, encrypt):
+    """A password line as IOS keeps it: a « 7 » value checked, a clear one in the type 7 form while ENCRYPT (« service
+    password-encryption »)."""
+    words = line.split()
+    at = _password_at(line)
+    if words[at + 1:at + 2] == ['7']:
+        if not valid_type7(words[-1]):
+            raise ValueError(f'Network LABS : « 7 » attend un mot de passe déjà chiffré (type 7) ; « {words[-1]} » n’en est pas un '
+                             '(« password 0 MOT » ou « password MOT » pour un mot de passe en clair).')
+        return line
+    return ' '.join(words[:at + 1] + ['7', type7(password_of(line))]) if encrypt else line
+
+
+def _encrypt_all(current):
+    """« service password-encryption »: every password kept in clear takes the type 7 form."""
+    current['global'] = [_password_kept(l, True) if _password_at(l) is not None else l for l in current['global']]
+    for block in current['blocks']:
+        block['lines'] = [_password_kept(l, True) if _password_at(l) is not None else l for l in block['lines']]
 
 
 def check_enable(node, typed):
@@ -425,8 +482,10 @@ def _shown(line, encrypt):
     if low[:2] == ['enable', 'secret'] or (low[:1] == ['username'] and 'secret' in low):
         at = low.index('secret')
         return ' '.join(words[:at + 1] + ['5', stored_secret(line)])
-    if low[:2] == ['enable', 'password'] or low[:1] == ['password'] or (low[:1] == ['username'] and 'password' in low):
-        at = low.index('password')
+    at = _password_at(line)
+    if at is not None:
+        if low[at + 1:at + 2] == ['7']:
+            return line  # kept in the type 7 form (typed so, or since « service password-encryption »)
         clear = password_of(line)
         return ' '.join(words[:at + 1] + (['7', type7(clear)] if encrypt else [clear]))
     return line
