@@ -1,0 +1,108 @@
+"""Command trees, written the way a device's `?` help shows them.
+
+A tree is text, one token per line, indented by two spaces per level:
+
+    show                Show running system information
+      ip                IP information
+        route           IP routing table              -> show_ip_route
+
+A line is: the token, two or more spaces, the help text, and `-> handler` when
+the command can end there. Tokens are keywords (lower case) or values:
+A.B.C.D, WORD, LINE (the rest of the line), <lo-hi> (a number), INTERFACE.
+A value can be named for its handler: A.B.C.D=mask. A long line may put its
+`-> handler` alone on the next line.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from ipaddress import IPv4Address
+
+_LINE = re.compile(r'''
+    (?P<indent>\ *)
+    (?P<token>\S+)
+    (?:\s{2,}(?P<help>.*?))?
+    (?:\s*->\s*(?P<action>\w+))?
+    \s*$''', re.VERBOSE)
+_RANGE = re.compile(r'<(\d+)-(\d+)>')
+
+
+@dataclass
+class Node:
+    """One token of a command tree."""
+
+    token: str
+    help: str = ''
+    name: str | None = None
+    action: str | None = None
+    children: list[Node] = field(default_factory=list)
+
+    @property
+    def is_keyword(self) -> bool:
+        return self.token not in VALUES and not _RANGE.fullmatch(self.token)
+
+    def child(self, token: str) -> Node | None:
+        for node in self.children:
+            if node.token == token:
+                return node
+        return None
+
+    def accepts(self, word: str) -> bool:
+        """Whether WORD is a value this (non-keyword) node takes."""
+        if self.token == 'A.B.C.D':
+            return is_ipv4(word)
+        if self.token in ('WORD', 'LINE'):
+            return True
+        bounds = _RANGE.fullmatch(self.token)
+        if bounds:
+            return word.isdigit() and int(bounds[1]) <= int(word) <= int(bounds[2])
+        return False
+
+
+VALUES = ('A.B.C.D', 'WORD', 'LINE', 'INTERFACE')
+
+
+def is_ipv4(word: str) -> bool:
+    parts = word.split('.')
+    if len(parts) != 4 or not all(part.isdigit() and len(part) <= 3 for part in parts):
+        return False
+    try:
+        IPv4Address(word)
+    except ValueError:
+        return False
+    return True
+
+
+def build(*texts: str) -> Node:
+    """One tree from several texts (merged where their tokens meet)."""
+    root = Node('')
+    for text in texts:
+        _merge(root, text)
+    return root
+
+
+def _merge(root: Node, text: str) -> None:
+    path = [root]
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        if line.strip().startswith('->'):
+            path[-1].action = line.strip()[2:].strip()
+            continue
+        found = _LINE.match(line)
+        depth, extra = divmod(len(found['indent']), 2)
+        if extra or depth >= len(path):
+            raise ValueError(f'command tree line {number}: bad indentation: {line!r}')
+        del path[depth + 1:]
+        token, _, name = found['token'].partition('=')
+        parent = path[depth]
+        node = parent.child(token)
+        if node is None:
+            node = Node(token, found['help'] or '', name or None)
+            parent.children.append(node)
+        elif found['help']:
+            node.help = found['help']
+        if found['action']:
+            node.action = found['action']
+        path.append(node)

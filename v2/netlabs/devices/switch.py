@@ -60,13 +60,13 @@ class Switch(Device):
         if vlan in RESERVED_VLANS or not 1 <= vlan <= 4094:
             raise ValueError(vlan)
         self.vlans[vlan] = name or self.vlans.get(vlan) or f'VLAN{vlan:04d}'
-        self._flush()
 
     def remove_vlan(self, vlan: int) -> None:
         if vlan == 1 or vlan in RESERVED_VLANS:
             raise ValueError(vlan)
         self.vlans.pop(vlan, None)
-        self._flush()
+        for key in [key for key in self.mac_table if key[0] == vlan]:
+            del self.mac_table[key]
 
     def set_switchport(self, port: str, **changes) -> None:
         self.switchports[port] = replace(self.switchports[port], **changes)
@@ -74,6 +74,23 @@ class Switch(Device):
         peer = self.ports[port].peer
         if peer is not None and isinstance(peer.device, Switch):
             peer.device._flush(peer.name)  # DTP: the other end may change mode too
+
+    def factory_reset(self, shut: bool = True) -> None:
+        """As the switch boots: ports back to their defaults, other VLAN interfaces gone, and
+        Vlan1 shut down when there is no configuration to read (SHUT). The VLANs stay: a
+        Catalyst keeps them in flash (vlan.dat)."""
+        for vlan in [v for v in self.svi_shutdown if v != 1]:
+            self.remove_svi(vlan)
+        self.stack.interfaces['Vlan1'].address = None
+        self.svi_shutdown[1] = shut
+        for name, port in self.ports.items():
+            self.switchports[name] = Switchport()
+            port.shutdown = False  # unlike a router's, a switch's ports always start up
+        self.stack.gateway = None
+        self.stack.arp.clear()
+        self.stack.changed()
+        self._flush()
+        self.hostname = self.model.hostname
 
     def mode(self, port: str) -> str:
         """The port's operating mode: 'trunk' or 'access', after DTP when it negotiates."""

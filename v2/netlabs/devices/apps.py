@@ -52,6 +52,7 @@ class _Job:
         self.ident = next(_IDENTS) & 0xFFFF
         self.probes: list[Probe] = []
         self.done = False
+        self.on_done: Callable[[], None] | None = None
         self._current: Probe | None = None
         self._timer = None
 
@@ -73,6 +74,8 @@ class _Job:
         if self._listen in self.stack.listeners:
             self.stack.listeners.remove(self._listen)
         self.done = True
+        if self.on_done is not None:
+            self.on_done()
 
     def _launch(self, probe: Probe, proto: int, payload, ttl: int | None, wait_on_failure: bool):
         self.probes.append(probe)

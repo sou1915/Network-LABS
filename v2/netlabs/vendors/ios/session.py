@@ -1,0 +1,196 @@
+"""One IOS terminal: modes and prompts, errors with the ^ marker, questions, `?` and Tab."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from ...cli.parser import CliError, complete, completions, help_rows, parse
+from .handlers import HANDLERS
+from .reply import Question, Reply
+from .trees import trees
+
+PROMPTS = {
+    'user': '>', 'enable': '#', 'config': '(config)#', 'if-router': '(config-if)#',
+    'if-switch': '(config-if)#', 'if-svi': '(config-if)#', 'subif': '(config-subif)#',
+    'vlan': '(config-vlan)#', 'line': '(config-line)#',
+}
+INVALID = "% Invalid input detected at '^' marker."
+PRIVILEGED_ONLY = ('clear', 'configure', 'copy', 'erase', 'reload', 'write')
+UNCHANGED = ('do', 'end', 'exit_mode')  # configuration commands that change nothing
+
+
+class IosSession:
+    """A console session on an IOS device."""
+
+    def __init__(self, system, quiet: bool = False) -> None:
+        self.system = system
+        self.device = system.device
+        self.quiet = quiet
+        self.mode = 'user'
+        self.target: Any = None
+        self.method = 'manual'  # how `ip address` shows in show ip interface brief
+        self.history: list[str] = []
+        self.pending_log: list[str] = []
+        self.question: Question | None = None
+        self.trees = trees(self.device.kind)
+        system.sessions.append(self)
+
+    @property
+    def settings(self):
+        return self.system.settings
+
+    def prompt(self) -> str:
+        if self.question is not None:
+            return self.question.prompt
+        return self.device.hostname + PROMPTS[self.mode]
+
+    @property
+    def hidden(self) -> bool:
+        """Whether the line being typed must not be shown (a password)."""
+        return self.question is not None and self.question.hidden
+
+    def take_log(self) -> list[str]:
+        lines, self.pending_log = self.pending_log, []
+        return lines
+
+    def close(self) -> None:
+        if self in self.system.sessions:
+            self.system.sessions.remove(self)
+
+    def start(self) -> Reply:
+        """The console after Return: user EXEC again, the banner, then the login if asked."""
+        from .exec_commands import greeting
+        self.mode, self.target, self.question = 'user', None, None
+        return greeting(self)
+
+    def ctrl_z(self) -> Reply:
+        """Ctrl+Z in a configuration mode: back to privileged EXEC, as `end`."""
+        if self.mode in ('user', 'enable') or self.question is not None:
+            return Reply()
+        return _reply(HANDLERS['end'](self))
+
+    # ---- typed lines ----
+
+    def execute(self, line: str) -> Reply:
+        if self.question is not None:
+            question, self.question = self.question, None
+            return _reply(question.answer(line))
+        if not line.strip():
+            return Reply()
+        if not self.quiet:
+            self.history.append(line.strip())
+        if self.mode in ('user', 'enable'):
+            return self.run_exec(line)
+        return self._run_config(line)
+
+    def run_exec(self, line: str, offset: int = 0) -> Reply:
+        """An EXEC command (OFFSET: where LINE starts on the screen, after `do `)."""
+        tree = self.trees['user' if self.mode == 'user' else 'enable']
+        try:
+            parsed = parse(tree, line, self.system.names)
+        except CliError as error:
+            return Reply(self._exec_error(error, line, offset), failed=True)
+        return self._call(parsed, configuring=False)
+
+    def _run_config(self, line: str) -> Reply:
+        try:
+            parsed = parse(self.trees[self.mode], line, self.system.names)
+        except CliError as error:
+            if self.mode == 'config':
+                return Reply(self.error(error, line), failed=True)
+            try:
+                parsed = parse(self.trees['config'], line, self.system.names)
+            except CliError as other:
+                return Reply(self.error(_furthest(error, other), line), failed=True)
+            if parsed.node.action != 'do':
+                self.enter('config')  # a global command leaves the sub-mode; `do` does not
+        return self._call(parsed, configuring=True)
+
+    def _call(self, parsed, configuring: bool) -> Reply:
+        action = parsed.node.action
+        reply = _reply(HANDLERS[action](self, parsed))
+        if configuring and not reply.failed and action not in UNCHANGED:
+            self.system.changed()
+        self.system.refresh()
+        return reply
+
+    # ---- errors ----
+
+    def error(self, error: CliError, line: str, offset: int = 0) -> str:
+        if error.kind == 'incomplete':
+            return '% Incomplete command.'
+        if error.kind == 'ambiguous':
+            return f'% Ambiguous command:  "{line.strip()}"'
+        return self.marker(offset + error.position)
+
+    def marker(self, position: int) -> str:
+        """A ^ under the faulty word (the typed line is just above, after the prompt)."""
+        return ' ' * (len(self.prompt()) + position) + '^\n' + INVALID
+
+    def _exec_error(self, error: CliError, line: str, offset: int) -> str:
+        first = line.split()[0]
+        if error.kind != 'invalid' or error.position != line.index(first):
+            return self.error(error, line, offset)
+        if self.mode == 'user' and any(k.startswith(first.lower()) for k in PRIVILEGED_ONLY):
+            return self.marker(offset + error.position)
+        unknown = '% Unknown command or computer name, or unable to find computer address'
+        if not self.settings.domain_lookup:
+            return unknown
+        return f'Translating "{first}"...domain server (255.255.255.255)\n{unknown}'
+
+    # ---- help and completion ----
+
+    def help(self, line: str) -> str:
+        """What `?` prints after LINE (the `?` itself left out)."""
+        tree, line, offset = self._help_target(line)
+        try:
+            if line and not line[-1].isspace():
+                words = completions(tree, line, self.system.names)
+                return '  '.join(words) + '  ' if words else '% Unrecognized command'
+            rows = help_rows(tree, line, self.system.names)
+        except CliError as error:
+            return self.error(error, line, offset)
+        width = max(len(token) for token, _ in rows) if rows else 0
+        return '\n'.join(f'  {token:<{width}}  {text}'.rstrip() for token, text in rows)
+
+    def complete(self, line: str) -> str:
+        tree, rest, offset = self._help_target(line)
+        return line[:offset] + complete(tree, rest, self.system.names)
+
+    def _help_target(self, line: str):
+        """The tree `?` and Tab read: `do ...` in a config mode reads the EXEC tree."""
+        if self.mode in ('user', 'enable'):
+            return self.trees['user' if self.mode == 'user' else 'enable'], line, 0
+        stripped = line.lstrip()
+        if stripped[:3].lower() == 'do ':
+            offset = len(line) - len(stripped) + 3
+            return self.trees['enable'], line[offset:], offset
+        return self.trees[self.mode], line, 0
+
+    # ---- what handlers use ----
+
+    def enter(self, mode: str, target: Any = None) -> None:
+        """Go to MODE. What the mode being left holds (config-vlan) is applied first."""
+        commit = getattr(self.target, 'commit', None)
+        if commit is not None and target is not self.target:
+            self.target = None
+            commit(self)
+        self.mode = mode
+        self.target = target
+
+    def ask(self, prompt: str, answer: Callable[[str], Any], hidden: bool = False) -> Reply:
+        self.question = Question(prompt, answer, hidden)
+        return Reply()
+
+
+def _reply(result) -> Reply:
+    if isinstance(result, Reply):
+        return result
+    return Reply(result or '')
+
+
+def _furthest(first: CliError, second: CliError) -> CliError:
+    """Of two failed readings (the sub-mode's, then the global one), the one IOS reports."""
+    if first.kind == 'invalid' and second.kind == 'invalid':
+        return first if first.position >= second.position else second
+    return second if second.kind != 'invalid' else first

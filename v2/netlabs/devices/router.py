@@ -88,6 +88,19 @@ class Router(Device):
         sub.native = native
         self.stack.changed()
 
+    def factory_reset(self, shut: bool = True) -> None:
+        """As the router boots: no subinterface, address or route. With no configuration to
+        read (SHUT), its ports stay shut down."""
+        for name in list(self.subinterfaces):
+            self.remove_subinterface(name)
+        for port in self.ports.values():
+            self.interface(port.name).address = None
+            port.shutdown = shut
+        self.stack.statics.clear()
+        self.stack.arp.clear()
+        self.stack.changed()
+        self.hostname = self.model.hostname
+
     def receive(self, frame, port: Port) -> None:
         interface = self._ingress(frame, port)
         if interface is None:
