@@ -136,9 +136,6 @@ clock                Configure time-of-day clock
   ...                                                                -> not_simulated
 crypto               Encryption module
   ...                                                                -> not_simulated
-interface
-  range              interface range command
-    ...                                                              -> not_simulated
 ip
   access-list        Named access-list
     ...                                                              -> not_simulated

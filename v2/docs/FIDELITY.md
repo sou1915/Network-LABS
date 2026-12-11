@@ -26,6 +26,7 @@ même commit que le code.
 | Console : historique de 10 commandes (`terminal history size`) | [O'Reilly : Cisco IOS in a Nutshell](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re824.html), [Cisco : commandes de base](https://www.cisco.com/en/US/docs/ios/fundamentals/command/reference/cf_l1.html) |
 | Console : avec `logging synchronous`, un message attend la fin de la sortie de la commande, puis l'invite et la ligne tapée sont affichées de nouveau ; sans lui, il coupe la sortie ou la ligne | [O'Reilly : logging synchronous](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re544.html), [Cisco IE 3000 : journalisation](https://www.manualslib.com/manual/1280197/Cisco-Ie-3000.html?page=514) |
 | Séquence d'échappement Ctrl+^ X (Ctrl+Maj+6, puis X) pour arrêter `ping` et `traceroute` | [Cisco : ping (privileged)](https://cisco.com/E-Learning/bulk/public/tac/cim/cib/using_cisco_ios_software/cmdrefs/ping.htm) |
+| `interface range` : invite `(config-if-range)#`, plages `fa0/1 - 24` ou `f0/1-24`, listes séparées par des virgules ; chaque commande s'applique à chaque port de la plage | [Communauté Cisco : interface range](https://community.cisco.com/t5/switching/interface-ranfe-f0-1-24-or-interface-range-fa0-1-24/m-p/1228149), [O'Reilly : Network Warrior, Interface Ranges](https://www.oreilly.com/library/view/network-warrior/9780596101510/ch18s02.html) |
 | Aide de `show ?` : `version` « System hardware and software status », `interfaces` « Interface status and configuration » | [Cisco : commandes show](https://www.cisco.com/en/US/docs/ios/fundamentals/command/reference/cf_s4.html), [Snabay Networking : commandes show](https://snabaynetworking.com/all-show-commands-in-cisco-switch-and-router/) |
 
 ### Pas encore vérifié
@@ -57,6 +58,10 @@ même commit que le code.
   expression régulière de Python : le `_` d'IOS (espace, virgule, début ou fin
   de ligne) n'est pas simulé. « Building configuration... » est filtré comme
   les autres lignes.
+- `interface range` : l'aide « interface range command » ; le `^` d'une plage
+  fausse, que le labo met sous le port ou le numéro qui n'existe pas ; un
+  message que chaque port afficherait (« % Access VLAN does not exist.
+  Creating vlan 20 ») montré une seule fois.
 - `clock`, `debug` et `undebug` tapés en mode utilisateur (`Router>`) : refusés
   avec le `^` sous le premier mot, comme les autres commandes privilégiées.
 
@@ -105,7 +110,7 @@ Le labo le dit quand l'élève le demande :
 - Spanning tree : une trame qui revient sur un switch y est arrêtée par le labo.
 - Telnet, SSH, ACL, NAT, routage dynamique (OSPF, EIGRP, RIP).
 - Sur IOS : CDP, LLDP, VTP, EtherChannel, port-security, HSRP, IPv6, `debug`,
-  `interface range`, les commandes `show` de ces fonctions et les filtres de
+  `interface range vlan …`, les commandes `show` de ces fonctions et les filtres de
   sortie autres que `include`, `exclude` et `begin` (`| section`, `| count`…).
   Ces commandes sont dans l'aide `?` avec le texte d'IOS ; tapées, le labo
   répond par exemple « Network LABS : « show version » existe sur un vrai

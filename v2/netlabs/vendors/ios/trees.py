@@ -96,6 +96,10 @@ hostname             Set system's network name
   WORD=name          This system's network name                      -> hostname
 interface            Select an interface to configure
   INTERFACE=name                                                     -> interface
+  range              interface range command
+    INTERFACE=first                                                  -> interface_range
+      ...                                                            -> interface_range
+    ...                                                              -> interface_range
 ip                   Global IP configuration subcommands
   domain             IP DNS Resolver
     lookup           Enable IP Domain Name System hostname translation  -> ip_domain_lookup
@@ -322,4 +326,5 @@ def trees(kind: str) -> dict[str, Node]:
     else:
         found['if-router'] = build(INTERFACE_COMMON, IP_ADDRESS, DUPLEX_SPEED, more.INTERFACE)
         found['subif'] = build(INTERFACE_COMMON, IP_ADDRESS, SUBINTERFACE, more.INTERFACE)
+    found['if-range'] = found['if-switch' if switch else 'if-router']
     return found

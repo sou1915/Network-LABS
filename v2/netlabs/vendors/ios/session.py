@@ -14,12 +14,13 @@ from .trees import trees
 PROMPTS = {
     'user': '>', 'enable': '#', 'config': '(config)#', 'if-router': '(config-if)#',
     'if-switch': '(config-if)#', 'if-svi': '(config-if)#', 'subif': '(config-subif)#',
-    'vlan': '(config-vlan)#', 'line': '(config-line)#',
+    'if-range': '(config-if-range)#', 'vlan': '(config-vlan)#', 'line': '(config-line)#',
 }
 INVALID = "% Invalid input detected at '^' marker."
 PRIVILEGED_ONLY = ('clear', 'clock', 'configure', 'copy', 'debug', 'erase', 'reload', 'undebug',
                    'write')
 UNCHANGED = ('do', 'end', 'exit_mode')  # configuration commands that change nothing
+ONCE = ('do', 'exit_mode', 'not_simulated')  # in interface range mode: not once per port
 
 
 class IosSession:
@@ -111,11 +112,29 @@ class IosSession:
 
     def _call(self, parsed, configuring: bool) -> Reply:
         action = parsed.node.action
-        reply = _reply(HANDLERS[action](self, parsed))
+        if self.mode == 'if-range' and action not in ONCE:
+            reply = self._on_each_port(action, parsed)
+        else:
+            reply = _reply(HANDLERS[action](self, parsed))
         if configuring and not reply.failed and action not in UNCHANGED:
             self.system.changed()
         self.system.refresh()
         return reply
+
+    def _on_each_port(self, action: str, parsed) -> Reply:
+        """A command typed in interface range mode, run on each port as in its own interface
+        mode. What the ports print is shown once."""
+        ports, texts, failed = self.target, [], False
+        try:
+            for port in ports:
+                self.target = port
+                reply = _reply(HANDLERS[action](self, parsed))
+                failed = failed or reply.failed
+                if reply.text and reply.text not in texts:
+                    texts.append(reply.text)
+        finally:
+            self.target = ports
+        return Reply('\n'.join(texts), failed=failed)
 
     # ---- errors ----
 
