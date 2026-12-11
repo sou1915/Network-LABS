@@ -1,0 +1,77 @@
+# Network LABS 2 : architecture
+
+Ce document dit comment la v2 est construite et pourquoi. Il commence par les
+erreurs de la v1, parce que chaque règle de la v2 répond à l'une d'elles.
+
+## Ce que la v1 nous a appris
+
+Mesures faites sur la v1 (décembre 2026) : environ 100 000 lignes de Python,
+des pages JavaScript de 150 à 170 Ko, 1 689 tests.
+
+| Erreur de la v1 | Ce qu'elle a coûté | Règle de la v2 |
+| --- | --- | --- |
+| Deux moteurs (l'ancien simulateur et les micro-VM), plus un modèle qui recalculait le réseau quand le labo était arrêté | Deux vérités à garder identiques ; beaucoup de bugs venaient de leurs écarts | **Un seul moteur.** Le ping, le traceroute, les tables ARP et MAC et le mode simulation viennent tous des mêmes trames. |
+| La même règle vérifiée à plusieurs endroits (formulaire, IOS, VRP, fichier JSON) | Des adresses impossibles acceptées d'un côté et refusées de l'autre | **Une seule vérification**, dans le modèle de l'équipement. La CLI, l'interface graphique et le chargement de fichier passent par elle. |
+| Messages mélangés (anglais, français, mots inventés) | L'élève ne sait pas ce qui vient de l'appareil et ce qui vient du labo | **L'appareil parle comme le vrai** (mots exacts, sources dans [FIDELITY.md](FIDELITY.md)). **Le labo parle français**, et tous ses textes sont dans `netlabs/ui/text.py`. |
+| Une CLI écrite à la main pour chaque marque | Abréviations, `?` et erreurs différents d'une marque à l'autre | **Un seul moteur de CLI** (abréviations, `?`, Tab, `^`, modes). Chaque marque donne son arbre de commandes, écrit comme l'aide `?` de l'appareil. |
+| Fichiers énormes, lignes compactes | Code difficile à lire et à changer | **400 lignes par fichier au plus, 100 caractères par ligne, une instruction par ligne.** `tools/check_style.py` le vérifie en CI. |
+| Le vrai labo demandait Linux + KVM | Impossible sous Windows ou macOS | **Python et Tk seulement**, sans dépendance. La CI teste Windows, macOS et Linux. |
+| Plus de 40 documents | On ne savait plus lequel était à jour | **Trois documents** : le README, celui-ci et FIDELITY.md. |
+
+## Les couches
+
+```
+ui        fenêtre Tk : schéma, palette, câbles, fenêtres d'équipement, simulation
+  |
+vendors   ce que l'élève tape : CLI Cisco IOS, invite de commandes Windows
+  |
+cli       moteur de CLI commun : arbre de commandes, abréviations, ?, erreurs
+  |
+lab       un laboratoire : équipements, câbles, horloge, enregistrement
+  |
+devices   switch, routeur, PC : la vraie logique de chaque équipement
+  |
+engine    horloge à événements, ports, câbles
+  |
+net       adresses MAC et IPv4, trames et paquets
+```
+
+Une couche n'importe que les couches du dessous. `net`, `engine` et `devices`
+ne connaissent ni Tk ni les marques : on peut les tester sans écran.
+
+## Le moteur
+
+- Une horloge à événements discrets, en microsecondes entières : le même
+  laboratoire donne toujours le même résultat.
+- Chaque trame traverse les câbles. Chaque équipement applique la vraie logique :
+  apprentissage des adresses MAC, VLAN 802.1Q, négociation DTP, ARP, table de
+  routage (préfixe le plus long, distance administrative), TTL, ICMP.
+- Les comportements réels sortent du moteur au lieu d'être écrits à la main :
+  le premier écho perdu d'un ping IOS (`.!!!!`) vient de la résolution ARP, et
+  le `U.U.U` vient de la limite d'un ICMP « unreachable » toutes les 500 ms.
+- **Temps réel** : l'horloge suit la montre. **Simulation** : l'élève avance
+  événement par événement. C'est le même moteur.
+- Chaque décision d'un équipement émet une note (un code et des valeurs).
+  L'interface la traduit en français pour expliquer ce qui s'est passé.
+
+## La configuration
+
+- L'état d'un équipement est sa configuration (comme sur un vrai appareil).
+- `show running-config` est produit à partir de cet état, et le relire avec la
+  CLI redonne le même état. Les tests vérifient cet aller-retour.
+- Le fichier du projet garde la `running-config` et la `startup-config` de
+  chaque équipement, comme un vrai appareil. Le formulaire de configuration de
+  l'interface graphique écrit des commandes IOS et les passe à la même CLI.
+
+## Ce qui n'est pas simulé
+
+Ce qui manque est dit par le labo (« Network LABS : … »), jamais inventé.
+La liste est dans [FIDELITY.md](FIDELITY.md).
+
+## Règles de code
+
+- Python 3.10 ou plus récent, bibliothèque standard seulement (Tk compris).
+- Code, noms et commentaires en anglais ; textes de l'interface en français
+  dans `netlabs/ui/text.py`.
+- Chaque correction de bug arrive avec un test qui échoue sans elle.
+- Tests : `python -m unittest discover -s tests` depuis le dossier `v2`.

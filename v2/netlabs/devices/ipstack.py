@@ -1,0 +1,325 @@
+"""The IPv4 stack every device runs: ARP, ICMP, routing and forwarding.
+
+Where operating systems really differ, a `Profile` says how this one behaves.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from ipaddress import IPv4Address, IPv4Interface
+from typing import Callable
+
+from ..engine.scheduler import MILLISECOND, SECOND
+from ..net.mac import BROADCAST, Mac
+from ..net.packets import (
+    ARP_REPLY, ARP_REQUEST, ETHERTYPE_ARP, ETHERTYPE_IPV4, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST,
+    ICMP_TIME_EXCEEDED, ICMP_UNREACHABLE, PROTO_ICMP, UNREACHABLE_HOST, UNREACHABLE_NET,
+    UNREACHABLE_PORT, Arp, Frame, Icmp, Ipv4, Udp,
+)
+from . import routing
+from .arp import ArpEntry, ArpTable
+
+ZERO_MAC = Mac(0)
+BROADCAST_IP = IPv4Address('255.255.255.255')
+QUEUE_PER_NEIGHBOUR = 3
+
+
+@dataclass(frozen=True)
+class Profile:
+    """How one operating system's IPv4 stack behaves where systems differ."""
+
+    ttl: int  # TTL of the packets it sends
+    forwards: bool  # a router forwards; a PC or a Layer 2 switch does not
+    queues_while_resolving: bool  # a PC holds packets until ARP answers; IOS drops them
+    arp_tries: int  # ARP requests before giving up
+    arp_interval: int  # microseconds between two requests for one address
+    unreachable_interval: int  # at least this long between two ICMP unreachables (0: no limit)
+    proxy_arp: bool  # answers ARP for addresses it routes out of another interface
+    local_routes: bool  # installs a /32 route for each of its addresses
+    reply_delay: int  # microseconds to answer an echo request
+    forward_delay: int  # microseconds to forward a packet
+
+
+class Interface:
+    """An IPv4 interface: a router port, a switch VLAN interface or a PC's network card."""
+
+    def __init__(self, name: str, mac: Mac, up: Callable[[], bool],
+                 transmit: Callable[[Frame], bool]) -> None:
+        self.name = name
+        self.mac = mac
+        self.address: IPv4Interface | None = None
+        self._up = up
+        self._transmit = transmit
+
+    def __repr__(self) -> str:
+        return f'<Interface {self.name} {self.address}>'
+
+    @property
+    def is_up(self) -> bool:
+        return self._up()
+
+    def send(self, dst: Mac, ethertype: int, payload) -> bool:
+        return self._transmit(Frame(dst, self.mac, ethertype, payload))
+
+
+Listener = Callable[[Ipv4], bool]
+
+
+class IpStack:
+    """ARP, ICMP and IPv4 routing for one device."""
+
+    def __init__(self, device, profile: Profile) -> None:
+        self.device = device
+        self.profile = profile
+        self.interfaces: dict[str, Interface] = {}
+        self.arp = ArpTable()
+        self.statics: list[routing.StaticRoute] = []
+        self.gateway: IPv4Address | None = None
+        self.listeners: list[Listener] = []
+        self.udp: dict[int, Callable[[Ipv4, Interface], None]] = {}
+        self._table: routing.RoutingTable | None = None
+        self._ident = 0
+        self._last_unreachable: int | None = None
+
+    @property
+    def clock(self):
+        return self.device.fabric.clock
+
+    def note(self, code: str, /, **data) -> None:
+        self.device.note(code, **data)
+
+    # ---- configuration ----
+
+    def add_interface(self, interface: Interface) -> None:
+        self.interfaces[interface.name] = interface
+        self.changed()
+
+    def changed(self) -> None:
+        """Interfaces, addresses or routes changed: rebuild the routing table when next needed."""
+        self._table = None
+
+    def interface_down(self, name: str) -> None:
+        self.arp.forget_interface(name)
+        self.changed()
+
+    @property
+    def table(self) -> routing.RoutingTable:
+        if self._table is None:
+            statics = list(self.statics)
+            if self.gateway is not None:
+                statics.append(routing.StaticRoute(routing.DEFAULT_NETWORK, self.gateway))
+            interfaces = list(self.interfaces.values())
+            self._table = routing.install(interfaces, statics, self.profile.local_routes)
+        return self._table
+
+    def owner(self, ip: IPv4Address) -> Interface | None:
+        """The up interface holding address IP."""
+        for interface in self.interfaces.values():
+            if interface.address is not None and interface.address.ip == ip and interface.is_up:
+                return interface
+        return None
+
+    # ---- sending ----
+
+    def next_ident(self) -> int:
+        self._ident = (self._ident + 1) & 0xFFFF
+        return self._ident
+
+    def send(self, dst: IPv4Address, proto: int, payload, src: IPv4Address | None = None,
+             ttl: int | None = None) -> str:
+        """Send a packet this device makes.
+
+        Returns 'sent', 'queued' (waiting for ARP), 'dropped' (ARP started, packet dropped,
+        as IOS does) or 'no-route'.
+        """
+        own = self.owner(dst)
+        if own is not None:
+            ttl = ttl or self.profile.ttl
+            packet = Ipv4(src or dst, dst, proto, payload, ttl, self.next_ident())
+            self.clock.call_later(self.profile.reply_delay, self._deliver, packet, own)
+            return 'sent'
+        route = self.table.lookup(dst)
+        if route is None:
+            self.note('ip.no-route', dst=dst)
+            return 'no-route'
+        interface = self.interfaces[route.interface]
+        if interface.address is None:
+            return 'no-route'
+        source = src or interface.address.ip
+        packet = Ipv4(source, dst, proto, payload, ttl or self.profile.ttl, self.next_ident())
+        return self._output(packet, route, interface)
+
+    def _output(self, packet: Ipv4, route: routing.Route, interface: Interface) -> str:
+        target = route.next_hop or packet.dst
+        if interface.address is None:
+            return 'no-route'
+        if packet.dst == interface.address.network.broadcast_address:
+            interface.send(BROADCAST, ETHERTYPE_IPV4, packet)
+            return 'sent'
+        mac = self.arp.resolved(target)
+        if mac is not None:
+            interface.send(mac, ETHERTYPE_IPV4, packet)
+            return 'sent'
+        entry = self.arp.pending(target, interface.name)
+        if entry.timer is None:
+            self._ask(entry)
+        if self.profile.queues_while_resolving:
+            if len(entry.waiting) >= QUEUE_PER_NEIGHBOUR:
+                entry.waiting.pop(0)
+            entry.waiting.append(packet)
+            return 'queued'
+        self.note('arp.drop', target=target, dst=packet.dst)
+        return 'dropped'
+
+    # ---- ARP ----
+
+    def _ask(self, entry: ArpEntry) -> None:
+        interface = self.interfaces[entry.interface]
+        if not interface.is_up or interface.address is None:
+            return
+        entry.tries += 1
+        request = Arp(ARP_REQUEST, interface.mac, interface.address.ip, ZERO_MAC, entry.ip)
+        interface.send(BROADCAST, ETHERTYPE_ARP, request)
+        self.note('arp.request', target=entry.ip, interface=interface.name)
+        entry.timer = self.clock.call_later(self.profile.arp_interval, self._arp_timeout, entry)
+
+    def _arp_timeout(self, entry: ArpEntry) -> None:
+        entry.timer = None
+        if entry.mac is not None:
+            return
+        if self.profile.queues_while_resolving and entry.tries < self.profile.arp_tries:
+            self._ask(entry)
+            return
+        waiting = entry.waiting
+        self.arp.forget(entry.ip)
+        self.note('arp.failed', target=entry.ip)
+        for packet in waiting:
+            self._local_unreachable(packet)
+
+    def _local_unreachable(self, packet: Ipv4) -> None:
+        """ARP got no answer: tell the sender with a local ICMP host unreachable."""
+        if self.owner(packet.src) is None:
+            return
+        error = Icmp(ICMP_UNREACHABLE, UNREACHABLE_HOST, quoted=packet)
+        notice = Ipv4(packet.src, packet.src, PROTO_ICMP, error, self.profile.ttl)
+        for listener in list(self.listeners):
+            if listener(notice):
+                return
+
+    def _arp_in(self, arp: Arp, interface: Interface) -> None:
+        if interface.address is None:
+            return
+        mine = arp.target_ip == interface.address.ip
+        answer = arp.op == ARP_REQUEST and (mine or self._proxies(arp, interface))
+        known = self.arp.get(arp.sender_ip)
+        if (mine or answer or known is not None) and arp.sender_ip in interface.address.network:
+            entry = self.arp.learn(arp.sender_ip, arp.sender_mac, interface.name, self.clock.now)
+            self.note('arp.learn', ip=arp.sender_ip, mac=arp.sender_mac, interface=interface.name)
+            waiting, entry.waiting = entry.waiting, []
+            for packet in waiting:
+                interface.send(arp.sender_mac, ETHERTYPE_IPV4, packet)
+        if answer:
+            reply = Arp(ARP_REPLY, interface.mac, arp.target_ip, arp.sender_mac, arp.sender_ip)
+            interface.send(arp.sender_mac, ETHERTYPE_ARP, reply)
+            self.note('arp.reply', ip=arp.target_ip, to=arp.sender_ip, proxy=not mine)
+
+    def _proxies(self, arp: Arp, interface: Interface) -> bool:
+        """Proxy ARP: the target is routed out of another interface."""
+        if not self.profile.proxy_arp or arp.sender_ip not in interface.address.network:
+            return False
+        if arp.target_ip in interface.address.network:
+            return False
+        route = self.table.lookup(arp.target_ip)
+        return route is not None and route.interface != interface.name
+
+    # ---- receiving ----
+
+    def receive(self, frame: Frame, interface: Interface) -> None:
+        if frame.ethertype == ETHERTYPE_ARP:
+            self._arp_in(frame.payload, interface)
+        elif frame.ethertype == ETHERTYPE_IPV4 and interface.address is not None:
+            self._ip_in(frame.payload, interface)
+
+    def _ip_in(self, packet: Ipv4, interface: Interface) -> None:
+        if self.owner(packet.dst) is not None:
+            self._deliver(packet, interface)
+        elif packet.dst in (BROADCAST_IP, interface.address.network.broadcast_address):
+            self._deliver(packet, interface)
+        elif self.profile.forwards:
+            self.clock.call_later(self.profile.forward_delay, self._forward, packet, interface)
+        else:
+            self.note('ip.not-mine', dst=packet.dst)
+
+    def _forward(self, packet: Ipv4, inbound: Interface) -> None:
+        if packet.ttl <= 1:
+            self.note('ip.ttl-expired', dst=packet.dst)
+            self._icmp_error(packet, ICMP_TIME_EXCEEDED, 0)
+            return
+        route = self.table.lookup(packet.dst)
+        if route is None:
+            self.note('ip.no-route', dst=packet.dst)
+            self._icmp_error(packet, ICMP_UNREACHABLE, UNREACHABLE_NET)
+            return
+        interface = self.interfaces[route.interface]
+        self.note('ip.forward', dst=packet.dst, network=route.network, interface=interface.name,
+                  next_hop=route.next_hop)
+        self._output(replace(packet, ttl=packet.ttl - 1), route, interface)
+
+    def _deliver(self, packet: Ipv4, interface: Interface) -> None:
+        payload = packet.payload
+        if isinstance(payload, Icmp) and payload.type == ICMP_ECHO_REQUEST:
+            if self.owner(packet.dst) is None:
+                return  # no answer to a broadcast ping
+            reply = Icmp(ICMP_ECHO_REPLY, 0, payload.ident, payload.seq, payload.data)
+            self.note('icmp.echo-reply', to=packet.src)
+            self.clock.call_later(self.profile.reply_delay, self.send, packet.src, PROTO_ICMP,
+                                  reply, packet.dst)
+            return
+        for listener in list(self.listeners):
+            if listener(packet):
+                return
+        if isinstance(payload, Udp):
+            handler = self.udp.get(payload.dport)
+            if handler is not None:
+                handler(packet, interface)
+            elif self.owner(packet.dst) is not None:
+                self._icmp_error(packet, ICMP_UNREACHABLE, UNREACHABLE_PORT)
+
+    def _icmp_error(self, packet: Ipv4, kind: int, code: int) -> None:
+        """Answer PACKET with an ICMP error, from the interface that leads back to its sender."""
+        if isinstance(packet.payload, Icmp) and packet.payload.is_error:
+            return
+        if kind == ICMP_UNREACHABLE and self._rate_limited():
+            self.note('icmp.rate-limited', dst=packet.src)
+            return
+        route = self.table.lookup(packet.src)
+        if route is None:
+            return
+        interface = self.interfaces[route.interface]
+        error = Icmp(kind, code, quoted=packet)
+        self.note('icmp.error', kind=kind, code=code, to=packet.src)
+        reply = Ipv4(interface.address.ip, packet.src, PROTO_ICMP, error, self.profile.ttl,
+                     self.next_ident())
+        self._output(reply, route, interface)
+
+    def _rate_limited(self) -> bool:
+        interval = self.profile.unreachable_interval
+        now = self.clock.now
+        if interval and self._last_unreachable is not None:
+            if now - self._last_unreachable < interval:
+                return True
+        self._last_unreachable = now
+        return False
+
+
+IOS_ROUTER = Profile(
+    ttl=255, forwards=True, queues_while_resolving=False, arp_tries=1, arp_interval=2 * SECOND,
+    unreachable_interval=500 * MILLISECOND, proxy_arp=True, local_routes=True,
+    reply_delay=600, forward_delay=30,
+)
+IOS_SWITCH = replace(IOS_ROUTER, forwards=False, proxy_arp=False, local_routes=False)
+WINDOWS = Profile(
+    ttl=128, forwards=False, queues_while_resolving=True, arp_tries=3, arp_interval=SECOND,
+    unreachable_interval=0, proxy_arp=False, local_routes=False, reply_delay=50,
+    forward_delay=0,
+)

@@ -1,0 +1,107 @@
+"""A lab: its devices, the cables between them, and its clock."""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from .devices.catalogue import MODELS, Model
+from .devices.host import Host
+from .devices.router import Router
+from .devices.switch import Switch
+from .engine.fabric import Fabric
+from .engine.port import Link, Port, connect, disconnect
+from .engine.scheduler import SECOND
+from .net.mac import MacPool
+
+KINDS = {'router': Router, 'switch': Switch, 'pc': Host}
+
+
+class LabError(ValueError):
+    """A change the lab refuses; `code` says which (the interface words it)."""
+
+    def __init__(self, code: str, **data) -> None:
+        super().__init__(code)
+        self.code = code
+        self.data = data
+
+
+class Lab:
+    """Devices, cables and one clock. Each device keeps its own position on the canvas."""
+
+    def __init__(self) -> None:
+        self.fabric = Fabric()
+        self.macs = MacPool()
+        self.devices: dict[str, object] = {}
+        self.links: list[Link] = []
+        self.positions: dict[str, tuple[int, int]] = {}
+
+    @property
+    def clock(self):
+        return self.fabric.clock
+
+    # ---- devices ----
+
+    def add(self, model_id: str, name: str | None = None, position=(0, 0)):
+        model = MODELS.get(model_id)
+        if model is None:
+            raise LabError('unknown-model', model=model_id)
+        name = name or self.free_name(model)
+        if name in self.devices:
+            raise LabError('name-taken', name=name)
+        device = KINDS[model.kind](self.fabric, name, model, self.macs)
+        self.devices[name] = device
+        self.positions[name] = position
+        return device
+
+    def free_name(self, model: Model) -> str:
+        number = 1
+        while f'{model.prefix}{number}' in self.devices:
+            number += 1
+        return f'{model.prefix}{number}'
+
+    def remove(self, name: str) -> None:
+        device = self.devices[name]
+        for port in device.ports.values():
+            if port.link is not None:
+                self.unplug(port.link)
+        del self.devices[name]
+        del self.positions[name]
+
+    def rename(self, old: str, new: str) -> None:
+        new = new.strip()
+        if not new:
+            raise LabError('name-empty')
+        if new != old and new in self.devices:
+            raise LabError('name-taken', name=new)
+        device = self.devices.pop(old)
+        device.name = new
+        self.devices[new] = device
+        self.positions[new] = self.positions.pop(old)
+
+    # ---- cables ----
+
+    def plug(self, a: Port, b: Port) -> Link:
+        if a.device is b.device:
+            raise LabError('same-device')
+        for port in (a, b):
+            if port.link is not None:
+                raise LabError('port-taken', device=port.device.name, port=port.name)
+        link = connect(self.fabric, a, b)
+        self.links.append(link)
+        return link
+
+    def unplug(self, link: Link) -> None:
+        disconnect(link)
+        self.links.remove(link)
+
+    def port(self, device: str, port: str) -> Port:
+        return self.devices[device].ports[port]
+
+    # ---- time ----
+
+    def run(self, seconds: float) -> None:
+        """Let SECONDS of lab time pass."""
+        self.clock.run_until(self.clock.now + round(seconds * SECOND))
+
+    def run_while(self, busy: Callable[[], bool], seconds: float = 600) -> bool:
+        return self.clock.run_while(busy, round(seconds * SECOND))
