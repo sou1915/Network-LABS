@@ -19,6 +19,7 @@ PROMPTS = {
 INVALID = "% Invalid input detected at '^' marker."
 PRIVILEGED_ONLY = ('clear', 'clock', 'configure', 'copy', 'debug', 'erase', 'reload', 'undebug',
                    'write')
+SCREEN_LENGTH = 24  # lines on a screen when `terminal length` is not set
 UNCHANGED = ('do', 'end', 'exit_mode')  # configuration commands that change nothing
 ONCE = ('do', 'exit_mode', 'not_simulated')  # in interface range mode: not once per port
 
@@ -36,6 +37,7 @@ class IosSession:
         self.history: list[str] = []
         self.pending_log: list[str] = []
         self.question: Question | None = None
+        self.length: int | None = None  # `terminal length`, for this session only
         self.trees = trees(self.device.kind)
         system.sessions.append(self)
 
@@ -53,6 +55,11 @@ class IosSession:
         """Whether the line being typed must not be shown (a password)."""
         return self.question is not None and self.question.hidden
 
+    @property
+    def page_length(self) -> int:
+        """Lines on a screen: a longer output stops with --More-- (0: it never stops)."""
+        return SCREEN_LENGTH if self.length is None else self.length
+
     def take_log(self) -> list[str]:
         lines, self.pending_log = self.pending_log, []
         return lines
@@ -64,7 +71,7 @@ class IosSession:
     def start(self) -> Reply:
         """The console after Return: user EXEC again, the banner, then the login if asked."""
         from .exec_commands import greeting
-        self.mode, self.target, self.question = 'user', None, None
+        self.mode, self.target, self.question, self.length = 'user', None, None, None
         return greeting(self)
 
     def ctrl_z(self) -> Reply:

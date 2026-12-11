@@ -29,6 +29,9 @@ show                 Show running system information
     interface        IP interface status and configuration
       brief          Brief summary of IP status and configuration    -> show_ip_interface_brief
     route            IP routing table                                -> show_ip_route
+terminal             Set terminal line parameters
+  length             Set number of lines on a screen
+    <0-512>=lines    Number of lines on screen (0 for no pausing)    -> terminal_length
 traceroute           Trace route to destination
   WORD=target        Trace route to destination address or hostname  -> traceroute
 '''

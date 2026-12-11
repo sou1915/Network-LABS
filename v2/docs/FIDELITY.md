@@ -30,6 +30,7 @@ même commit que le code.
 | Aide de `show ?` : `version` « System hardware and software status », `interfaces` « Interface status and configuration » | [Cisco : commandes show](https://www.cisco.com/en/US/docs/ios/fundamentals/command/reference/cf_s4.html), [Snabay Networking : commandes show](https://snabaynetworking.com/all-show-commands-in-cisco-switch-and-router/) |
 | Aide de `show running-config \| ?` : `begin` « Begin with the line that matches », `count` « Count number of lines which match regexp », `exclude` « Exclude lines that match » | [Communauté Cisco : `show run \| ?`](https://community.cisco.com/t5/routing/what-is-a-quot-section-quot/m-p/4287116) |
 | `\| count` : « Number of lines which match regexp = 0 » | [Communauté Cisco : compter des lignes](https://community.cisco.com/t5/switching/count-line-output-on-ios-cli/td-p/2219591), [socpuppet : to count or not count](https://socpuppet.blogspot.com/2014/08/to-count-or-not-count-cisco-style.html) |
+| `--More--` : une sortie plus longue que l'écran (24 lignes par défaut) s'arrête ; Espace affiche l'écran suivant, Entrée la ligne suivante, une autre touche arrête la sortie ; `terminal length 0` : plus d'arrêt, pour cette session seulement | [O'Reilly : Cisco IOS in a Nutshell, terminal length](https://oreilly.com/library/view/cisco-ios-in/0596008694/re825.html), [Cisco : Configuration Fundamentals 12.2, l'interface en ligne de commande](https://www3-realm.cisco.com/en/US/docs/ios/12_2/configfun/command/reference/frf001.html), [Université de Tartu : l'invite --More--](https://courses.cs.ut.ee/all/MTAT.08.003/mat/1int/course/module2/2.1.4.6/2.1.4.6.html) |
 
 ### Pas encore vérifié
 
@@ -65,6 +66,12 @@ même commit que le code.
   Creating vlan 20 ») montré une seule fois.
 - `clock`, `debug` et `undebug` tapés en mode utilisateur (`Router>`) : refusés
   avec le `^` sous le premier mot, comme les autres commandes privilégiées.
+- `--More--` : le premier écran fait la longueur moins une ligne (celle de
+  « --More-- ») ; les espaces autour de « --More-- » et son effacement quand la
+  sortie continue ; une ligne plus large que la fenêtre comptée comme une seule ;
+  l'aide `?` qui s'arrête aussi ; les messages de la console qui attendent la
+  fin de la sortie. Les textes d'aide « Set number of lines on a screen » et
+  « Number of lines on screen (0 for no pausing) », et la plage 0 à 512.
 
 ## Windows 11 (invite de commandes)
 

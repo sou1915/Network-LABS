@@ -69,7 +69,9 @@ ne connaissent ni Tk ni les marques : on peut les tester sans écran.
 
 - Une seule fenêtre : la palette, le schéma, et à droite les consignes et le
   mode simulation. Un double-clic ouvre la fenêtre d'un équipement : sa console
-  (`ui/terminal.py`, la CLI IOS ou l'invite de commandes) et un formulaire.
+  (`ui/terminal.py`, la CLI IOS ou l'invite de commandes) et un formulaire. Sur
+  IOS, une longue sortie s'arrête à « --More-- » (`ui/pager.py`), la longueur
+  de l'écran venant de la session (`terminal length`).
 - Le formulaire IOS ne change pas l'équipement lui-même : il tape des commandes
   IOS dans une console à lui et les montre sous « Commandes IOS équivalentes ».
   IOS les vérifie donc comme des lignes tapées.

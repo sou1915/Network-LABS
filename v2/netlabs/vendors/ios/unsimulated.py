@@ -295,9 +295,13 @@ no
 '''
 
 LINE = '''
+length               Set number of lines on a screen
+  ...                                                                -> not_simulated
 login
   ...                                                                -> not_simulated
   local              Local password checking                         -> not_simulated
+no
+  length             Set number of lines on a screen                 -> not_simulated
 '''
 
 
