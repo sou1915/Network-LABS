@@ -67,7 +67,7 @@ class Vlans(Section):
     def __init__(self, form) -> None:
         super().__init__(form, IOS['vlans_title'])
         self.listing = tk.Listbox(self, height=5, width=34, exportselection=False,
-                                  activestyle='none')
+                                  activestyle='none', font=form.look.mono)
         self.listing.grid(row=0, column=0, columnspan=3, sticky='we', pady=(0, 6))
         self.number = self.entry(1, IOS['vlan_number'], 8)
         self.vlan_name = self.entry(2, IOS['vlan_name'], 20)

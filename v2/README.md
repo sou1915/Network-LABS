@@ -20,6 +20,21 @@ python -m netlabs
 Sous Windows, un double-clic sur `NetworkLABS.pyw` suffit. Sous Ubuntu ou
 Debian, Tk s'installe avec `sudo apt install python3-tk`.
 
+## L'atelier
+
+1. Choisir un équipement dans la palette, puis cliquer sur le schéma.
+2. Outil **Câble** : cliquer sur un équipement, choisir son port, puis faire de
+   même pour l'autre bout.
+3. Double-clic sur un équipement : sa console (CLI Cisco IOS ou invite de
+   commandes Windows) et un formulaire. Le formulaire IOS tape les commandes à
+   votre place et les montre.
+4. **Simulation** (en haut à droite) : l'horloge du labo s'arrête. Lancez un
+   `ping`, puis « Suivant » : chaque trame est dessinée sur son câble et
+   expliquée en français.
+
+Clic droit sur un équipement ou un câble : renommer, supprimer, débrancher.
+Les projets s'enregistrent dans des fichiers `.netlab`.
+
 ## Les labs d'exemple
 
 Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
@@ -41,6 +56,9 @@ cd v2
 python -m unittest discover -s tests
 python tools/check_style.py
 ```
+
+Les tests des fenêtres demandent Tk et un écran (ils sont sautés sinon). Sous
+Linux sans écran : `xvfb-run -a python -m unittest discover -s tests`.
 
 ## Comment c'est construit
 

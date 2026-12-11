@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unittest
 from ipaddress import IPv4Address, IPv4Interface
 
 from netlabs.devices.apps import Ping, Traceroute
@@ -118,3 +119,14 @@ class Cmd:
                 text += '\n' + reply.job.take()
             self.lab.run(3)
         return text
+
+
+def tk_root():
+    """A hidden Tk root for the workbench's tests; they are skipped without a screen."""
+    import tkinter
+    try:
+        root = tkinter.Tk()
+    except tkinter.TclError as error:
+        raise unittest.SkipTest(f'no screen for Tk: {error}') from None
+    root.withdraw()
+    return root

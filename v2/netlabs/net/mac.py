@@ -63,10 +63,12 @@ class MacPool:
     """Hands out unique addresses under a vendor prefix (OUI).
 
     Serial numbers are spread over the prefix by a fixed odd multiplier, so the
-    addresses look like real ones and are the same in every run.
+    addresses look like real ones and are the same in every run. Each prefix starts
+    at its own place: a Cisco router and a PC do not end with the same three bytes.
     """
 
     _SPREAD = 0x9E3779  # odd: n -> n * _SPREAD is a one-to-one map modulo 2**24
+    _START = 0x5BD1E9  # odd: two prefixes never get the same start
 
     def __init__(self) -> None:
         self._used: set[Mac] = set()
@@ -96,7 +98,7 @@ class MacPool:
             if count >= 1 << 24:
                 raise RuntimeError(f'no MAC address left under OUI {oui:06x}')
             count += 1
-            mac = Mac(oui << 24 | (count * self._SPREAD) & 0xFFFFFF)
+            mac = Mac(oui << 24 | (count * self._SPREAD + oui * self._START) & 0xFFFFFF)
             if mac not in self._used:
                 break
         self._count[oui] = count

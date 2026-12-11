@@ -23,6 +23,8 @@ des pages JavaScript de 150 à 170 Ko, 1 689 tests.
 ```
 ui        fenêtre Tk : schéma, palette, câbles, fenêtres d'équipement, simulation
   |
+project   le fichier .netlab : un labo et le système de chaque équipement
+  |
 vendors   ce que l'élève tape : CLI Cisco IOS, invite de commandes Windows
   |
 cli       moteur de CLI commun : arbre de commandes, abréviations, ?, erreurs
@@ -62,6 +64,23 @@ ne connaissent ni Tk ni les marques : on peut les tester sans écran.
 - Le fichier du projet garde la `running-config` et la `startup-config` de
   chaque équipement, comme un vrai appareil. Le formulaire de configuration de
   l'interface graphique écrit des commandes IOS et les passe à la même CLI.
+
+## L'interface
+
+- Une seule fenêtre : la palette, le schéma, et à droite les consignes et le
+  mode simulation. Un double-clic ouvre la fenêtre d'un équipement : sa console
+  (`ui/terminal.py`, la CLI IOS ou l'invite de commandes) et un formulaire.
+- Le formulaire IOS ne change pas l'équipement lui-même : il tape des commandes
+  IOS dans une console à lui et les montre sous « Commandes IOS équivalentes ».
+  IOS les vérifie donc comme des lignes tapées.
+- En simulation, « Suivant » fait avancer le labo jusqu'aux trames suivantes
+  (`Lab.step_frames`). Chaque trame et chaque note sont expliquées en français
+  par `ui/explain.py`.
+- Les dessins des équipements sont calculés en Python (`ui/icons.py`, PNG
+  lissé) : aucun fichier image, et un dessin net sur un écran dense.
+- La logique qui n'a pas besoin d'écran est hors des modules Tk (`explain.py`,
+  `icons.py`, `pc_settings.py`) et se teste partout. Les tests des fenêtres
+  sont sautés sans Tk ; sous Linux sans écran, on les lance avec `xvfb-run`.
 
 ## Ce qui n'est pas simulé
 

@@ -13,7 +13,7 @@ import os
 from ipaddress import IPv4Address, IPv4Interface
 
 from .devices.host import AddressError
-from .lab import Lab, LabError
+from .lab import Lab, LabError, rename_key
 from .net.mac import Mac
 from .vendors.ios.running import config_text
 from .vendors.ios.system import IosSystem
@@ -65,7 +65,7 @@ class Project:
     def rename(self, old: str, new: str) -> None:
         self.lab.rename(old, new)
         new = new.strip()
-        self.systems[new] = self.systems.pop(old)
+        rename_key(self.systems, old, new)
         device = self.lab.devices[new]
         if device.kind == 'pc':
             device.hostname = new  # a PC's name in the lab is its Windows computer name

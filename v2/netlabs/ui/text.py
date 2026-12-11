@@ -47,7 +47,7 @@ TABS = {'cli': 'CLI', 'config': 'Configuration', 'ip': 'Configuration IP',
         'cmd': 'Invite de commandes'}
 CMD_CLOSED = 'L’invite de commandes est fermée (commande exit).'
 CMD_OPEN = 'Ouvrir l’invite de commandes'
-ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6',
+ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6, puis X',
               'windows': 'Interrompre une commande : Ctrl+C'}
 
 PC = {
@@ -106,7 +106,7 @@ IOS = {
     'vlan_name': 'Nom :',
     'add_vlan': 'Créer / renommer',
     'remove_vlan': 'Supprimer le VLAN choisi',
-    'management_title': 'Gestion du switch (interface Vlan1)',
+    'management_title': 'Gestion (Vlan1)',
     'default_gateway': 'Passerelle par défaut :',
     'routes_title': 'Routes statiques',
     'network': 'Réseau :',
@@ -192,11 +192,8 @@ SIMULATION = {
     'pause': 'Pause',
     'clear': 'Effacer la liste',
     'show': 'Afficher :',
-    'time': 'Temps (s)',
-    'where': 'Où',
-    'type': 'Type',
-    'what': 'Ce qui se passe',
     'details': 'Détails',
+    'pick': 'Cliquez sur une trame de la liste pour voir ses en-têtes.',
     'off': 'Le labo est en temps réel. Passez en mode Simulation (en haut à droite) pour '
            'suivre les trames une par une.',
     'idle': 'Rien à simuler pour l’instant : lancez un ping depuis un PC ou un routeur.',

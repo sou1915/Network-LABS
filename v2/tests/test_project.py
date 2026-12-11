@@ -119,9 +119,13 @@ class RoundTripTest(unittest.TestCase):
 
     def test_renaming_a_pc_renames_its_computer(self):
         project = two_networks()
+        before = list(project.devices)
         project.rename('PC1', 'Poste-1')
         self.assertEqual(project.devices['Poste-1'].hostname, 'Poste-1')
-        self.assertIn('Poste-1', project.systems)
+        renamed = ['Poste-1' if name == 'PC1' else name for name in before]
+        self.assertEqual(list(project.devices), renamed)  # in its place in the file
+        self.assertEqual(list(project.systems), renamed)
+        self.assertEqual(list(project.lab.positions), renamed)
 
 
 class BrokenFileTest(unittest.TestCase):

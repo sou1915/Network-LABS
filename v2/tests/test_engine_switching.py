@@ -113,5 +113,13 @@ class TrunkTest(unittest.TestCase):
         self.assertEqual(set(tags), {10})
 
 
+class MacAddressTest(unittest.TestCase):
+    def test_brands_do_not_share_serial_numbers(self):
+        lab = Lab()
+        router, pc1 = lab.add('cisco-2911', 'R1'), lab.add('pc', 'PC1')
+        serials = {mac.value & 0xFFFFFF for mac in router.macs() + pc1.macs()}
+        self.assertEqual(len(serials), len(router.macs()) + 1)
+
+
 if __name__ == '__main__':
     unittest.main()

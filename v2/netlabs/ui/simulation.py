@@ -1,43 +1,27 @@
 """Simulation mode: the lab's clock stops, and the student moves it on one step at a time.
 
-A step runs the lab until a frame goes on a cable (with every other frame sent at that same
-instant). Each frame is listed and drawn as an envelope moving along its cable; each
-decision a device made is listed under it, in French.
+A step runs the lab until a frame goes on a cable, with every other frame sent at that same
+instant (Lab.step_frames). Each frame is listed and drawn as an envelope moving along its
+cable; each decision a device made is listed with it, in French.
 """
 
 from __future__ import annotations
 
+import math
 import time
 import tkinter as tk
 from tkinter import ttk
 
 from ..engine.events import Hop
-from ..engine.scheduler import SECOND
 from . import theme
 from .canvas import ICON
-from .explain import DROPS, details, note_text, protocol_of, seconds, summary, where
+from .explain import (DROPS, details, milliseconds, note_text, protocol_of, summary,
+                      where)
 from .text import SIMULATION
 
-HORIZON = 120 * SECOND  # a step looks this far ahead for the next frame
 FLIGHT = 0.45  # seconds an envelope takes along its cable
 PLAY_EVERY = 1000  # ms between two steps in play mode
 SHOWN = ('ARP', 'ICMP', 'UDP')
-
-
-def advance(clock, events: list) -> bool:
-    """Run CLOCK's events until a frame goes on a cable, then the others due at that same
-    instant. EVENTS is where the lab's listener puts what it hears. False when nothing
-    happened (nothing was due within HORIZON)."""
-    start = len(events)
-    deadline = clock.now + HORIZON
-    while True:
-        upcoming = clock.next_time()
-        if upcoming is None or upcoming > deadline:
-            return len(events) > start
-        sent = any(isinstance(event, Hop) for event in events[start:])
-        if sent and upcoming > clock.now:
-            return True
-        clock.step()
 
 
 class Envelopes:
@@ -56,14 +40,17 @@ class Envelopes:
         self.flying = []
 
     def send(self, hop: Hop) -> None:
+        """An envelope along HOP's cable, from the sender's end to the receiver's."""
         look = self.schema.look
-        names = (hop.sender.device.name, hop.receiver.device.name)
-        if not all(name in self.schema.lab.positions for name in names):
+        devices = (hop.sender.device, hop.receiver.device)
+        if not all(device.name in self.schema.lab.positions for device in devices):
             return
-        (x0, y0), (x1, y1) = (self.schema.center(name) for name in names)
-        length = max(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5, 1)
-        stop = min(look.px(ICON / 2 + 12), length / 2)
-        x1, y1 = x1 - (x1 - x0) / length * stop, y1 - (y1 - y0) / length * stop
+        x0, y0, x1, y1 = self.schema.cable_ends(*devices)
+        length = math.hypot(x1 - x0, y1 - y0)
+        if length:  # off the port lights and the names at the cable's ends
+            inset = min(look.px(14), length / 2)
+            ux, uy = (x1 - x0) / length * inset, (y1 - y0) / length * inset
+            x0, y0, x1, y1 = x0 + ux, y0 + uy, x1 - ux, y1 - uy
         colour = theme.PROTOCOLS.get(protocol_of(hop), theme.ACCENT)
         width, height = look.px(9), look.px(6)
         item = self.canvas.create_rectangle(x0 - width, y0 - height, x0 + width, y0 + height,
@@ -95,7 +82,7 @@ class Envelopes:
 
 
 class SimulationPanel(ttk.Frame):
-    """The event list, its controls, and the details of the chosen event."""
+    """The list of what happened, its controls, and the details of the chosen event."""
 
     def __init__(self, parent, app) -> None:
         super().__init__(parent, padding=8)
@@ -103,16 +90,18 @@ class SimulationPanel(ttk.Frame):
         self.envelopes = Envelopes(app.schema)
         self.events: list = []  # everything heard since the list was cleared
         self.fresh: list = []  # heard, not shown yet
-        self.rows: dict[str, object] = {}
+        self.shown: list[tuple[str, str]] = []  # (kind, text) of each entry, for tests
+        self.origin = 0  # lab time when the simulation started
         self.listening = None  # the fabric we listen to
         self.playing = None
         self._controls()
-        self._table()
-        self.message = ttk.Label(self, text=SIMULATION['off'], wraplength=360, justify='left',
+        self.message = ttk.Label(self, text=SIMULATION['off'], wraplength=380, justify='left',
                                  style='Muted.TLabel')
-        self.message.grid(row=1, column=0, sticky='we', pady=(4, 4))
+        self.message.grid(row=1, column=0, sticky='we', pady=(6, 4))
+        self._log()
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(2, weight=1)
+        self.rowconfigure(2, weight=3)
+        self.rowconfigure(5, weight=1)
 
     def _controls(self) -> None:
         bar = ttk.Frame(self)
@@ -133,25 +122,29 @@ class SimulationPanel(ttk.Frame):
             self.filters[name] = variable
         self._enable(False)
 
-    def _table(self) -> None:
-        columns = ('time', 'where', 'type', 'what')
-        self.table = ttk.Treeview(self, columns=columns, show='headings', height=12,
-                                  selectmode='browse')
-        widths = {'time': 70, 'where': 150, 'type': 50, 'what': 420}
-        for column in columns:
-            self.table.heading(column, text=SIMULATION[column], anchor='w')
-            self.table.column(column, width=self.app.look.px(widths[column]),
-                              stretch=column == 'what', anchor='w')
-        self.table.tag_configure('note', foreground=theme.MUTED)
-        self.table.tag_configure('drop', foreground=theme.DROPPED)
-        self.table.grid(row=2, column=0, sticky='nsew')
-        self.table.bind('<<TreeviewSelect>>', self._chosen)
+    def _log(self) -> None:
+        look = self.app.look
+        self.log = tk.Text(self, wrap='word', height=14, font=look.font, cursor='arrow',
+                           background=theme.PANEL, borderwidth=1, relief='solid', padx=8,
+                           pady=6, spacing1=3, state='disabled')
+        self.log.grid(row=2, column=0, sticky='nsew')
+        self.log.tag_configure('time', foreground=theme.MUTED, font=look.small)
+        self.log.tag_configure('frame', font=look.bold)
+        self.log.tag_configure('body', lmargin1=look.px(18), lmargin2=look.px(18))
+        self.log.tag_configure('note', foreground=theme.MUTED, lmargin1=look.px(18),
+                               lmargin2=look.px(30))
+        self.log.tag_configure('drop', foreground=theme.DROPPED)
+        self.log.tag_configure('chosen', background=theme.SELECTED)
+        for name, colour in theme.PROTOCOLS.items():
+            self.log.tag_configure(name, foreground=colour)
+        self.log.bind('<Button-1>', self._chosen)
         ttk.Label(self, text=SIMULATION['details'], style='Heading.TLabel').grid(
             row=4, column=0, sticky='w', pady=(8, 2))
-        self.details = tk.Text(self, height=9, font=self.app.look.mono, wrap='word',
+        self.details = tk.Text(self, height=8, font=look.mono, wrap='word',
                                background=theme.PANEL, borderwidth=1, relief='solid',
                                state='disabled')
         self.details.grid(row=5, column=0, sticky='nsew')
+        self._say_details(SIMULATION['pick'])
 
     # ---- starting and stopping ----
 
@@ -162,6 +155,8 @@ class SimulationPanel(ttk.Frame):
             self.stop()
             fabric.listeners.append(self._heard)
             self.listening = fabric
+        if not self.events:
+            self.origin = self.app.project.lab.clock.now
         self._enable(True)
         self.message.configure(text=SIMULATION['idle'])
 
@@ -189,7 +184,7 @@ class SimulationPanel(ttk.Frame):
         """Move the lab on to its next frames; False when nothing was left to happen."""
         if self.listening is None:
             return False
-        moved = advance(self.app.project.lab.clock, self.fresh)
+        moved = self.app.project.lab.step_frames()
         self.app.poll()
         if not moved:
             self.message.configure(text=SIMULATION['done' if self.events else 'idle'])
@@ -199,15 +194,17 @@ class SimulationPanel(ttk.Frame):
         return moved
 
     def flush(self) -> None:
-        """Show what the lab did since the last look."""
+        """Show what the lab did since the last look: at one instant, a device's decisions
+        come before the frames they made it send."""
         if not self.fresh:
             return
-        fresh, self.fresh = self.fresh, []
+        fresh = sorted(self.fresh, key=lambda event: (_time(event), isinstance(event, Hop)))
+        self.fresh = []
         if any(isinstance(event, Hop) for event in fresh):
             self.envelopes.clear()
         for event in fresh:
             self.events.append(event)
-            self._row(event)
+            self._write(len(self.events) - 1)
             if isinstance(event, Hop):
                 self.envelopes.send(event)
             elif event.code in DROPS:
@@ -237,38 +234,56 @@ class SimulationPanel(ttk.Frame):
 
     def clear(self) -> None:
         self.events = []
-        self.rows.clear()
-        self.table.delete(*self.table.get_children())
+        self.shown = []
+        self.origin = self.app.project.lab.clock.now
+        self._edit(lambda: self.log.delete('1.0', 'end'))
         self.envelopes.clear()
-        self._say_details('')
+        self._say_details(SIMULATION['pick'])
 
-    def _row(self, event) -> None:
+    def _write(self, index: int) -> None:
+        """Add event INDEX to the list, unless its protocol is hidden."""
+        event = self.events[index]
         protocol = protocol_of(event)
         if protocol is not None and not self.filters[protocol].get():
             return
+        tag = f'e{index}'
+        when = milliseconds(_time(event) - self.origin)
+        log = self.log
+        self.log.configure(state='normal')
         if isinstance(event, Hop):
-            values = (seconds(event.sent), where(event), protocol, summary(event.frame))
-            tag = 'hop'
+            log.insert('end', '■ ', (protocol, tag))
+            log.insert('end', f'{where(event)} · {protocol}', ('frame', tag))
+            log.insert('end', f'  {when}\n', ('time', tag))
+            log.insert('end', summary(event.frame) + '\n', ('body', tag))
+            self.shown.append(('frame', f'{where(event)} {summary(event.frame)}'))
         else:
-            values = (seconds(event.time), event.device.name, protocol or '', note_text(event))
-            tag = 'drop' if event.code in DROPS else 'note'
-        row = self.table.insert('', 'end', values=values, tags=(tag,))
-        self.rows[row] = event
-        self.table.see(row)
+            kind = 'drop' if event.code in DROPS else 'note'
+            log.insert('end', '• ' + note_text(event) + '\n', ('note', kind, tag))
+            self.shown.append((kind, note_text(event)))
+        log.configure(state='disabled')
+        log.see('end')
 
     def _refill(self) -> None:
-        self.rows.clear()
-        self.table.delete(*self.table.get_children())
-        for event in self.events:
-            self._row(event)
+        self.shown = []
+        self._edit(lambda: self.log.delete('1.0', 'end'))
+        for index in range(len(self.events)):
+            self._write(index)
 
-    def _chosen(self, event=None) -> None:
-        chosen = self.table.selection()
-        if not chosen:
+    def _chosen(self, event) -> None:
+        index = self.log.index(f'@{event.x},{event.y}')
+        tags = [tag for tag in self.log.tag_names(index) if tag[0] == 'e' and tag[1:].isdigit()]
+        if not tags:
             return
-        picked = self.rows[chosen[0]]
-        text = details(picked.frame) if isinstance(picked, Hop) else note_text(picked)
-        self._say_details(text)
+        self.log.tag_remove('chosen', '1.0', 'end')
+        self.log.tag_add('chosen', *self.log.tag_ranges(tags[0])[:2])
+        picked = self.events[int(tags[0][1:])]
+        self._say_details(details(picked.frame) if isinstance(picked, Hop)
+                          else note_text(picked))
+
+    def _edit(self, change) -> None:
+        self.log.configure(state='normal')
+        change()
+        self.log.configure(state='disabled')
 
     def _say_details(self, text: str) -> None:
         self.details.configure(state='normal')
@@ -276,6 +291,6 @@ class SimulationPanel(ttk.Frame):
         self.details.insert('1.0', text)
         self.details.configure(state='disabled')
 
-    def rows_text(self) -> list[tuple]:
-        """The rows of the list, as shown (for tests)."""
-        return [tuple(self.table.item(row, 'values')) for row in self.table.get_children()]
+
+def _time(event) -> int:
+    return event.sent if isinstance(event, Hop) else event.time

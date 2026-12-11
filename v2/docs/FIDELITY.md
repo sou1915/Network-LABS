@@ -23,6 +23,9 @@ même commit que le code.
 | Mise en page de la `running-config` (sous-interfaces, `encapsulation dot1Q`) | [Cisco : exemple de configuration](https://www.cisco.com/en/US/tech/tk175/tk274/technologies_configuration_example09186a0080135834.shtml) |
 | Entrées `CPU` statiques de `show mac address-table` | [Communauté Cisco : adresses MAC spéciales](https://community.cisco.com/t5/routing/special-mac-address-after-show-mac-address/td-p/3834246), [Cisco ME 3400 : show mac address-table](https://www.manualslib.com/manual/356474/Cisco-Me-3400.html?page=504) |
 | Liste des VLAN autorisés (`51,52,61,62,100,400,556-558`) | [Communauté Cisco : Catalyst 2960-L](https://community.cisco.com/t5/switching/catalyst-2960-l-not-showing-trunk-allowed-vlans/m-p/3903683) |
+| Console : historique de 10 commandes (`terminal history size`) | [O'Reilly : Cisco IOS in a Nutshell](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re824.html), [Cisco : commandes de base](https://www.cisco.com/en/US/docs/ios/fundamentals/command/reference/cf_l1.html) |
+| Console : avec `logging synchronous`, un message attend la fin de la sortie de la commande, puis l'invite et la ligne tapée sont affichées de nouveau ; sans lui, il coupe la sortie ou la ligne | [O'Reilly : logging synchronous](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re544.html), [Cisco IE 3000 : journalisation](https://www.manualslib.com/manual/1280197/Cisco-Ie-3000.html?page=514) |
+| Séquence d'échappement Ctrl+^ X (Ctrl+Maj+6, puis X) pour arrêter `ping` et `traceroute` | [Cisco : ping (privileged)](https://cisco.com/E-Learning/bulk/public/tac/cim/cib/using_cisco_ios_software/cmdrefs/ping.htm) |
 
 ### Pas encore vérifié
 
@@ -37,6 +40,10 @@ même commit que le code.
 - Les numéros absolus des lignes vty dans les messages de connexion.
 - L'ordre des commandes d'un port de switch dans `show running-config`.
 - Les caractères refusés dans `hostname`.
+- Un historique pour le mode EXEC et un autre pour les modes de configuration.
+- Le labo arrête le `ping` dès Ctrl+Maj+6 (beaucoup d'IOS le font) et ignore le
+  X qui suit. Un `ping` arrêté avant la fin de son premier écho affiche
+  « Success rate is 0 percent (0/0) ».
 
 ## Windows 11 (invite de commandes)
 
@@ -50,6 +57,7 @@ Le PC parle français par défaut (un Windows français) ou anglais.
 | En-tête « Tracing route to 22.110.0.1 over a maximum of 30 hops » sans deux-points quand la destination est une adresse | [Microsoft : KB 162326](https://support.microsoft.com/kb/162326/en-us) |
 | « PING: transmit failed. General failure. » (pas de route, carte débranchée) | [Alphr](https://www.alphr.com/ping-transmit-failed-general-failure/), [TechNewsToday](https://www.technewstoday.com/ping-transmit-failed-general-failure) |
 | `ipconfig` en anglais : libellés, points, « Media disconnected » ; `arp -a` : colonnes, adresses MAC en minuscules ; messages de `ping` en anglais ; commande inconnue | Sorties réelles de Windows 10 et 11, reprises de la v1 |
+| Historique de 50 commandes (taille par défaut de l'historique de la console) | [Microsoft : Hey, Scripting Guy!](https://devblogs.microsoft.com/scripting/?p=65623) |
 
 ### Pas encore vérifié
 
@@ -67,6 +75,11 @@ Le PC parle français par défaut (un Windows français) ou anglais.
   serveur WINS, mais beaucoup de sorties réelles montrent « Hybrid ».
 - L'index d'interface `0x2` de `arp -a` (il change d'un PC à l'autre) et la
   liste des groupes multicast statiques (elle dépend des services démarrés).
+- Échap efface la ligne tapée ; Ctrl+C à l'invite affiche « ^C » et une
+  nouvelle invite.
+- Le formulaire « Configuration IP » propose le masque de la classe de
+  l'adresse (255.0.0.0, 255.255.0.0 ou 255.255.255.0) quand le masque est vide,
+  comme la boîte « Propriétés de Protocole Internet version 4 » semble le faire.
 
 ## Ce qui n'est pas simulé
 

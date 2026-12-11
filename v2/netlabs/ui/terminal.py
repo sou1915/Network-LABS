@@ -7,7 +7,8 @@ decides what a line does; this widget only shows it:
 - after Enter, the reply's text, then the prompt;
 - a command that prints over time (ping) has a job: its text is added as the lab runs, and
   the prompt comes back when it is done;
-- IOS console messages arrive between two lines, as `logging synchronous` says.
+- IOS console messages cut in where they come; with `logging synchronous` they wait for the
+  command's output to end, and the prompt and the typed text are printed again after them.
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ class Terminal(ttk.Frame):
         self.carried = ''  # typed before a console message cut the line
         self.job = None  # a command still printing (ping)
         self.waiting = False  # IOS: the session ended, Return starts a new one
+        self.escape = False  # IOS: Ctrl+Shift+6 stopped a command; an X may follow
         self.typeahead: list[str] = []  # pasted text waiting for a command to finish
         self.recall: dict[str, list[str]] = {}
         self.position: int | None = None
@@ -77,9 +79,10 @@ class Terminal(ttk.Frame):
                 self._append('\n')
                 self._prompt()
                 self._continue()
-        lines = self.session.take_log()
-        if lines:
-            self._log(lines)
+        if self.job is None or not self._synchronous():  # synchronous: after the output
+            lines = self.session.take_log()
+            if lines:
+                self._log(lines)
 
     def type(self, text: str) -> None:
         """Type TEXT as if it were pasted: each line ending with a newline is entered."""
@@ -164,6 +167,9 @@ class Terminal(ttk.Frame):
     def _key(self, event) -> str:
         control = event.state & CONTROL or event.state & self.command_mask
         keysym = event.keysym
+        escape, self.escape = self.escape, False
+        if escape and not control and keysym in ('x', 'X'):
+            return 'break'  # the end of the escape sequence Ctrl+^ X
         if control:
             self._control(keysym.lower())
         elif self.job is not None or self.waiting:
@@ -186,6 +192,7 @@ class Terminal(ttk.Frame):
         elif self.job is not None:
             if key in (('6', 'asciicircum') if self.ios else ('c',)):
                 self.job.abort()  # IOS: Ctrl+Shift+6; Windows: Ctrl+C
+                self.escape = self.ios
                 self.poll()
         elif self.waiting:
             return

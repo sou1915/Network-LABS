@@ -7,7 +7,7 @@ module words them for the event list, and lists a frame's headers as a capture w
 from __future__ import annotations
 
 from ..engine.events import Hop, Note
-from ..engine.scheduler import SECOND
+from ..engine.scheduler import MILLISECOND
 from ..net import packets as p
 from ..net.packets import Arp, Icmp, Ipv4, Udp
 from ..vendors.ios.names import SHORT
@@ -73,9 +73,9 @@ def short(port: str) -> str:
     return port
 
 
-def seconds(time: int) -> str:
-    """Lab time in seconds, with three decimals and a decimal comma."""
-    return f'{time / SECOND:.3f}'.replace('.', ',')
+def milliseconds(elapsed: int) -> str:
+    """A lab duration in milliseconds, to the microsecond, with a decimal comma."""
+    return f'{elapsed / MILLISECOND:.3f} ms'.replace('.', ',')
 
 
 def note_text(note: Note) -> str:

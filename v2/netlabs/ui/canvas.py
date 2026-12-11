@@ -125,24 +125,32 @@ class Schema:
         for item in items:
             self.items[item] = ('device', name)
 
-    def _draw_link(self, link) -> None:
-        canvas, look = self.canvas, self.look
-        (xa, ya), (xb, yb) = self.center(link.a.device.name), self.center(link.b.device.name)
+    def cable_ends(self, a, b) -> tuple[float, float, float, float]:
+        """Where a cable between devices A and B is drawn: from the edge of one drawing to
+        the edge of the other, so that it runs between the names, not under them; from
+        centre to centre when the drawings touch."""
+        (xa, ya), (xb, yb) = self.center(a.name), self.center(b.name)
         length = math.hypot(xb - xa, yb - ya) or 1
         ux, uy = (xb - xa) / length, (yb - ya) / length
-        out_a, out_b = self._edge(link.a.device, ux, uy), self._edge(link.b.device, -ux, -uy)
-        room = out_a + out_b + look.px(16) < length  # else the devices touch
-        if room:  # the cable runs between the drawings, not under the names
-            xa, ya, xb, yb = xa + ux * out_a, ya + uy * out_a, xb - ux * out_b, yb - uy * out_b
+        out_a, out_b = self._edge(a, ux, uy), self._edge(b, -ux, -uy)
+        if out_a + out_b + self.look.px(16) >= length:
+            return xa, ya, xb, yb
+        return xa + ux * out_a, ya + uy * out_a, xb - ux * out_b, yb - uy * out_b
+
+    def _draw_link(self, link) -> None:
+        canvas, look = self.canvas, self.look
+        xa, ya, xb, yb = self.cable_ends(link.a.device, link.b.device)
         selected = self.selected == ('link', link)
         line = canvas.create_line(xa, ya, xb, yb, width=look.px(4 if selected else 2),
                                   fill=theme.ACCENT if selected else theme.CABLE,
                                   tags=('schema',))
         canvas.tag_lower(line)
         self.items[line] = ('link', link)
-        if not room:
-            return
-        labels = self.show_ports.get() and length - out_a - out_b > look.px(100)
+        if (xa, ya) == self.center(link.a.device.name):
+            return  # the drawings touch: no room for the lights
+        length = math.hypot(xb - xa, yb - ya)
+        ux, uy = (xb - xa) / length, (yb - ya) / length
+        labels = self.show_ports.get() and length > look.px(100)
         for port, (x, y), (dx, dy) in ((link.a, (xa, ya), (ux, uy)),
                                        (link.b, (xb, yb), (-ux, -uy))):
             lx, ly = x + dx * look.px(6), y + dy * look.px(6)
@@ -171,13 +179,16 @@ class Schema:
         return min(reach)
 
     def _port_label(self, link, port, x: float, y: float, ux: float, uy: float) -> None:
-        """The port's short name beside the cable, on the side that keeps it off the line."""
+        """The port's short name beside the cable: above it (right of an upright one), away
+        from the names, which are under the pictures."""
         gap = self.look.px(7)
         nx, ny = -uy, ux
+        if ny > 1e-6 or (abs(ny) <= 1e-6 and nx < 0):
+            nx, ny = -nx, -ny
         if abs(nx) > 0.35:
             anchor = 'e' if nx < 0 else 'w'
         else:
-            anchor = 's' if ny < 0 else 'n'
+            anchor = 's'
         label = self.canvas.create_text(x + nx * gap, y + ny * gap, text=short(port.name),
                                         anchor=anchor, font=self.look.small,
                                         fill=theme.MUTED, tags=('schema',))

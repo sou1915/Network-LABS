@@ -63,6 +63,7 @@ class IosForm(ttk.Frame):
         self.system = system
         self.device = system.device
         self.on_change = on_change
+        self.look = look
         # the parts are listed on the left, as in Packet Tracer; the chosen one shows
         self.menu = tk.Listbox(self, width=20, exportselection=False, activestyle='none',
                                font=look.font, borderwidth=1, relief='solid')
