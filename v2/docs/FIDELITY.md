@@ -47,10 +47,16 @@ même commit que le code.
   « Success rate is 0 percent (0/0) ».
 - Les textes d'aide des commandes que le labo ne simule pas
   (`netlabs/vendors/ios/unsimulated.py`), sauf les deux vérifiés plus haut, et
-  la ligne « |  Output modifiers » que `?` montre après chaque commande `show`.
+  ceux des filtres de sortie (`netlabs/vendors/ios/filters.py`) : « Output
+  modifiers », « Begin with the line that matches », « Exclude lines that
+  match », « Include lines that match », « Regular Expression ».
 - Parmi ces commandes, celles qu'IOS accepte seules (`<cr>` dans l'aide) et
   celles qui demandent une suite (« % Incomplete command. », par exemple
   `router ospf` ou `show vtp`).
+- Les filtres `| include`, `| exclude` et `| begin` lisent le motif comme une
+  expression régulière de Python : le `_` d'IOS (espace, virgule, début ou fin
+  de ligne) n'est pas simulé. « Building configuration... » est filtré comme
+  les autres lignes.
 - `clock`, `debug` et `undebug` tapés en mode utilisateur (`Router>`) : refusés
   avec le `^` sous le premier mot, comme les autres commandes privilégiées.
 
@@ -100,11 +106,12 @@ Le labo le dit quand l'élève le demande :
 - Telnet, SSH, ACL, NAT, routage dynamique (OSPF, EIGRP, RIP).
 - Sur IOS : CDP, LLDP, VTP, EtherChannel, port-security, HSRP, IPv6, `debug`,
   `interface range`, les commandes `show` de ces fonctions et les filtres de
-  sortie (`show running-config | include …`). Ces commandes sont dans l'aide `?`
-  avec le texte d'IOS ; tapées, le labo répond par exemple « Network LABS :
-  « show version » existe sur un vrai routeur, mais ce labo ne la simule pas. »
-  au lieu d'un faux « % Invalid input ». Là où le vrai appareil propose plus de
-  choix que le labo n'en connaît, `?` le dit aussi.
+  sortie autres que `include`, `exclude` et `begin` (`| section`, `| count`…).
+  Ces commandes sont dans l'aide `?` avec le texte d'IOS ; tapées, le labo
+  répond par exemple « Network LABS : « show version » existe sur un vrai
+  routeur, mais ce labo ne la simule pas. » au lieu d'un faux « % Invalid
+  input ». Là où le vrai appareil propose plus de choix que le labo n'en
+  connaît, `?` le dit aussi.
 - Sur le PC : `netstat`, `route`, `nslookup`, `netsh`, `pathping` et les
   commandes de fichiers (`dir`, `cd`…). Telnet, lui, n'est pas installé sur un
   Windows 10 ou 11 neuf : le vrai message « n'est pas reconnu » est affiché.

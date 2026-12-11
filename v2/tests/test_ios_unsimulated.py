@@ -1,5 +1,5 @@
 """IOS commands the lab does not simulate: `?` lists them, and typed, the lab says so in
-French instead of a false « % Invalid input »."""
+French instead of a false « % Invalid input ». And the output filters it does simulate."""
 
 import unittest
 
@@ -81,8 +81,8 @@ class NotSimulatedTest(unittest.TestCase):
         self.assertEqual(self.r1.type('sh ip ro static'),
                          LAB + 'ce labo ne simule pas « show ip route static ».')
         self.r1.type('enable')
-        self.assertEqual(self.r1.type('show run | include hostname'),
-                         LAB + 'ce labo ne simule pas « show running-config | include hostname ».')
+        self.assertEqual(self.r1.type('show run | section interface'),
+                         LAB + 'ce labo ne simule pas « show running-config | section interface ».')
         self.r1.type('configure terminal')
         self.assertEqual(self.r1.type('router ospf 1'),
                          LAB + 'ce labo ne simule pas « router ospf 1 ».')
@@ -129,6 +129,52 @@ class NotSimulatedTest(unittest.TestCase):
         self.assertEqual(self.r1.type('debug ip packet'), ' ' * 7 + '^\n' + invalid)
         self.r1.type('enable')
         self.assertIn('ne simule pas', self.r1.type('debug ip packet'))
+
+
+class OutputFilterTest(unittest.TestCase):
+    """`| include`, `| exclude` and `| begin` after a show command."""
+
+    def setUp(self):
+        self.lab = Lab()
+        two_lans(self.lab)
+        self.r1 = Console(self.lab, 'R1')
+        self.r1.type('enable')
+
+    def test_include_and_exclude_keep_the_lines_the_pattern_finds(self):
+        self.assertEqual(self.r1.type('show run | include hostname'), 'hostname Router')
+        self.assertEqual(self.r1.type('sh run | i ^interface'), '\n'.join([
+            'interface GigabitEthernet0/0',
+            'interface GigabitEthernet0/1',
+            'interface GigabitEthernet0/2',
+        ]))
+        lines = self.r1.type('show ip interface brief | exclude unassigned').split('\n')
+        self.assertEqual([line.split()[0] for line in lines],
+                         ['Interface', 'GigabitEthernet0/0', 'GigabitEthernet0/1'])
+        self.assertEqual(self.r1.type('show run | include no-such-line'), '')
+
+    def test_begin_starts_at_the_first_line_found(self):
+        self.assertEqual(self.r1.type('show running-config | begin line con'),
+                         'line con 0\nline vty 0 4\n login\n!\nend')
+
+    def test_in_a_configuration_mode_with_do(self):
+        self.r1.type('configure terminal', 'interface g0/0')
+        self.assertEqual(self.r1.type('do show run | include ip address 192'),
+                         ' ip address 192.168.1.1 255.255.255.0\n'
+                         ' ip address 192.168.2.1 255.255.255.0')
+        self.assertEqual(self.r1.prompt(), 'Router(config-if)#')
+
+    def test_what_the_lab_does_not_read(self):
+        self.assertEqual(self.r1.type('show run | include ('),
+                         LAB + 'ce labo ne comprend pas l’expression régulière « ( ».')
+        self.assertIn('ne la simule pas', self.r1.type('show version | include uptime'))
+        self.assertEqual(self.r1.session.help('show run | '), '\n'.join([
+            '  begin    Begin with the line that matches',
+            '  exclude  Exclude lines that match',
+            '  include  Include lines that match',
+            MORE_CHOICES,
+        ]))
+        self.assertEqual(self.r1.session.help('show run | include '), '  LINE  Regular Expression')
+        self.assertEqual(self.r1.type('show run | include'), '% Incomplete command.')
 
 
 if __name__ == '__main__':

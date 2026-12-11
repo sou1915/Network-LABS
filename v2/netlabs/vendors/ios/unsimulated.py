@@ -7,12 +7,10 @@ texts are listed in docs/FIDELITY.md.
 
 from __future__ import annotations
 
-from ...cli.grammar import MORE, Node
+from ...cli.grammar import MORE
 from ...cli.reply import fail
 from .handlers import command
 from .text import lab_line
-
-PIPE = '|'
 
 EXEC = '''
 connect              Open a terminal connection
@@ -304,17 +302,6 @@ login
   ...                                                                -> not_simulated
   local              Local password checking                         -> not_simulated
 '''
-
-
-def add_pipes(node: Node) -> None:
-    """Every show command takes IOS's output modifiers (`| include …`): `?` lists them, and
-    the lab says it does not simulate them."""
-    for child in node.children:
-        if child.token not in (PIPE, MORE):
-            add_pipes(child)
-    if node.action is not None and node.child(PIPE) is None:
-        rest = Node(MORE, action='not_simulated')
-        node.children.append(Node(PIPE, 'Output modifiers', children=[rest]))
 
 
 @command

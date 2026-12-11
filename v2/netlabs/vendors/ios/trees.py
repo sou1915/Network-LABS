@@ -11,6 +11,7 @@ from functools import lru_cache
 
 from ...cli.grammar import Node, build
 from . import unsimulated as more
+from .filters import add_modifiers
 
 USER_EXEC = '''
 disable              Turn off privileged commands                    -> disable
@@ -313,7 +314,7 @@ def trees(kind: str) -> dict[str, Node]:
         'line': build(LINE, more.LINE),
     }
     for mode in ('user', 'enable'):
-        more.add_pipes(found[mode].child('show'))
+        add_modifiers(found[mode].child('show'))  # | include, | exclude, | begin
     if switch:
         found['if-switch'] = build(INTERFACE_COMMON, DUPLEX_SPEED, SWITCHPORT, more.SWITCHPORT)
         found['if-svi'] = build(INTERFACE_COMMON, IP_ADDRESS)

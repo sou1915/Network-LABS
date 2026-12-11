@@ -13,6 +13,7 @@ LAB_TEXTS = {
     'not_simulated_rest': 'ce labo ne simule pas « {command} ».',
     'help_more': 'le vrai {kind} propose aussi d’autres choix ici ; ce labo ne les simule pas.',
     'help_unknown': 'ce labo ne connaît pas la suite de cette commande.',
+    'bad_pattern': 'ce labo ne comprend pas l’expression régulière « {pattern} ».',
 }
 
 
