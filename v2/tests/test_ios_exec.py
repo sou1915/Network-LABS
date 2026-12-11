@@ -26,9 +26,17 @@ class ExecTest(unittest.TestCase):
 
     def test_question_mark_lists_the_commands(self):
         self.assertEqual(self.r1.session.help('show ip '), '\n'.join([
-            '  arp        IP ARP table',
-            '  interface  IP interface status and configuration',
-            '  route      IP routing table',
+            '  access-lists  List IP access lists',
+            '  arp           IP ARP table',
+            '  dhcp          Show items in the DHCP database',
+            '  eigrp         IP-EIGRP show commands',
+            '  interface     IP interface status and configuration',
+            '  nat           IP NAT information',
+            '  ospf          OSPF information',
+            '  protocols     IP routing protocol process parameters and statistics',
+            '  rip           IP RIP show commands',
+            '  route         IP routing table',
+            '  ssh           Information on SSH',
         ]))
         self.assertEqual(self.r1.session.help('sh'), 'show  ')
         self.assertEqual(self.r1.session.help('xyz'), '% Unrecognized command')

@@ -1,7 +1,8 @@
 """Cisco IOS command trees, as the `?` help of IOS 15 prints them.
 
-Each mode's tree is built from the texts below. Help texts are IOS's own; the
-ones checked against a source are listed in docs/FIDELITY.md.
+Each mode's tree is built from the texts below and from unsimulated.py (the commands the
+lab does not simulate). Help texts are IOS's own; the ones checked against a source are
+listed in docs/FIDELITY.md.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from ...cli.grammar import Node, build
+from . import unsimulated as more
 
 USER_EXEC = '''
 disable              Turn off privileged commands                    -> disable
@@ -298,19 +300,25 @@ transport            Define transport protocols for line
 def trees(kind: str) -> dict[str, Node]:
     """The tree of each mode, for a 'router' or a 'switch'."""
     switch = kind == 'switch'
-    user = (USER_EXEC, SWITCH_EXEC) if switch else (USER_EXEC,)
-    privileged = user + (PRIVILEGED_EXEC,) + ((SWITCH_PRIVILEGED,) if switch else ())
+    user = (USER_EXEC, more.EXEC)
+    user += (SWITCH_EXEC, more.SWITCH_EXEC) if switch else (more.ROUTER_EXEC,)
+    privileged = user + (PRIVILEGED_EXEC, more.PRIVILEGED)
+    privileged += (SWITCH_PRIVILEGED,) if switch else ()
+    config = (CONFIG, more.CONFIG)
+    config += (SWITCH_CONFIG, more.SWITCH_CONFIG) if switch else (ROUTER_CONFIG, more.ROUTER_CONFIG)
     found = {
         'user': build(*user),
         'enable': build(*privileged),
-        'config': build(CONFIG, SWITCH_CONFIG if switch else ROUTER_CONFIG),
-        'line': build(LINE),
+        'config': build(*config),
+        'line': build(LINE, more.LINE),
     }
+    for mode in ('user', 'enable'):
+        more.add_pipes(found[mode].child('show'))
     if switch:
-        found['if-switch'] = build(INTERFACE_COMMON, DUPLEX_SPEED, SWITCHPORT)
+        found['if-switch'] = build(INTERFACE_COMMON, DUPLEX_SPEED, SWITCHPORT, more.SWITCHPORT)
         found['if-svi'] = build(INTERFACE_COMMON, IP_ADDRESS)
         found['vlan'] = build(VLAN)
     else:
-        found['if-router'] = build(INTERFACE_COMMON, IP_ADDRESS, DUPLEX_SPEED)
-        found['subif'] = build(INTERFACE_COMMON, IP_ADDRESS, SUBINTERFACE)
+        found['if-router'] = build(INTERFACE_COMMON, IP_ADDRESS, DUPLEX_SPEED, more.INTERFACE)
+        found['subif'] = build(INTERFACE_COMMON, IP_ADDRESS, SUBINTERFACE, more.INTERFACE)
     return found

@@ -3,6 +3,9 @@
 The rules are the ones Cisco IOS made common: a keyword may be shortened to any
 start that names only it, values are checked as they are read, and an error
 points at the word where reading stopped.
+
+Where a tree has `...` (words a real device takes but the lab does not simulate), `?` and
+Tab add MORE to what they list, for the session to say so in its own words.
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from dataclasses import dataclass, field
 from ipaddress import IPv4Address
 from typing import Protocol
 
-from .grammar import Node
+from .grammar import MORE, Node
 
 _WORD = re.compile(r'\S+')
 _TYPE = re.compile(r'([A-Za-z][A-Za-z-]*)(.*)')
@@ -52,6 +55,7 @@ class Parsed:
     waiting_number: str | None = None  # an interface type typed without its number
     line: str = ''
     starts: list[int] = field(default_factory=list)  # where each token read starts in LINE
+    words: list[str] = field(default_factory=list)  # each token read, keywords in full
 
 
 def parse(root: Node, line: str, names: Interfaces | None = None) -> Parsed:
@@ -69,8 +73,12 @@ def help_rows(root: Node, line: str, names: Interfaces | None = None) -> list[tu
     if parsed.waiting_number is not None:
         return [names.numbers(parsed.waiting_number)]
     node = parsed.node
+    if node.token == MORE:
+        return [(MORE, '')]  # the lab knows nothing of what follows
     values, keywords = [], []
     for child in node.children:
+        if child.token == MORE:
+            continue
         if child.token == 'INTERFACE':
             keywords += names.types()
         elif child.is_keyword:
@@ -80,6 +88,8 @@ def help_rows(root: Node, line: str, names: Interfaces | None = None) -> list[tu
     rows = sorted(values + keywords, key=lambda row: row[0])  # IOS sorts by character code
     if node.action is not None:
         rows.append(('<cr>', ''))
+    if node.child(MORE) is not None:
+        rows.append((MORE, ''))  # the real device lists more
     return rows
 
 
@@ -96,7 +106,8 @@ def completions(root: Node, line: str, names: Interfaces | None = None) -> list[
             found += [kind for kind, _ in names.types() if kind.lower().startswith(partial)]
         elif child.is_keyword and child.token.lower().startswith(partial):
             found.append(child.token)
-    return sorted(found)
+    more = parsed.node.token == MORE or parsed.node.child(MORE) is not None
+    return sorted(found) + ([MORE] if more else [])
 
 
 def complete(root: Node, line: str, names: Interfaces | None = None) -> str:
@@ -104,7 +115,7 @@ def complete(root: Node, line: str, names: Interfaces | None = None) -> str:
     if not line or line[-1].isspace():
         return line
     try:
-        options = completions(root, line, names)
+        options = [word for word in completions(root, line, names) if word != MORE]
     except CliError:
         return line
     if len(options) != 1:
@@ -132,10 +143,12 @@ def _walk(root: Node, line: str, names: Interfaces | None) -> Parsed:
         child, used, value = _step(parsed.node, words, index, names)
         if child is None:
             raise CliError('invalid', start)
-        if child.token == 'LINE':
+        if child.token in ('LINE', MORE):
             value = line[start:].strip()
             used = len(words) - index
         parsed.starts.append(start)
+        typed = ' '.join(text for text, _ in words[index:index + used])
+        parsed.words.append(child.token if child.is_keyword else typed)
         if child.is_keyword:
             parsed.keywords.append(child.token)
         else:
@@ -165,9 +178,10 @@ def _step(node: Node, words, index: int, names: Interfaces | None):
             found = _interface(names, words, index)
             if found is not None:
                 return child, found[0], found[1]
-        elif not child.is_keyword and child.accepts(word):
+        elif not child.is_keyword and child.token != MORE and child.accepts(word):
             return child, 1, _value(child, word)
-    return None, 0, None
+    more = node.child(MORE)  # last: what nothing else takes
+    return (more, 1, word) if more is not None else (None, 0, None)
 
 
 def _value(node: Node, word: str):

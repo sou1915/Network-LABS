@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from ...cli.grammar import MORE
 from ...cli.parser import CliError, complete, completions, help_rows, parse
 from ...cli.reply import Question, Reply
 from .handlers import HANDLERS
+from .text import lab_line
 from .trees import trees
 
 PROMPTS = {
@@ -15,7 +17,8 @@ PROMPTS = {
     'vlan': '(config-vlan)#', 'line': '(config-line)#',
 }
 INVALID = "% Invalid input detected at '^' marker."
-PRIVILEGED_ONLY = ('clear', 'configure', 'copy', 'erase', 'reload', 'write')
+PRIVILEGED_ONLY = ('clear', 'clock', 'configure', 'copy', 'debug', 'erase', 'reload', 'undebug',
+                   'write')
 UNCHANGED = ('do', 'end', 'exit_mode')  # configuration commands that change nothing
 
 
@@ -145,13 +148,30 @@ class IosSession:
         tree, line, offset = self._help_target(line)
         try:
             if line and not line[-1].isspace():
-                words = completions(tree, line, self.system.names)
-                return '  '.join(words) + '  ' if words else '% Unrecognized command'
+                return self._words(completions(tree, line, self.system.names))
             rows = help_rows(tree, line, self.system.names)
         except CliError as error:
             return self.error(error, line, offset)
-        width = max(len(token) for token, _ in rows) if rows else 0
-        return '\n'.join(f'  {token:<{width}}  {text}'.rstrip() for token, text in rows)
+        shown = [row for row in rows if row[0] != MORE]
+        width = max((len(token) for token, _ in shown), default=0)
+        lines = [f'  {token:<{width}}  {text}'.rstrip() for token, text in shown]
+        return '\n'.join(lines + self._more(len(shown) < len(rows), bool(shown)))
+
+    def _words(self, words: list[str]) -> str:
+        """`?` right after a word: the keywords it starts."""
+        known = [word for word in words if word != MORE]
+        if not words:
+            return '% Unrecognized command'
+        lines = ['  '.join(known) + '  '] if known else []
+        return '\n'.join(lines + self._more(len(known) < len(words), bool(known)))
+
+    def _more(self, more: bool, listed: bool) -> list[str]:
+        """The lab's line where the real device would list more than the lab knows."""
+        if not more:
+            return []
+        if listed:
+            return [lab_line('help_more', kind=self.device.kind)]
+        return [lab_line('help_unknown')]
 
     def complete(self, line: str) -> str:
         tree, rest, offset = self._help_target(line)

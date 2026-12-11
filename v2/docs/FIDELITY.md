@@ -26,6 +26,7 @@ même commit que le code.
 | Console : historique de 10 commandes (`terminal history size`) | [O'Reilly : Cisco IOS in a Nutshell](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re824.html), [Cisco : commandes de base](https://www.cisco.com/en/US/docs/ios/fundamentals/command/reference/cf_l1.html) |
 | Console : avec `logging synchronous`, un message attend la fin de la sortie de la commande, puis l'invite et la ligne tapée sont affichées de nouveau ; sans lui, il coupe la sortie ou la ligne | [O'Reilly : logging synchronous](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re544.html), [Cisco IE 3000 : journalisation](https://www.manualslib.com/manual/1280197/Cisco-Ie-3000.html?page=514) |
 | Séquence d'échappement Ctrl+^ X (Ctrl+Maj+6, puis X) pour arrêter `ping` et `traceroute` | [Cisco : ping (privileged)](https://cisco.com/E-Learning/bulk/public/tac/cim/cib/using_cisco_ios_software/cmdrefs/ping.htm) |
+| Aide de `show ?` : `version` « System hardware and software status », `interfaces` « Interface status and configuration » | [Cisco : commandes show](https://www.cisco.com/en/US/docs/ios/fundamentals/command/reference/cf_s4.html), [Snabay Networking : commandes show](https://snabaynetworking.com/all-show-commands-in-cisco-switch-and-router/) |
 
 ### Pas encore vérifié
 
@@ -44,6 +45,14 @@ même commit que le code.
 - Le labo arrête le `ping` dès Ctrl+Maj+6 (beaucoup d'IOS le font) et ignore le
   X qui suit. Un `ping` arrêté avant la fin de son premier écho affiche
   « Success rate is 0 percent (0/0) ».
+- Les textes d'aide des commandes que le labo ne simule pas
+  (`netlabs/vendors/ios/unsimulated.py`), sauf les deux vérifiés plus haut, et
+  la ligne « |  Output modifiers » que `?` montre après chaque commande `show`.
+- Parmi ces commandes, celles qu'IOS accepte seules (`<cr>` dans l'aide) et
+  celles qui demandent une suite (« % Incomplete command. », par exemple
+  `router ospf` ou `show vtp`).
+- `clock`, `debug` et `undebug` tapés en mode utilisateur (`Router>`) : refusés
+  avec le `^` sous le premier mot, comme les autres commandes privilégiées.
 
 ## Windows 11 (invite de commandes)
 
@@ -89,6 +98,13 @@ Le labo le dit quand l'élève le demande :
   de noms (`ping PC2`).
 - Spanning tree : une trame qui revient sur un switch y est arrêtée par le labo.
 - Telnet, SSH, ACL, NAT, routage dynamique (OSPF, EIGRP, RIP).
+- Sur IOS : CDP, LLDP, VTP, EtherChannel, port-security, HSRP, IPv6, `debug`,
+  `interface range`, les commandes `show` de ces fonctions et les filtres de
+  sortie (`show running-config | include …`). Ces commandes sont dans l'aide `?`
+  avec le texte d'IOS ; tapées, le labo répond par exemple « Network LABS :
+  « show version » existe sur un vrai routeur, mais ce labo ne la simule pas. »
+  au lieu d'un faux « % Invalid input ». Là où le vrai appareil propose plus de
+  choix que le labo n'en connaît, `?` le dit aussi.
 - Sur le PC : `netstat`, `route`, `nslookup`, `netsh`, `pathping` et les
   commandes de fichiers (`dir`, `cd`…). Telnet, lui, n'est pas installé sur un
   Windows 10 ou 11 neuf : le vrai message « n'est pas reconnu » est affiché.

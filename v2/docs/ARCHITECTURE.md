@@ -87,6 +87,12 @@ ne connaissent ni Tk ni les marques : on peut les tester sans écran.
 Ce qui manque est dit par le labo (« Network LABS : … »), jamais inventé.
 La liste est dans [FIDELITY.md](FIDELITY.md).
 
+Une vraie commande que le labo ne simule pas ne doit pas passer pour une faute
+de frappe. Sur IOS, ces commandes sont donc dans les arbres
+(`vendors/ios/unsimulated.py`) : `?` les montre, et les taper donne la phrase
+du labo. Dans un arbre, `...` marque les mots que le vrai appareil accepte
+après une commande et que le labo ne lit pas.
+
 ## Règles de code
 
 - Python 3.10 ou plus récent, bibliothèque standard seulement (Tk compris).
