@@ -1,0 +1,353 @@
+"""A console: what a device prints, and the line being typed.
+
+The screen is a Tk Text. Keys are read one by one and edit the line after the prompt, as on
+a real terminal; what was printed before cannot be edited. The session (IOS or Windows)
+decides what a line does; this widget only shows it:
+
+- after Enter, the reply's text, then the prompt;
+- a command that prints over time (ping) has a job: its text is added as the lab runs, and
+  the prompt comes back when it is done;
+- IOS console messages arrive between two lines, as `logging synchronous` says.
+"""
+
+from __future__ import annotations
+
+import tkinter as tk
+from tkinter import ttk
+
+from . import theme
+
+CONTROL = 0x0004
+HISTORY = {'ios': 10, 'windows': 50}  # IOS: terminal history size 10; cmd: doskey's 50
+EDIT_KEYS = ('Return', 'KP_Enter', 'BackSpace', 'Delete', 'Left', 'Right', 'Home', 'End',
+             'Up', 'Down', 'Tab', 'Escape')
+
+
+class Terminal(ttk.Frame):
+    """A console on SESSION. ON_CLOSED: called when a Windows window is closed (`exit`)."""
+
+    def __init__(self, parent, session, look: theme.Theme, on_closed=None) -> None:
+        super().__init__(parent)
+        self.ios = hasattr(session, 'ctrl_z')
+        background, foreground = theme.CONSOLE['ios' if self.ios else 'windows']
+        self.text = tk.Text(self, width=80, height=24, wrap='char', font=look.mono,
+                            background=background, foreground=foreground,
+                            insertbackground=foreground, selectbackground='#3d5a80',
+                            borderwidth=0, padx=6, pady=4, undo=False)
+        bar = ttk.Scrollbar(self, orient='vertical', command=self.text.yview)
+        self.text.configure(yscrollcommand=bar.set)
+        self.text.grid(row=0, column=0, sticky='nsew')
+        bar.grid(row=0, column=1, sticky='ns')
+        self.rowconfigure(0, weight=1)
+        self.columnconfigure(0, weight=1)
+        self.on_closed = on_closed
+        self.command_mask = 0x0008 if self.tk.call('tk', 'windowingsystem') == 'aqua' else 0
+        self.text.bind('<Key>', self._key)
+        self.text.bind('<<PasteSelection>>', lambda event: 'break')
+        self.text.bind('<<Paste>>', lambda event: self._paste_clipboard())
+        self.text.mark_set('input', '1.0')
+        self.text.mark_gravity('input', 'left')
+        self.start(session)
+
+    # ---- what the window uses ----
+
+    def start(self, session) -> None:
+        """Show SESSION on a clear screen."""
+        self.session = session
+        self.line = ''  # typed after the prompt
+        self.cursor = 0  # where in LINE the next character goes
+        self.carried = ''  # typed before a console message cut the line
+        self.job = None  # a command still printing (ping)
+        self.waiting = False  # IOS: the session ended, Return starts a new one
+        self.typeahead: list[str] = []  # pasted text waiting for a command to finish
+        self.recall: dict[str, list[str]] = {}
+        self.position: int | None = None
+        self.text.delete('1.0', 'end')
+        self.text.mark_set('input', '1.0')
+        self._show(session.start())
+
+    def poll(self) -> None:
+        """Show what the running command and the device printed since the last call."""
+        if self.job is not None:
+            text = self.job.take()
+            if text:
+                self._append(text)
+            if self.job.done:
+                self.job = None
+                self._append('\n')
+                self._prompt()
+                self._continue()
+        lines = self.session.take_log()
+        if lines:
+            self._log(lines)
+
+    def type(self, text: str) -> None:
+        """Type TEXT as if it were pasted: each line ending with a newline is entered."""
+        parts = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+        self.typeahead += [part + '\n' for part in parts[:-1]]
+        if parts[-1]:
+            self.typeahead.append(parts[-1])
+        self._continue()
+
+    def contents(self) -> str:
+        return self.text.get('1.0', 'end-1c')
+
+    def close(self) -> None:
+        self.session.close()
+
+    # ---- the screen ----
+
+    def _append(self, text: str) -> None:
+        """Print TEXT at the end; the line being typed starts after it."""
+        self.text.insert('end-1c', text)
+        self.text.mark_set('input', 'end-1c')
+        self.text.mark_set('insert', 'end-1c')
+        self.text.see('end')
+
+    def _render(self) -> None:
+        """Show the line being typed (nothing for a password) and put the cursor in it."""
+        self.text.delete('input', 'end-1c')
+        hidden = self.session.hidden
+        self.text.insert('input', '' if hidden else self.line)
+        self.text.mark_set('insert', f'input + {0 if hidden else self.cursor} chars')
+        self.text.see('insert')
+
+    def _prompt(self) -> None:
+        self._append(self.session.prompt())
+        self._render()
+
+    def _at_line_start(self) -> bool:
+        return self.text.compare('end-1c', '==', 'end-1c linestart')
+
+    def _show(self, reply) -> None:
+        """What Enter printed, then the prompt (or wait for the running command)."""
+        if reply.clear:
+            self.text.delete('1.0', 'end')
+        if reply.text:
+            self._append(reply.text + '\n')
+        if reply.closed:
+            if self.ios:
+                self.waiting = True  # "Press RETURN to get started."
+            elif self.on_closed is not None:
+                self.on_closed()
+            return
+        if reply.job is not None:
+            self.job = reply.job
+            self.poll()
+            return
+        self._prompt()
+
+    def _log(self, lines: list[str]) -> None:
+        """Console messages. They go on their own lines; with `logging synchronous` IOS
+        prints the prompt and the typed text again after them, else typing goes on below."""
+        if not self._at_line_start():
+            self.text.insert('end-1c', '\n')
+        self._append('\n'.join(lines) + '\n')
+        if self.job is not None or self.waiting:
+            return
+        if self._synchronous():
+            self.line, self.carried = self.carried + self.line, ''
+            self.cursor = len(self.line)
+            self._prompt()
+        else:
+            self.carried += self.line
+            self.line, self.cursor = '', 0
+            self._render()
+
+    def _synchronous(self) -> bool:
+        settings = getattr(self.session, 'settings', None)
+        console = getattr(settings, 'lines', {}).get(('con', 0))
+        return console is not None and console.logging_synchronous
+
+    # ---- keys ----
+
+    def _key(self, event) -> str:
+        control = event.state & CONTROL or event.state & self.command_mask
+        keysym = event.keysym
+        if control:
+            self._control(keysym.lower())
+        elif self.job is not None or self.waiting:
+            if keysym in ('Return', 'KP_Enter') and self.waiting:
+                self._enter()
+        elif keysym in EDIT_KEYS:
+            self._edit(keysym)
+        elif event.char == '?' and self._helps():
+            self._help()
+        elif event.char and event.char.isprintable():
+            self._insert(event.char)
+        return 'break'
+
+    def _control(self, key: str) -> None:
+        if key == 'c' and self.text.tag_ranges('sel'):
+            self.clipboard_clear()
+            self.clipboard_append(self.text.get('sel.first', 'sel.last'))
+        elif key == 'v':
+            self._paste_clipboard()
+        elif self.job is not None:
+            if key in (('6', 'asciicircum') if self.ios else ('c',)):
+                self.job.abort()  # IOS: Ctrl+Shift+6; Windows: Ctrl+C
+                self.poll()
+        elif self.waiting:
+            return
+        elif self.ios:
+            self._ios_control(key)
+        elif key == 'c':
+            self.text.insert('end-1c', '^C\n')  # cmd drops the line and starts a new one
+            self._clear_line()
+            self._prompt()
+
+    def _ios_control(self, key: str) -> None:
+        """IOS line editing: Ctrl+A/E start/end, B/F move, P/N history, U/W/K delete."""
+        moves = {'a': 0, 'e': len(self.line), 'b': self.cursor - 1, 'f': self.cursor + 1}
+        if key in moves:
+            self.cursor = min(max(moves[key], 0), len(self.line))
+            self._render()
+        elif key == 'p':
+            self._older()
+        elif key == 'n':
+            self._newer()
+        elif key in ('u', 'x'):
+            self.line, self.cursor = self.line[self.cursor:], 0
+            self._render()
+        elif key == 'k':
+            self.line = self.line[:self.cursor]
+            self._render()
+        elif key == 'w':  # the word before the cursor
+            start = self.line[:self.cursor].rstrip().rfind(' ') + 1
+            self.line = self.line[:start] + self.line[self.cursor:]
+            self.cursor = start
+            self._render()
+        elif key == 'z':
+            self._ctrl_z()
+
+    def _edit(self, keysym: str) -> None:
+        if keysym in ('Return', 'KP_Enter'):
+            self._enter()
+        elif keysym == 'BackSpace':
+            if self.cursor > 0:
+                self.line = self.line[:self.cursor - 1] + self.line[self.cursor:]
+                self.cursor -= 1
+            elif not self.line:
+                self.carried = self.carried[:-1]  # it stays on the line above, as on a VT100
+            self._render()
+        elif keysym == 'Delete':
+            self.line = self.line[:self.cursor] + self.line[self.cursor + 1:]
+            self._render()
+        elif keysym in ('Left', 'Right', 'Home', 'End'):
+            places = {'Left': self.cursor - 1, 'Right': self.cursor + 1, 'Home': 0,
+                      'End': len(self.line)}
+            self.cursor = min(max(places[keysym], 0), len(self.line))
+            self._render()
+        elif keysym == 'Up':
+            self._older()
+        elif keysym == 'Down':
+            self._newer()
+        elif keysym == 'Tab' and self._helps():
+            self._complete()
+        elif keysym == 'Escape' and not self.ios:
+            self._clear_line()  # cmd erases the line
+            self._render()
+
+    def _insert(self, text: str) -> None:
+        self.line = self.line[:self.cursor] + text + self.line[self.cursor:]
+        self.cursor += len(text)
+        self._render()
+
+    def _clear_line(self) -> None:
+        self.line, self.cursor, self.carried, self.position = '', 0, '', None
+
+    def _enter(self) -> None:
+        line = self.carried + self.line
+        self._clear_line()
+        self._append('\n')
+        if self.waiting:
+            self.waiting = False
+            self._show(self.session.start())
+            return
+        if line.strip() and not self.session.hidden and not self._asking():
+            self._remember(line.strip())
+        self._show(self.session.execute(line))
+
+    def _continue(self) -> None:
+        """Type what was pasted, one line at a time, while no command is printing."""
+        while self.typeahead and self.job is None:
+            piece = self.typeahead.pop(0)
+            if piece.endswith('\n'):
+                self._insert(piece[:-1])
+                self._enter()
+            else:
+                self._insert(piece)
+
+    def _paste_clipboard(self) -> str:
+        try:
+            self.type(self.clipboard_get())
+        except tk.TclError:
+            pass  # nothing to paste
+        return 'break'
+
+    # ---- IOS: ? and Tab, Ctrl+Z ----
+
+    def _asking(self) -> bool:
+        return getattr(self.session, 'question', None) is not None
+
+    def _helps(self) -> bool:
+        return self.ios and not self.session.hidden and not self._asking()
+
+    def _help(self) -> None:
+        """`?` prints the help at once, then the prompt and the line again."""
+        self.line, self.carried = self.carried + self.line, ''
+        self.cursor = len(self.line)
+        self.text.insert('end-1c', '?\n')
+        self._append(self.session.help(self.line) + '\n')
+        self._prompt()
+
+    def _complete(self) -> None:
+        line = self.carried + self.line
+        completed = self.session.complete(line)
+        if completed != line:
+            self.line, self.carried, self.cursor = completed, '', len(completed)
+            self._render()
+
+    def _ctrl_z(self) -> None:
+        if self.session.mode in ('user', 'enable') or self._asking():
+            return
+        self._clear_line()
+        self.text.insert('end-1c', '^Z\n')
+        self._show(self.session.ctrl_z())
+
+    # ---- history ----
+
+    def _history(self) -> list[str]:
+        """The commands Up recalls: IOS keeps one list for EXEC and one for configuration."""
+        if not self.ios:
+            return self.recall.setdefault('cmd', [])
+        exec_mode = self.session.mode in ('user', 'enable')
+        return self.recall.setdefault('exec' if exec_mode else 'config', [])
+
+    def _remember(self, line: str) -> None:
+        history = self._history()
+        history.append(line)
+        del history[:-HISTORY['ios' if self.ios else 'windows']]
+
+    def _older(self) -> None:
+        history = self._history()
+        if not history:
+            return
+        position = len(history) if self.position is None else self.position
+        self._recall(history, max(position - 1, 0))
+
+    def _newer(self) -> None:
+        history = self._history()
+        if self.position is None:
+            return
+        if self.position + 1 >= len(history):
+            self._clear_line()
+            self._render()
+            return
+        self._recall(history, self.position + 1)
+
+    def _recall(self, history: list[str], position: int) -> None:
+        self.line, self.carried = history[position], ''
+        self.cursor = len(self.line)
+        self.position = position
+        self._render()

@@ -38,3 +38,167 @@ REFUSED = '« {name} » : IOS a refusé la ligne « {line} » en démarrant.'
 def error_text(error) -> str:
     """The French sentence for a LabError or a ProjectError."""
     return ERRORS[error.code].format(**error.data)
+
+
+# ---- the device windows ----
+
+WINDOW_TITLE = '{name} – {model}'
+TABS = {'cli': 'CLI', 'config': 'Configuration', 'ip': 'Configuration IP',
+        'cmd': 'Invite de commandes'}
+CMD_CLOSED = 'L’invite de commandes est fermée (commande exit).'
+CMD_OPEN = 'Ouvrir l’invite de commandes'
+ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6',
+              'windows': 'Interrompre une commande : Ctrl+C'}
+
+PC = {
+    'heading': 'Paramètres IP de {name}',
+    'note': 'Comme dans Windows : Propriétés de Protocole Internet version 4 (TCP/IPv4).',
+    'address': 'Adresse IP :',
+    'mask': 'Masque de sous-réseau :',
+    'gateway': 'Passerelle par défaut :',
+    'dns': 'Serveur DNS préféré :',
+    'apply': 'Appliquer',
+    'applied': 'Paramètres appliqués.',
+    'mac': 'Adresse physique : {mac}',
+    'language': 'Langue de Windows :',
+    'fr': 'Français',
+    'en': 'English',
+}
+
+PC_ERRORS = {
+    'address': 'Network LABS : « {value} » n’est pas une adresse IPv4.',
+    'mask': 'Network LABS : « {value} » n’est pas un masque de sous-réseau '
+            '(exemple : 255.255.255.0).',
+    'mask-missing': 'Network LABS : indiquez aussi le masque de sous-réseau.',
+    'gateway': 'Network LABS : passerelle « {value} » : ce n’est pas une adresse IPv4.',
+    'dns': 'Network LABS : serveur DNS « {value} » : ce n’est pas une adresse IPv4.',
+    'not-unicast': 'Network LABS : {address} ne peut pas être l’adresse d’un PC.',
+    'network-or-broadcast': 'Network LABS : {address} est l’adresse du réseau ou de diffusion '
+                            'de {network}, pas celle d’un PC.',
+    'gateway-is-self': 'Network LABS : la passerelle ne peut pas être l’adresse du PC lui-même.',
+    'gateway-outside': 'Paramètres appliqués. Attention : la passerelle {gateway} n’est pas '
+                       'dans le réseau {network} ; le PC ne pourra pas la joindre.',
+}
+
+IOS = {
+    'commands': 'Commandes IOS équivalentes',
+    'general': 'Général',
+    'hostname': 'Nom d’hôte :',
+    'apply': 'Appliquer',
+    'save': 'Enregistrer la configuration (write memory)',
+    'interface_title': 'Interface',
+    'interface': 'Interface :',
+    'address': 'Adresse IP :',
+    'mask': 'Masque :',
+    'description': 'Description :',
+    'enabled': 'Port activé (no shutdown)',
+    'state': 'État : {state}',
+    'states': {'up': 'actif (câble branché)', 'down': 'inactif (pas de liaison)',
+               'admin': 'désactivé (shutdown)'},
+    'port_title': 'Port',
+    'port': 'Port :',
+    'mode': 'Mode :',
+    'modes': {'access': 'accès (access)', 'trunk': 'trunk', 'dynamic auto': 'dynamic auto',
+              'dynamic desirable': 'dynamic desirable'},
+    'access_vlan': 'VLAN d’accès :',
+    'vlans_title': 'VLAN',
+    'vlan_number': 'Numéro :',
+    'vlan_name': 'Nom :',
+    'add_vlan': 'Créer / renommer',
+    'remove_vlan': 'Supprimer le VLAN choisi',
+    'management_title': 'Gestion du switch (interface Vlan1)',
+    'default_gateway': 'Passerelle par défaut :',
+    'routes_title': 'Routes statiques',
+    'network': 'Réseau :',
+    'next_hop': 'Saut suivant :',
+    'add_route': 'Ajouter',
+    'remove_route': 'Supprimer la route choisie',
+}
+
+
+# ---- the main window ----
+
+APP = 'Network LABS 2'
+UNTITLED = 'Sans titre'
+TITLE = '{name}{star} – Network LABS 2'
+FILE_TYPE = 'Projets Network LABS'
+
+MENUS = {
+    'file': 'Fichier',
+    'new': 'Nouveau',
+    'open': 'Ouvrir…',
+    'samples': 'Labs d’exemple',
+    'save': 'Enregistrer',
+    'save_as': 'Enregistrer sous…',
+    'quit': 'Quitter',
+    'view': 'Affichage',
+    'ports': 'Noms des ports',
+    'addresses': 'Adresses IP des PC',
+    'help': 'Aide',
+    'about': 'À propos',
+}
+
+ABOUT = ('Network LABS 2 – version {version}\n\n'
+         'Un simulateur de réseau pour apprendre : routeurs et switches Cisco IOS, '
+         'PC Windows, trames suivies une par une.\n\n'
+         'Licence GPL-3.0 ou ultérieure.')
+
+TOOLS = {'select': 'Sélection', 'cable': 'Câble', 'realtime': 'Temps réel',
+         'simulation': 'Simulation'}
+PALETTE = 'Équipements'
+MODEL_LABELS = {'cisco-2911': 'Routeur\nCisco 2911', 'cisco-2960': 'Switch\nCatalyst 2960',
+                'pc': 'PC', 'server': 'Serveur'}
+NOTES_TAB = 'Consignes'
+SIMULATION_TAB = 'Simulation'
+
+HINTS = {
+    'empty': 'Pour commencer, choisissez un équipement à gauche, puis cliquez sur le schéma.',
+    'place': 'Cliquez sur le schéma pour poser : {model}. Échap pour annuler.',
+    'cable-first': 'Câble : cliquez sur le premier équipement et choisissez son port. '
+                   'Échap pour annuler.',
+    'cable-second': 'Câble : cliquez sur le second équipement ({device} {port} est choisi). '
+                    'Échap pour annuler.',
+    'no-cable': 'Reliez les équipements : outil Câble, puis cliquez sur deux équipements.',
+    'ready': 'Double-cliquez sur un équipement pour le configurer. Clic droit : '
+             'renommer, supprimer.',
+    'simulation': 'Simulation : lancez un ping depuis un équipement, puis cliquez '
+                  'sur « Suivant ».',
+}
+CLOCK = 'Temps du labo : {time} s'
+
+SCHEMA = {
+    'taken': '{port}  →  {device} {other}',
+    'open': 'Ouvrir',
+    'rename': 'Renommer…',
+    'delete': 'Supprimer',
+    'unplug': 'Débrancher le câble',
+}
+
+DIALOGS = {
+    'save_changes': 'Enregistrer les modifications de « {name} » ?',
+    'open': 'Ouvrir un projet',
+    'save': 'Enregistrer le projet',
+    'save_failed': 'Impossible d’enregistrer « {path} » :\n{reason}',
+    'rename': 'Renommer',
+    'rename_prompt': 'Nouveau nom de {name} :',
+    'delete': 'Supprimer {name} et ses câbles ?',
+    'refused': 'Lignes refusées à l’ouverture',
+    'error': 'Network LABS',
+}
+
+SIMULATION = {
+    'step': 'Suivant',
+    'play': 'Lecture',
+    'pause': 'Pause',
+    'clear': 'Effacer la liste',
+    'show': 'Afficher :',
+    'time': 'Temps (s)',
+    'where': 'Où',
+    'type': 'Type',
+    'what': 'Ce qui se passe',
+    'details': 'Détails',
+    'off': 'Le labo est en temps réel. Passez en mode Simulation (en haut à droite) pour '
+           'suivre les trames une par une.',
+    'idle': 'Rien à simuler pour l’instant : lancez un ping depuis un PC ou un routeur.',
+    'done': 'Plus rien ne circule : toutes les trames sont arrivées.',
+}
