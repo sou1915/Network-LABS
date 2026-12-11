@@ -12,7 +12,7 @@ des pages JavaScript de 150 à 170 Ko, 1 689 tests.
 | --- | --- | --- |
 | Deux moteurs (l'ancien simulateur et les micro-VM), plus un modèle qui recalculait le réseau quand le labo était arrêté | Deux vérités à garder identiques ; beaucoup de bugs venaient de leurs écarts | **Un seul moteur.** Le ping, le traceroute, les tables ARP et MAC et le mode simulation viennent tous des mêmes trames. |
 | La même règle vérifiée à plusieurs endroits (formulaire, IOS, VRP, fichier JSON) | Des adresses impossibles acceptées d'un côté et refusées de l'autre | **Une seule vérification**, dans le modèle de l'équipement. La CLI, l'interface graphique et le chargement de fichier passent par elle. |
-| Messages mélangés (anglais, français, mots inventés) | L'élève ne sait pas ce qui vient de l'appareil et ce qui vient du labo | **L'appareil parle comme le vrai** (mots exacts, sources dans [FIDELITY.md](FIDELITY.md)). **Le labo parle français**, et tous ses textes sont dans `netlabs/ui/text.py`. |
+| Messages mélangés (anglais, français, mots inventés) | L'élève ne sait pas ce qui vient de l'appareil et ce qui vient du labo | **L'appareil parle comme le vrai** (mots exacts, sources dans [FIDELITY.md](FIDELITY.md)). **Le labo parle français**, et ses textes sont rangés : `netlabs/ui/text.py` pour les fenêtres, le `text.py` de chaque système pour ce que la CLI dit au nom du labo. |
 | Une CLI écrite à la main pour chaque marque | Abréviations, `?` et erreurs différents d'une marque à l'autre | **Un seul moteur de CLI** (abréviations, `?`, Tab, `^`, modes). Chaque marque donne son arbre de commandes, écrit comme l'aide `?` de l'appareil. |
 | Fichiers énormes, lignes compactes | Code difficile à lire et à changer | **400 lignes par fichier au plus, 100 caractères par ligne, une instruction par ligne.** `tools/check_style.py` le vérifie en CI. |
 | Le vrai labo demandait Linux + KVM | Impossible sous Windows ou macOS | **Python et Tk seulement**, sans dépendance. La CI teste Windows, macOS et Linux. |
@@ -72,6 +72,8 @@ La liste est dans [FIDELITY.md](FIDELITY.md).
 
 - Python 3.10 ou plus récent, bibliothèque standard seulement (Tk compris).
 - Code, noms et commentaires en anglais ; textes de l'interface en français
-  dans `netlabs/ui/text.py`.
+  dans `netlabs/ui/text.py` ; ce qu'un appareil affiche, et ce que le labo dit
+  dans sa CLI, dans le `text.py` de son système (par exemple
+  `netlabs/vendors/windows/text.py`).
 - Chaque correction de bug arrive avec un test qui échoue sans elle.
 - Tests : `python -m unittest discover -s tests` depuis le dossier `v2`.

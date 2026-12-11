@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from ipaddress import IPv4Interface
 
+from ...cli.reply import fail
 from ...devices.router import VlanInUseError
 from ...devices.switch import ALL_VLANS, RESERVED_VLANS
 from .handlers import command
-from .reply import fail
 from .vlans import parse_vlans
 
 SUBINTERFACE_FIRST = (

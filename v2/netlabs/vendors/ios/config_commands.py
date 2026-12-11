@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from ipaddress import IPv4Network
 
+from ...cli.reply import fail
 from ...devices.routing import StaticRoute
 from ...devices.switch import RESERVED_VLANS
 from .handlers import command
 from .passwords import is_type5, is_type7, type5, type7
-from .reply import fail
 from .system import LineSettings
 from .vlans import parse_vlans
 

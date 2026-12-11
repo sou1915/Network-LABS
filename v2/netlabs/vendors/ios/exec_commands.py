@@ -6,11 +6,11 @@ from ipaddress import IPv4Address
 
 from ...cli.grammar import is_ipv4
 from ...cli.job import OutputJob
+from ...cli.reply import Reply, fail
 from ...devices.apps import Ping, Traceroute
 from ...engine.scheduler import MILLISECOND, SECOND
 from .handlers import command
 from .passwords import check_type5, reveal7
-from .reply import Reply, fail
 
 UNKNOWN_HOST = '% Unrecognized host or address, or protocol not running.'
 CONFIGURE = 'Enter configuration commands, one per line.  End with CNTL/Z.'

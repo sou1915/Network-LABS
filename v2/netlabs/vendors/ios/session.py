@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from ...cli.parser import CliError, complete, completions, help_rows, parse
+from ...cli.reply import Question, Reply
 from .handlers import HANDLERS
-from .reply import Question, Reply
 from .trees import trees
 
 PROMPTS = {

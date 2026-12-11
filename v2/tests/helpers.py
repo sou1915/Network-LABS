@@ -96,3 +96,25 @@ class Console:
 
     def log(self) -> list[str]:
         return self.session.take_log()
+
+
+class Cmd:
+    """A Command Prompt window on a Windows PC, as the student uses it."""
+
+    def __init__(self, lab: Lab, name: str, language: str = 'fr') -> None:
+        from netlabs.vendors.windows.system import WindowsSystem
+        self.lab = lab
+        self.session = WindowsSystem(lab.devices[name], language).session()
+
+    def type(self, *lines: str) -> str:
+        """Type LINES, a few seconds apart (the time to read); returns what the last one
+        printed, a ping run to its end."""
+        text = ''
+        for line in lines:
+            reply = self.session.execute(line)
+            text = reply.text
+            if reply.job is not None:
+                assert self.lab.run_while(lambda: not reply.job.done), 'command did not finish'
+                text += '\n' + reply.job.take()
+            self.lab.run(3)
+        return text

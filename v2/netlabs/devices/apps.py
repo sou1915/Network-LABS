@@ -71,6 +71,8 @@ class _Job:
         self._stop()
 
     def _stop(self) -> None:
+        if self.done:
+            return
         if self._listen in self.stack.listeners:
             self.stack.listeners.remove(self._listen)
         self.done = True
@@ -104,8 +106,9 @@ class _Job:
             if isinstance(packet.payload, Icmp):
                 probe.code = packet.payload.code
         if self.on_probe is not None:
-            self.on_probe(probe)
-        self._next()
+            self.on_probe(probe)  # it may abort the job
+        if not self.done:
+            self._next()
 
     def _error_outcome(self, packet: Ipv4) -> str:
         icmp = packet.payload
@@ -175,10 +178,11 @@ class Traceroute(_Job):
 
     def __init__(self, stack: IpStack, dst: IPv4Address, *, method: str = 'udp',
                  probes: int = 3, max_ttl: int = 30, timeout: int = 3 * SECOND,
-                 on_probe: ProbeHandler | None = None,
+                 wait_on_failure: bool = True, on_probe: ProbeHandler | None = None,
                  on_hop: Callable[[int, list[Probe]], None] | None = None) -> None:
         super().__init__(stack, dst, timeout, 0, on_probe)
         self.method = method
+        self.wait_on_failure = wait_on_failure
         self.per_hop = probes
         self.max_ttl = max_ttl
         self.on_hop = on_hop
@@ -194,7 +198,8 @@ class Traceroute(_Job):
             proto, payload = PROTO_UDP, Udp(self.sport, 33434 + seq)
         else:
             proto, payload = PROTO_ICMP, Icmp(ICMP_ECHO_REQUEST, 0, self.ident, seq, 64)
-        self._launch(Probe(seq, self.clock.now, self.hop), proto, payload, self.hop, True)
+        probe = Probe(seq, self.clock.now, self.hop)
+        self._launch(probe, proto, payload, self.hop, self.wait_on_failure)
 
     def _next(self) -> None:
         current = [p for p in self.probes if p.ttl == self.hop]

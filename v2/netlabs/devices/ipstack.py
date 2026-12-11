@@ -38,6 +38,7 @@ class Profile:
     local_routes: bool  # installs a /32 route for each of its addresses
     reply_delay: int  # microseconds to answer an echo request
     forward_delay: int  # microseconds to forward a packet
+    loopback: bool = False  # answers 127.0.0.0/8 itself, as Windows does
 
 
 class Interface:
@@ -112,6 +113,9 @@ class IpStack:
             self._table = routing.install(interfaces, statics, self.profile.local_routes)
         return self._table
 
+    def _loopback(self, ip: IPv4Address) -> bool:
+        return self.profile.loopback and ip.is_loopback
+
     def owner(self, ip: IPv4Address) -> Interface | None:
         """The up interface holding address IP."""
         for interface in self.interfaces.values():
@@ -133,7 +137,7 @@ class IpStack:
         as IOS does) or 'no-route'.
         """
         own = self.owner(dst)
-        if own is not None:
+        if own is not None or self._loopback(dst):
             ttl = ttl or self.profile.ttl
             packet = Ipv4(src or dst, dst, proto, payload, ttl, self.next_ident())
             self.clock.call_later(self.profile.reply_delay, self._deliver, packet, own)
@@ -265,10 +269,10 @@ class IpStack:
                   next_hop=route.next_hop)
         self._output(replace(packet, ttl=packet.ttl - 1), route, interface)
 
-    def _deliver(self, packet: Ipv4, interface: Interface) -> None:
+    def _deliver(self, packet: Ipv4, interface: Interface | None) -> None:
         payload = packet.payload
         if isinstance(payload, Icmp) and payload.type == ICMP_ECHO_REQUEST:
-            if self.owner(packet.dst) is None:
+            if self.owner(packet.dst) is None and not self._loopback(packet.dst):
                 return  # no answer to a broadcast ping
             reply = Icmp(ICMP_ECHO_REPLY, 0, payload.ident, payload.seq, payload.data)
             self.note('icmp.echo-reply', to=packet.src)
@@ -321,5 +325,5 @@ IOS_SWITCH = replace(IOS_ROUTER, forwards=False, proxy_arp=False, local_routes=F
 WINDOWS = Profile(
     ttl=128, forwards=False, queues_while_resolving=True, arp_tries=3, arp_interval=SECOND,
     unreachable_interval=0, proxy_arp=False, local_routes=False, reply_delay=50,
-    forward_delay=0,
+    forward_delay=0, loopback=True,
 )

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from ...cli.reply import fail
 from .handlers import command
 from .passwords import is_type7, type7
-from .reply import fail
 from .system import DEFAULT_TIMEOUT
 
 
