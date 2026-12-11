@@ -1,0 +1,231 @@
+"""The parts of the workbench that need no screen: wording, pictures, the PC form, stepping."""
+
+from __future__ import annotations
+
+import struct
+import unittest
+import zlib
+from ipaddress import IPv4Address, IPv4Interface
+
+from helpers import cable, pc, two_lans
+
+from netlabs.devices.apps import Ping, Traceroute
+from netlabs.engine.events import Hop, Note
+from netlabs.lab import Lab
+from netlabs.net.mac import Mac
+from netlabs.ui import explain, icons
+from netlabs.ui.pc_settings import FormError, classful_mask, read_settings
+
+# What each decision carries, as the engine sends it.
+SAMPLE_DATA = {
+    'arp.request': {'target': IPv4Address('10.0.0.2'), 'interface': 'GigabitEthernet0/0'},
+    'arp.reply': {'ip': IPv4Address('10.0.0.2'), 'to': IPv4Address('10.0.0.1'),
+                  'proxy': False},
+    'arp.proxy': None,
+    'arp.learn': {'ip': IPv4Address('10.0.0.2'), 'mac': Mac(0xE04C000001),
+                  'interface': 'Ethernet'},
+    'arp.drop': {'target': IPv4Address('10.0.0.2'), 'dst': IPv4Address('10.0.0.2')},
+    'arp.failed': {'target': IPv4Address('10.0.0.2')},
+    'ip.forward': {'dst': IPv4Address('10.0.1.2'), 'network': '10.0.1.0/24',
+                   'interface': 'GigabitEthernet0/1', 'next_hop': None},
+    'ip.no-route': {'dst': IPv4Address('10.9.9.9')},
+    'ip.not-mine': {'dst': IPv4Address('10.9.9.9')},
+    'ip.ttl-expired': {'dst': IPv4Address('10.9.9.9')},
+    'icmp.echo-reply': {'to': IPv4Address('10.0.0.1')},
+    'icmp.error': {'kind': 3, 'code': 1, 'to': IPv4Address('10.0.0.1')},
+    'icmp.rate-limited': {'dst': IPv4Address('10.0.0.1')},
+    'switch.learn': {'mac': Mac(0xE04C000001), 'vlan': 1, 'port': 'FastEthernet0/1'},
+    'switch.forward': {'port': 'FastEthernet0/2', 'dst': Mac(0xE04C000002)},
+    'switch.flood': {'vlan': 1, 'ports': ['FastEthernet0/2'], 'dst': Mac(0xE04C000002)},
+    'switch.broadcast': None,
+    'switch.filter': {'port': 'FastEthernet0/1'},
+    'switch.loop': {'port': 'FastEthernet0/1'},
+    'switch.wrong-vlan': {'port': 'FastEthernet0/1', 'vlan': 20},
+    'router.no-interface': {'port': 'GigabitEthernet0/0', 'vlan': 30},
+    'nic.tagged': {'vlan': 10},
+    'nic.not-mine': {'dst': Mac(0xE04C000009)},
+    'port.up': {'port': 'Ethernet', 'admin': False},
+    'port.down': {'port': 'Ethernet', 'admin': False},
+}
+
+
+class Device:
+    name = 'R1'
+
+
+class WordingTest(unittest.TestCase):
+
+    def test_every_decision_has_a_sentence(self):
+        for code, data in SAMPLE_DATA.items():
+            if data is None:
+                continue  # a variant of another code
+            text = explain.note_text(Note(0, Device(), code, data))
+            self.assertTrue(text.startswith('R1'), text)
+            self.assertNotIn('{', text)
+        self.assertEqual(set(SAMPLE_DATA), set(explain.NOTES))
+
+    def test_variants(self):
+        proxy = Note(0, Device(), 'arp.reply', {**SAMPLE_DATA['arp.reply'], 'proxy': True})
+        self.assertIn('proxy ARP', explain.note_text(proxy))
+        broadcast = {**SAMPLE_DATA['switch.flood'], 'dst': Mac.parse('ffff.ffff.ffff')}
+        self.assertIn('diffuse', explain.note_text(Note(0, Device(), 'switch.flood',
+                                                        broadcast)))
+        no_port = {**SAMPLE_DATA['switch.flood'], 'ports': []}
+        self.assertIn('(aucun)', explain.note_text(Note(0, Device(), 'switch.flood', no_port)))
+        via = {**SAMPLE_DATA['ip.forward'], 'next_hop': IPv4Address('10.0.1.254')}
+        self.assertIn('via 10.0.1.254', explain.note_text(Note(0, Device(), 'ip.forward', via)))
+
+    def test_what_a_real_lab_says(self):
+        """A ping, a traceroute and a host that does not answer, worded without a gap."""
+        lab = Lab()
+        heard = []
+        lab.fabric.listeners.append(heard.append)
+        two_lans(lab)
+        for target in ('192.168.2.10', '192.168.1.99'):
+            job = Ping(lab.devices['PC1'].stack, IPv4Address(target), count=2).start()
+            lab.run_while(lambda: not job.done)
+        trace = Traceroute(lab.devices['PC1'].stack, IPv4Address('192.168.2.10')).start()
+        lab.run_while(lambda: not trace.done)
+        codes = set()
+        for event in heard:
+            if isinstance(event, Note):
+                codes.add(event.code)
+                self.assertNotIn('{', explain.note_text(event))
+            else:
+                self.assertTrue(explain.summary(event.frame))
+                self.assertIn('Taille sur le câble', explain.details(event.frame))
+        for code in ('arp.request', 'arp.reply', 'arp.learn', 'arp.drop', 'arp.failed',
+                     'ip.forward', 'ip.ttl-expired', 'icmp.echo-reply', 'icmp.error',
+                     'switch.learn', 'switch.flood', 'switch.forward', 'port.up'):
+            self.assertIn(code, codes)
+
+    def test_frame_lines(self):
+        lab = Lab()
+        heard = []
+        lab.fabric.listeners.append(heard.append)
+        two_lans(lab)
+        job = Ping(lab.devices['PC1'].stack, IPv4Address('192.168.2.10'), count=1).start()
+        lab.run_while(lambda: not job.done)
+        hops = [event for event in heard if isinstance(event, Hop)]
+        first = hops[0]
+        self.assertEqual(explain.where(first), 'PC1 Ethernet → SW1 Fa0/1')
+        self.assertEqual(explain.summary(first.frame),
+                         'Qui a 192.168.1.1 ? Répondre à 192.168.1.10')
+        self.assertIn('Destination : ff:ff:ff:ff:ff:ff (diffusion)',
+                      explain.details(first.frame))
+        echoes = [hop for hop in hops if explain.protocol_of(hop) == 'ICMP']
+        self.assertTrue(explain.summary(echoes[0].frame).startswith(
+            'Demande d’écho 192.168.1.10 → 192.168.2.10, TTL 128'))
+
+    def test_short_names_and_times(self):
+        self.assertEqual(explain.short('GigabitEthernet0/1'), 'Gi0/1')
+        self.assertEqual(explain.short('FastEthernet0/24'), 'Fa0/24')
+        self.assertEqual(explain.short('GigabitEthernet0/0.10'), 'Gi0/0.10')
+        self.assertEqual(explain.short('Ethernet'), 'Ethernet')
+        self.assertEqual(explain.milliseconds(1_234), '1,234 ms')
+
+
+class PictureTest(unittest.TestCase):
+
+    def test_png_files(self):
+        for picture in icons.PICTURES:
+            data = icons.png(picture, 32)
+            self.assertEqual(data[:8], b'\x89PNG\r\n\x1a\n')
+            width, height = struct.unpack('>II', data[16:24])
+            self.assertEqual((width, height), (32, 32))
+
+    def test_soft_edges(self):
+        rows = icons.render(icons.PICTURES['router'], 40)
+        self.assertEqual(rows[0][0][3], 0)  # a corner outside the disc is transparent
+        self.assertEqual(rows[20][4][3], 255)  # inside it, opaque
+        alphas = {pixel[3] for row in rows for pixel in row}
+        self.assertTrue(any(0 < alpha < 255 for alpha in alphas))  # partly covered edges
+
+    def test_pixels_survive_encoding(self):
+        rows = icons.render(icons.PICTURES['pc'], 16)
+        data = icons.encode(rows)
+        raw = zlib.decompress(data[data.index(b'IDAT') + 4:-16])
+        self.assertEqual(len(raw), 16 * (1 + 16 * 4))
+        self.assertEqual(tuple(raw[1:5]), rows[0][0])
+
+
+class PcSettingsTest(unittest.TestCase):
+
+    def test_read(self):
+        values = {'address': '192.168.1.10', 'mask': '255.255.255.0',
+                  'gateway': '192.168.1.1', 'dns': ' 8.8.8.8 '}
+        address, gateway, dns = read_settings(values)
+        self.assertEqual(address, IPv4Interface('192.168.1.10/24'))
+        self.assertEqual(gateway, IPv4Address('192.168.1.1'))
+        self.assertEqual(dns, IPv4Address('8.8.8.8'))
+        self.assertEqual(read_settings({}), (None, None, None))
+
+    def test_refused(self):
+        cases = {
+            ('192.168.1.300', '255.255.255.0'): 'address',
+            ('192.168.1.10', ''): 'mask-missing',
+            ('192.168.1.10', '24'): 'mask',
+            ('192.168.1.10', '0.0.0.255'): 'mask',
+            ('192.168.1.10', '255.0.255.0'): 'mask',
+        }
+        for (address, mask), code in cases.items():
+            with self.assertRaises(FormError) as caught:
+                read_settings({'address': address, 'mask': mask})
+            self.assertEqual(caught.exception.code, code, (address, mask))
+        with self.assertRaises(FormError) as caught:
+            read_settings({'gateway': 'routeur'})
+        self.assertEqual((caught.exception.code, caught.exception.data),
+                         ('gateway', {'value': 'routeur'}))
+
+    def test_class_masks(self):
+        self.assertEqual(classful_mask('10.1.2.3'), '255.0.0.0')
+        self.assertEqual(classful_mask('172.16.0.1'), '255.255.0.0')
+        self.assertEqual(classful_mask('192.168.1.10'), '255.255.255.0')
+        self.assertEqual(classful_mask('224.0.0.5'), '')
+        self.assertEqual(classful_mask('PC2'), '')
+
+
+class StepTest(unittest.TestCase):
+    """Simulation mode's step: up to the next frames on a cable."""
+
+    def test_steps_follow_the_frames(self):
+        lab = Lab()
+        pc(lab, 'PC1', '10.0.0.1/24')
+        pc(lab, 'PC2', '10.0.0.2/24')
+        lab.add('cisco-2960', 'SW1')
+        cable(lab, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+        cable(lab, 'PC2', 'Ethernet', 'SW1', 'FastEthernet0/2')
+        lab.run(1)
+        heard = []
+        lab.fabric.listeners.append(heard.append)
+        job = Ping(lab.devices['PC1'].stack, IPv4Address('10.0.0.2'), count=1).start()
+        self.assertEqual(len([e for e in heard if isinstance(e, Hop)]), 1)  # ARP request
+        trips = []
+        while lab.step_frames():
+            hops = [e for e in heard if isinstance(e, Hop)]
+            trips.append(f'{hops[-1].sender.device.name}>{hops[-1].receiver.device.name}')
+        self.assertEqual(trips, ['SW1>PC2', 'PC2>SW1', 'SW1>PC1', 'PC1>SW1', 'SW1>PC2',
+                                 'PC2>SW1', 'SW1>PC1'])
+        self.assertTrue(job.done)
+        self.assertEqual(job.probes[0].outcome, 'reply')
+        self.assertFalse(lab.step_frames())
+
+    def test_frames_sent_at_once_come_together(self):
+        lab = Lab()
+        for number in (1, 2, 3):
+            pc(lab, f'PC{number}', f'10.0.0.{number}/24')
+        lab.add('cisco-2960', 'SW1')
+        for number in (1, 2, 3):
+            cable(lab, f'PC{number}', 'Ethernet', 'SW1', f'FastEthernet0/{number}')
+        lab.run(1)
+        heard = []
+        lab.fabric.listeners.append(heard.append)
+        Ping(lab.devices['PC1'].stack, IPv4Address('10.0.0.3'), count=1).start()
+        heard.clear()
+        self.assertTrue(lab.step_frames())
+        receivers = sorted(e.receiver.device.name for e in heard if isinstance(e, Hop))
+        self.assertEqual(receivers, ['PC2', 'PC3'])  # the switch floods both at once
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,127 @@
+"""Write the sample labs of the labs/ folder: python tools/make_samples.py (from v2/).
+
+Each lab is built the way a student would: devices, cables, then commands typed in the
+consoles. tests/test_samples.py checks that the files match what this script makes.
+"""
+
+from __future__ import annotations
+
+import sys
+from ipaddress import IPv4Address, IPv4Interface
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from netlabs.project import Project  # noqa: E402
+
+LABS = Path(__file__).resolve().parent.parent / 'labs'
+
+
+def typed(project: Project, name: str, *lines: str) -> None:
+    session = project.systems[name].session()
+    session.start()
+    for line in ('enable', 'configure terminal') + lines + ('end', 'write memory'):
+        session.execute(line)
+    session.close()
+
+
+def cable(project: Project, a: str, a_port: str, b: str, b_port: str) -> None:
+    project.lab.plug(project.lab.port(a, a_port), project.lab.port(b, b_port))
+
+
+def pc(project: Project, name: str, position, address: str | None, gateway: str | None):
+    device = project.add('pc', name, position)
+    if address is not None:
+        device.configure(IPv4Interface(address), IPv4Address(gateway) if gateway else None)
+
+
+def two_pcs() -> Project:
+    project = Project()
+    project.notes = ('Deux PC sur un switch, dans le même réseau 192.168.1.0/24.\n'
+                     'Ouvrez l’invite de commandes de PC1 et tapez : ping 192.168.1.11')
+    project.add('cisco-2960', 'SW1', (400, 150))
+    pc(project, 'PC1', (250, 350), '192.168.1.10/24', None)
+    pc(project, 'PC2', (550, 350), '192.168.1.11/24', None)
+    cable(project, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+    cable(project, 'PC2', 'Ethernet', 'SW1', 'FastEthernet0/2')
+    typed(project, 'SW1', 'hostname SW1')
+    return project
+
+
+def _two_networks(project: Project) -> None:
+    project.add('cisco-2911', 'R1', (400, 80))
+    project.add('cisco-2960', 'SW1', (220, 220))
+    project.add('cisco-2960', 'SW2', (580, 220))
+    cable(project, 'R1', 'GigabitEthernet0/0', 'SW1', 'GigabitEthernet0/1')
+    cable(project, 'R1', 'GigabitEthernet0/1', 'SW2', 'GigabitEthernet0/1')
+    pc(project, 'PC1', (220, 380), '192.168.1.10/24', '192.168.1.1')
+    pc(project, 'PC2', (580, 380), '192.168.2.10/24', '192.168.2.1')
+    cable(project, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+    cable(project, 'PC2', 'Ethernet', 'SW2', 'FastEthernet0/1')
+    typed(project, 'SW1', 'hostname SW1')
+    typed(project, 'SW2', 'hostname SW2')
+
+
+def two_networks() -> Project:
+    project = Project()
+    project.notes = ('Un routeur relie deux réseaux : 192.168.1.0/24 et 192.168.2.0/24.\n'
+                     'Depuis PC1 : ping 192.168.2.10 puis tracert 192.168.2.10.\n'
+                     'Sur R1 : show ip interface brief, show ip route.')
+    _two_networks(project)
+    typed(project, 'R1', 'hostname R1', 'interface GigabitEthernet0/0',
+          'ip address 192.168.1.1 255.255.255.0', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 192.168.2.1 255.255.255.0',
+          'no shutdown')
+    return project
+
+
+def to_configure() -> Project:
+    project = Project()
+    project.notes = ('Exercice : les PC sont prêts, le routeur R1 sort d’usine.\n'
+                     'Configurez R1 pour que PC1 (192.168.1.10) joigne PC2 (192.168.2.10) :\n'
+                     'adresse 192.168.1.1/24 sur GigabitEthernet0/0, 192.168.2.1/24 sur '
+                     'GigabitEthernet0/1, sans oublier no shutdown.')
+    _two_networks(project)
+    return project
+
+
+def vlans() -> Project:
+    project = Project()
+    project.notes = ('Deux VLAN sur un switch, routés par R1 (router-on-a-stick) :\n'
+                     'VLAN 10 ETUDIANTS (192.168.10.0/24) et VLAN 20 PROFS (192.168.20.0/24).\n'
+                     'Sur SW1 : show vlan brief. Depuis PC1 : ping 192.168.20.10.')
+    project.add('cisco-2911', 'R1', (400, 80))
+    project.add('cisco-2960', 'SW1', (400, 230))
+    pc(project, 'PC1', (250, 380), '192.168.10.10/24', '192.168.10.1')
+    pc(project, 'PC2', (550, 380), '192.168.20.10/24', '192.168.20.1')
+    cable(project, 'R1', 'GigabitEthernet0/0', 'SW1', 'GigabitEthernet0/1')
+    cable(project, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+    cable(project, 'PC2', 'Ethernet', 'SW1', 'FastEthernet0/2')
+    typed(project, 'SW1', 'hostname SW1', 'vlan 10', 'name ETUDIANTS', 'vlan 20', 'name PROFS',
+          'interface FastEthernet0/1', 'switchport mode access', 'switchport access vlan 10',
+          'interface FastEthernet0/2', 'switchport mode access', 'switchport access vlan 20',
+          'interface GigabitEthernet0/1', 'switchport mode trunk')
+    typed(project, 'R1', 'hostname R1', 'interface GigabitEthernet0/0', 'no shutdown',
+          'interface GigabitEthernet0/0.10', 'encapsulation dot1Q 10',
+          'ip address 192.168.10.1 255.255.255.0', 'interface GigabitEthernet0/0.20',
+          'encapsulation dot1Q 20', 'ip address 192.168.20.1 255.255.255.0')
+    return project
+
+
+SAMPLES = {
+    '01-deux-pc.netlab': two_pcs,
+    '02-deux-reseaux.netlab': two_networks,
+    '03-vlans-et-routeur.netlab': vlans,
+    '04-exercice-routeur.netlab': to_configure,
+}
+
+
+def main() -> None:
+    LABS.mkdir(exist_ok=True)
+    for name, build in SAMPLES.items():
+        build().save(str(LABS / name))
+        print(LABS / name)
+
+
+if __name__ == '__main__':
+    main()

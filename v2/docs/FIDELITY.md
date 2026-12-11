@@ -1,0 +1,96 @@
+# Fidélité : d'où viennent les mots des appareils
+
+Un appareil du labo répond avec les mots du vrai. Chaque texte a été vérifié
+dans une source (documentation du constructeur, sortie réelle publiée) ou il est
+dans la liste « pas encore vérifié » ci-dessous. Ce que le labo ne simule pas,
+c'est le labo qui le dit, en français et en commençant par « Network LABS : » :
+l'appareil n'invente jamais.
+
+Quand un texte de cette page est vérifié ou corrigé, il change de liste dans le
+même commit que le code.
+
+## Cisco IOS (routeur 2911, switch Catalyst 2960)
+
+### Vérifié
+
+| Ce qui est affiché | Source |
+| --- | --- |
+| `ping` : en-tête, marques `! . U &`, ligne « Success rate is … » ; `traceroute` : lignes de saut, `!H`, `!N`, `!A` | [Cisco : ping et traceroute](https://www.cisco.com/c/en/us/support/docs/ios-nx-os-software/ios-software-releases-121-mainline/12778-ping-traceroute.html) |
+| Premier écho perdu (`.!!!!`) pendant la résolution ARP ; `U.U.U` | [Cisco : limite des ICMP unreachable (500 ms)](https://www3-realm.cisco.com/en/US/docs/ios/12_4t/12_4t2/hticmpun.html), [PacketLife : traceroute timeouts](https://packetlife.net/blog/2008/dec/29/traceroute-timeouts/) |
+| Ligne « VRF info: (vrf in name/id, vrf out name/id) » du traceroute | [Cisco : EVN, dépannage](https://cisco.com/en/US/docs/ios-xml/ios/evn/configuration/15-sy/evn-mgt-ts.html) |
+| Messages `%LINK-3-UPDOWN`, `%LINK-5-CHANGED`, `%LINEPROTO-5-UPDOWN` (ports physiques) et leur ordre | [Forum Infosec Institute](https://community.infosecinstitute.com/discussion/comment/579551) |
+| Erreurs de `ip address` (« Bad mask », « overlaps with ») | [Cisco : commande ip address](https://www.cisco.com/E-Learning/bulk/public/tac/cim/cib/using_cisco_ios_software/cmdrefs/ip_address.htm) |
+| Mise en page de la `running-config` (sous-interfaces, `encapsulation dot1Q`) | [Cisco : exemple de configuration](https://www.cisco.com/en/US/tech/tk175/tk274/technologies_configuration_example09186a0080135834.shtml) |
+| Entrées `CPU` statiques de `show mac address-table` | [Communauté Cisco : adresses MAC spéciales](https://community.cisco.com/t5/routing/special-mac-address-after-show-mac-address/td-p/3834246), [Cisco ME 3400 : show mac address-table](https://www.manualslib.com/manual/356474/Cisco-Me-3400.html?page=504) |
+| Liste des VLAN autorisés (`51,52,61,62,100,400,556-558`) | [Communauté Cisco : Catalyst 2960-L](https://community.cisco.com/t5/switching/catalyst-2960-l-not-showing-trunk-allowed-vlans/m-p/3903683) |
+| Console : historique de 10 commandes (`terminal history size`) | [O'Reilly : Cisco IOS in a Nutshell](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re824.html), [Cisco : commandes de base](https://www.cisco.com/en/US/docs/ios/fundamentals/command/reference/cf_l1.html) |
+| Console : avec `logging synchronous`, un message attend la fin de la sortie de la commande, puis l'invite et la ligne tapée sont affichées de nouveau ; sans lui, il coupe la sortie ou la ligne | [O'Reilly : logging synchronous](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re544.html), [Cisco IE 3000 : journalisation](https://www.manualslib.com/manual/1280197/Cisco-Ie-3000.html?page=514) |
+| Séquence d'échappement Ctrl+^ X (Ctrl+Maj+6, puis X) pour arrêter `ping` et `traceroute` | [Cisco : ping (privileged)](https://cisco.com/E-Learning/bulk/public/tac/cim/cib/using_cisco_ios_software/cmdrefs/ping.htm) |
+
+### Pas encore vérifié
+
+- Les messages `%LINK` et `%LINEPROTO` des interfaces VLAN (SVI).
+- Le second tableau de `show vlan` (colonnes Type, SAID, MTU…) et les sections
+  « Remote SPAN VLANs » et « Primary Secondary Type Ports ».
+- Le refus d'un `enable secret` égal à l'`enable password` (trois lignes).
+- Le refus de deux sous-interfaces sur le même VLAN (`encapsulation dot1Q`).
+- « % Please answer 'yes' or 'no'. » (question de `reload`).
+- « Configuring from terminal, memory, or network [terminal]? » (`configure` seul).
+- « %Error opening nvram:/startup-config (No such file or directory) ».
+- Les numéros absolus des lignes vty dans les messages de connexion.
+- L'ordre des commandes d'un port de switch dans `show running-config`.
+- Les caractères refusés dans `hostname`.
+- Un historique pour le mode EXEC et un autre pour les modes de configuration.
+- Le labo arrête le `ping` dès Ctrl+Maj+6 (beaucoup d'IOS le font) et ignore le
+  X qui suit. Un `ping` arrêté avant la fin de son premier écho affiche
+  « Success rate is 0 percent (0/0) ».
+
+## Windows 11 (invite de commandes)
+
+Le PC parle français par défaut (un Windows français) ou anglais.
+
+### Vérifié
+
+| Ce qui est affiché | Source |
+| --- | --- |
+| `tracert` : 30 sauts par défaut, options `-d`, `-h`, `-w` | [Microsoft : tracert](https://learn.microsoft.com/windows-server/administration/windows-commands/tracert) |
+| En-tête « Tracing route to 22.110.0.1 over a maximum of 30 hops » sans deux-points quand la destination est une adresse | [Microsoft : KB 162326](https://support.microsoft.com/kb/162326/en-us) |
+| « PING: transmit failed. General failure. » (pas de route, carte débranchée) | [Alphr](https://www.alphr.com/ping-transmit-failed-general-failure/), [TechNewsToday](https://www.technewstoday.com/ping-transmit-failed-general-failure) |
+| `ipconfig` en anglais : libellés, points, « Media disconnected » ; `arp -a` : colonnes, adresses MAC en minuscules ; messages de `ping` en anglais ; commande inconnue | Sorties réelles de Windows 10 et 11, reprises de la v1 |
+| Historique de 50 commandes (taille par défaut de l'historique de la console) | [Microsoft : Hey, Scripting Guy!](https://devblogs.microsoft.com/scripting/?p=65623) |
+
+### Pas encore vérifié
+
+- La mise en page de `ipconfig` en français : points et espaces alternés depuis
+  la fin du libellé jusqu'à la colonne 42 (37 pour les lignes de l'ordinateur
+  dans `ipconfig /all`).
+- « PING : échec de la transmission. Défaillance générale. »
+- « TTL expiré lors du transit. » et « Impossible de joindre le port de destination. »
+- L'en-tête français de `tracert` vers une adresse (« … avec un maximum de 30 sauts. »,
+  avec un point) et « Itinéraire déterminé. »
+- La ligne d'erreur de `tracert` : « 2  192.168.1.1  reports: Destination net
+  unreachable. » et sa version française « rapports : ».
+- « Control-C » puis « ^C » après Ctrl+C pendant un `ping` (même texte en français).
+- « Node Type : Hybrid » : Microsoft documente « Broadcast » pour un PC sans
+  serveur WINS, mais beaucoup de sorties réelles montrent « Hybrid ».
+- L'index d'interface `0x2` de `arp -a` (il change d'un PC à l'autre) et la
+  liste des groupes multicast statiques (elle dépend des services démarrés).
+- Échap efface la ligne tapée ; Ctrl+C à l'invite affiche « ^C » et une
+  nouvelle invite.
+- Le formulaire « Configuration IP » propose le masque de la classe de
+  l'adresse (255.0.0.0, 255.255.0.0 ou 255.255.255.0) quand le masque est vide,
+  comme la boîte « Propriétés de Protocole Internet version 4 » semble le faire.
+
+## Ce qui n'est pas simulé
+
+Le labo le dit quand l'élève le demande :
+
+- IPv6 (les lignes IPv6 de `ipconfig` sont absentes), DHCP, DNS et la résolution
+  de noms (`ping PC2`).
+- Spanning tree : une trame qui revient sur un switch y est arrêtée par le labo.
+- Telnet, SSH, ACL, NAT, routage dynamique (OSPF, EIGRP, RIP).
+- Sur le PC : `netstat`, `route`, `nslookup`, `netsh`, `pathping` et les
+  commandes de fichiers (`dir`, `cd`…). Telnet, lui, n'est pas installé sur un
+  Windows 10 ou 11 neuf : le vrai message « n'est pas reconnu » est affiché.
+- Sur un `tracert` sans route, le texte exact de Windows n'est pas connu : le
+  labo écrit sa propre ligne.

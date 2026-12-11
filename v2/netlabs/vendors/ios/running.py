@@ -1,0 +1,201 @@
+"""The running-config, as `show running-config` prints it.
+
+Only what this simulator models is written; each line is one IOS writes, in IOS's order,
+and reading the text back gives the same device (see tests).
+"""
+
+from __future__ import annotations
+
+from ...devices.switch import ALL_VLANS
+from .system import DEFAULT_TIMEOUT
+from .vlans import format_vlans
+
+VTY_BLOCK = 5  # IOS writes `line vty 0 4` and `line vty 5 15` apart
+
+
+def running_config(system) -> str:
+    text = config_text(system)
+    size = len(text) + 1  # with the newline after `end`
+    return f'Building configuration...\n\nCurrent configuration : {size} bytes\n{text}'
+
+
+def config_text(system) -> str:
+    """The configuration from its first `!` to `end`, as NVRAM keeps it."""
+    device, settings = system.device, system.settings
+    lines = ['!']
+    stamps = []
+    if system.last_change is not None:
+        stamps.append(f'! Last configuration change at {system.clock_text(system.last_change)}')
+    if system.saved_at is not None:
+        stamps.append(f'! NVRAM config last updated at {system.saved_at}')
+    if stamps:
+        lines += stamps + ['!']
+    encryption = '' if settings.password_encryption else 'no '
+    lines += [f'version {system.version}', 'service timestamps debug datetime msec',
+              'service timestamps log datetime msec', f'{encryption}service password-encryption',
+              '!', f'hostname {device.hostname}', '!']
+    lines += _section(_enable(settings))
+    if not settings.domain_lookup:
+        lines += ['no ip domain lookup', '!']
+    for block in _interfaces(system):
+        lines += block + ['!']
+    lines += _section(_routes(device))
+    if settings.banner_motd is not None:
+        lines += [f'banner motd ^C{settings.banner_motd}^C', '!']
+    lines += _lines(settings) + ['!', 'end']
+    return '\n'.join(lines)
+
+
+def _section(lines: list[str]) -> list[str]:
+    return lines + ['!'] if lines else []
+
+
+def _enable(settings) -> list[str]:
+    lines = []
+    if settings.enable_secret is not None:
+        lines.append(f'enable secret 5 {settings.enable_secret}')
+    if settings.enable_password is not None:
+        hidden = '7 ' if settings.enable_password_encrypted else ''
+        lines.append(f'enable password {hidden}{settings.enable_password}')
+    return lines
+
+
+# ---- interfaces ----
+
+def _interfaces(system) -> list[list[str]]:
+    device = system.device
+    blocks = []
+    if device.kind == 'router':
+        for name in device.ports:
+            blocks.append(_router_port(system, name))
+            subs = [s for s in device.subinterfaces.values() if s.port.name == name]
+            for sub in sorted(subs, key=lambda s: int(s.name.rpartition('.')[2])):
+                blocks.append(_subinterface(system, sub))
+        return blocks
+    for name in device.ports:
+        blocks.append(_switch_port(system, name))
+    for vlan in sorted(device.svi_shutdown):
+        blocks.append(_svi(system, vlan))
+    return blocks
+
+
+def _address(system, name: str) -> str:
+    address = system.device.stack.interfaces[name].address
+    if address is None:
+        return ' no ip address'
+    return f' ip address {address.ip} {address.netmask}'
+
+
+def _description(system, name: str) -> list[str]:
+    text = system.settings.descriptions.get(name)
+    return [] if text is None else [f' description {text}']
+
+
+def _router_port(system, name: str) -> list[str]:
+    settings = system.settings
+    lines = [f'interface {name}'] + _description(system, name) + [_address(system, name)]
+    if system.device.ports[name].shutdown:
+        lines.append(' shutdown')
+    lines.append(f' duplex {settings.duplex.get(name, "auto")}')
+    lines.append(f' speed {settings.speed.get(name, "auto")}')
+    return lines
+
+
+def _subinterface(system, sub) -> list[str]:
+    lines = [f'interface {sub.name}'] + _description(system, sub.name)
+    if sub.vlan is not None:
+        native = ' native' if sub.native else ''
+        lines.append(f' encapsulation dot1Q {sub.vlan}{native}')
+    lines.append(_address(system, sub.name))
+    if sub.shutdown:
+        lines.append(' shutdown')
+    return lines
+
+
+def _switch_port(system, name: str) -> list[str]:
+    device, settings = system.device, system.settings
+    port = device.switchports[name]
+    lines = [f'interface {name}'] + _description(system, name)
+    if port.access_vlan != 1:
+        lines.append(f' switchport access vlan {port.access_vlan}')
+    if port.native_vlan != 1:
+        lines.append(f' switchport trunk native vlan {port.native_vlan}')
+    if port.allowed != ALL_VLANS:
+        allowed = format_vlans(port.allowed) if port.allowed else 'none'
+        lines.append(f' switchport trunk allowed vlan {allowed}')
+    if port.mode != 'dynamic auto':
+        lines.append(f' switchport mode {port.mode}')
+    if port.nonegotiate:
+        lines.append(' switchport nonegotiate')
+    if device.ports[name].shutdown:
+        lines.append(' shutdown')
+    for key, values in (('speed', settings.speed), ('duplex', settings.duplex)):
+        if values.get(name, 'auto') != 'auto':
+            lines.append(f' {key} {values[name]}')
+    return lines
+
+
+def _svi(system, vlan: int) -> list[str]:
+    name = f'Vlan{vlan}'
+    lines = [f'interface {name}'] + _description(system, name) + [_address(system, name)]
+    if system.device.svi_shutdown[vlan]:
+        lines.append(' shutdown')
+    return lines
+
+
+# ---- routes and lines ----
+
+def _routes(device) -> list[str]:
+    stack = device.stack
+    if device.kind == 'switch':
+        return [] if stack.gateway is None else [f'ip default-gateway {stack.gateway}']
+    lines = []
+    for route in sorted(stack.statics, key=_route_order):
+        words = [f'ip route {route.network.network_address} {route.network.netmask}']
+        if route.interface is not None:
+            words.append(route.interface)
+        if route.next_hop is not None:
+            words.append(str(route.next_hop))
+        if route.distance != 1:
+            words.append(str(route.distance))
+        lines.append(' '.join(words))
+    return lines
+
+
+def _route_order(route):
+    return (int(route.network.network_address), route.network.prefixlen,
+            route.interface or '', int(route.next_hop or 0))
+
+
+def _lines(settings) -> list[str]:
+    lines = ['line con 0'] + _line_body(settings.lines[('con', 0)])
+    vty = sorted(number for kind, number in settings.lines if kind == 'vty')
+    groups: list[list[int]] = []
+    for number in vty:
+        last = groups[-1] if groups else None
+        same = last is not None and settings.lines[('vty', last[-1])] == settings.lines[
+            ('vty', number)]
+        if same and last[-1] == number - 1 and number != VTY_BLOCK:
+            last.append(number)
+        else:
+            groups.append([number])
+    for group in groups:
+        span = f'{group[0]} {group[-1]}' if len(group) > 1 else f'{group[0]}'
+        lines += [f'line vty {span}'] + _line_body(settings.lines[('vty', group[0])])
+    return lines
+
+
+def _line_body(line) -> list[str]:
+    body = []
+    if line.exec_timeout not in (None, DEFAULT_TIMEOUT):
+        body.append(f' exec-timeout {line.exec_timeout[0]} {line.exec_timeout[1]}')
+    if line.password is not None:
+        hidden = '7 ' if line.encrypted else ''
+        body.append(f' password {hidden}{line.password}')
+    if line.logging_synchronous:
+        body.append(' logging synchronous')
+    if line.login:
+        body.append(' login')
+    if line.transport_input is not None:
+        body.append(f' transport input {line.transport_input}')
+    return body

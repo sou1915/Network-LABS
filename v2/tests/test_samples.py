@@ -1,0 +1,58 @@
+"""The sample labs of labs/: up to date with tools/make_samples.py, and working."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+
+from netlabs.project import load
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _generator():
+    spec = importlib.util.spec_from_file_location('make_samples', ROOT / 'tools/make_samples.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def ping(project, pc: str, address: str) -> str:
+    session = project.systems[pc].session()
+    reply = session.execute(f'ping {address}')
+    project.lab.run_while(lambda: not reply.job.done)
+    return reply.job.take()
+
+
+class SampleTest(unittest.TestCase):
+    def test_files_match_the_generator(self):
+        samples = _generator().SAMPLES
+        self.assertEqual(sorted(samples), sorted(path.name for path in ROOT.glob('labs/*.netlab')))
+        for name, build in samples.items():
+            with self.subTest(name):
+                saved = json.loads((ROOT / 'labs' / name).read_text(encoding='utf-8'))
+                self.assertEqual(saved, build().to_dict(), 'run tools/make_samples.py')
+
+    def test_every_sample_opens_without_refused_lines(self):
+        for path in ROOT.glob('labs/*.netlab'):
+            with self.subTest(path.name):
+                project = load(str(path))
+                self.assertEqual(project.refused, [])
+                self.assertTrue(project.notes)
+
+    def test_what_each_sample_shows(self):
+        lab = load(str(ROOT / 'labs/01-deux-pc.netlab'))
+        self.assertIn('reçus = 4, perdus = 0', ping(lab, 'PC1', '192.168.1.11'))
+        lab = load(str(ROOT / 'labs/02-deux-reseaux.netlab'))
+        self.assertIn('reçus = 3, perdus = 1', ping(lab, 'PC1', '192.168.2.10'))
+        lab = load(str(ROOT / 'labs/03-vlans-et-routeur.netlab'))
+        self.assertIn('Réponse de 192.168.20.10 : octets=32', ping(lab, 'PC1', '192.168.20.10'))
+        lab = load(str(ROOT / 'labs/04-exercice-routeur.netlab'))
+        self.assertIn('Impossible de joindre l’hôte de destination.',
+                      ping(lab, 'PC1', '192.168.2.10'))
+
+
+if __name__ == '__main__':
+    unittest.main()
