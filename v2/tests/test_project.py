@@ -187,7 +187,8 @@ class BrokenFileTest(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent / 'netlabs'
         codes = set()
         for path in root.rglob('*.py'):
-            codes |= set(re.findall(r"(?:Lab|Project)Error\('([a-z-]+)'", path.read_text()))
+            text = path.read_text(encoding='utf-8')
+            codes |= set(re.findall(r"(?:Lab|Project)Error\('([a-z-]+)'", text))
         self.assertTrue(codes)
         self.assertEqual(codes - set(ERRORS), set())
         error = ProjectError('link-port', number=2, name='SW1', port='Fa0/99')

@@ -1,0 +1,59 @@
+name: Network LABS 2
+# The v2 folder: its tests on Linux, Windows and macOS, with the oldest Python v2 supports and a
+# recent one, and its code rules (tools/check_style.py, pyflakes). The window tests need Tk and a
+# screen: the job checks that Tk opens a window first, so that they cannot be skipped unseen.
+# Linux has no screen: Xvfb gives it one.
+on:
+  push:
+    paths: ['v2/**', '.github/workflows/v2.yml']
+  pull_request:
+    paths: ['v2/**', '.github/workflows/v2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+        python: ['3.10', '3.13']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: v2
+    env:
+      PYTHONIOENCODING: utf-8  # French text in failure messages, on a Windows runner too
+      SCREEN: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: A screen for Linux
+        if: runner.os == 'Linux'
+        run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+      - name: Tk opens a window
+        shell: bash
+        run: $SCREEN python -c "import tkinter; root = tkinter.Tk(); print('Tk', root.tk.call('info', 'patchlevel')); root.destroy()"
+      - name: Tests
+        shell: bash
+        run: $SCREEN python -m unittest discover -s tests -v
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Short files and lines, one statement per line
+        run: python tools/check_style.py
+      - name: Pyflakes
+        run: |
+          python -m pip install pyflakes==4.1.0
+          python -m pyflakes netlabs tests tools
