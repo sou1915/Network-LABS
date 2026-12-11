@@ -41,14 +41,27 @@ class Lab:
 
     # ---- devices ----
 
-    def add(self, model_id: str, name: str | None = None, position=(0, 0)):
+    def add(self, model_id: str, name: str | None = None, position=(0, 0), macs=None):
+        """A new device. MACS: the MAC addresses it must take (a saved project's), else new
+        ones."""
         model = MODELS.get(model_id)
         if model is None:
             raise LabError('unknown-model', model=model_id)
         name = name or self.free_name(model)
         if name in self.devices:
             raise LabError('name-taken', name=name)
+        if macs is not None:
+            try:
+                self.macs.plan(macs)
+            except ValueError:
+                raise LabError('mac-taken', name=name) from None
         device = KINDS[model.kind](self.fabric, name, model, self.macs)
+        if macs is not None:
+            self.macs.plan([])
+            if device.macs() != list(macs):
+                for mac in device.macs():
+                    self.macs.release(mac)
+                raise LabError('mac-count', name=name, count=len(device.macs()))
         self.devices[name] = device
         self.positions[name] = position
         return device

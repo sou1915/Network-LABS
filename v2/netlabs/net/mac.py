@@ -71,6 +71,13 @@ class MacPool:
     def __init__(self) -> None:
         self._used: set[Mac] = set()
         self._count: dict[int, int] = {}
+        self._planned: list[Mac] = []
+
+    def plan(self, macs: list[Mac]) -> None:
+        """Hand out MACS first, in this order (the addresses a saved project kept)."""
+        if len(set(macs)) != len(macs) or any(mac in self._used for mac in macs):
+            raise ValueError('MAC address already in use')
+        self._planned = list(macs)
 
     def reserve(self, mac: Mac) -> None:
         """Mark an address as taken (read back from a saved project)."""
@@ -80,6 +87,10 @@ class MacPool:
         self._used.discard(mac)
 
     def take(self, oui: int) -> Mac:
+        if self._planned:
+            mac = self._planned.pop(0)
+            self._used.add(mac)
+            return mac
         count = self._count.get(oui, 0)
         while True:
             if count >= 1 << 24:

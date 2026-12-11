@@ -54,6 +54,10 @@ class Switch(Device):
         self._seen: OrderedDict[int, object] = OrderedDict()
         self.add_svi(1)
 
+    def macs(self) -> list[Mac]:
+        """One per port, then the one its VLAN interfaces share."""
+        return super().macs() + [self.base_mac]
+
     # ---- VLANs and ports ----
 
     def add_vlan(self, vlan: int, name: str | None = None) -> None:

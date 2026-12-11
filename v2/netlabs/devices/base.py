@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..engine.port import Port
-from ..net.mac import MacPool
+from ..net.mac import Mac, MacPool
 from .catalogue import Model
 
 
@@ -27,6 +27,10 @@ class Device:
     @property
     def clock(self):
         return self.fabric.clock
+
+    def macs(self) -> list[Mac]:
+        """Its MAC addresses, in the order it took them: one per port."""
+        return [port.mac for port in self.ports.values()]
 
     def note(self, code: str, /, **data) -> None:
         self.fabric.note(self, code, **data)

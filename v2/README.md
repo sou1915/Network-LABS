@@ -20,6 +20,20 @@ python -m netlabs
 Sous Windows, un double-clic sur `NetworkLABS.pyw` suffit. Sous Ubuntu ou
 Debian, Tk s'installe avec `sudo apt install python3-tk`.
 
+## Les labs d'exemple
+
+Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
+
+| Fichier | Ce qu'on y apprend |
+| --- | --- |
+| `01-deux-pc.netlab` | Deux PC dans le même réseau : `ping`, `ipconfig`, `arp -a` |
+| `02-deux-reseaux.netlab` | Un routeur entre deux réseaux : passerelle, `tracert`, `show ip route` |
+| `03-vlans-et-routeur.netlab` | Deux VLAN routés par un seul port du routeur (router-on-a-stick) |
+| `04-exercice-routeur.netlab` | Exercice : configurer le routeur pour que les deux PC se joignent |
+
+Ils sont produits par `python tools/make_samples.py`, comme un élève les ferait :
+équipements, câbles, puis commandes tapées dans les consoles.
+
 ## Tester
 
 ```bash
