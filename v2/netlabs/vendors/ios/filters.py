@@ -1,6 +1,6 @@
-"""IOS output modifiers after a show command: `| include`, `| exclude` and `| begin`.
+"""IOS output modifiers after a show command: `| include`, `| exclude`, `| begin` and `| count`.
 
-trees.py adds them under every show command. The other modifiers (`| section`, `| count`…)
+trees.py adds them under every show command. The other modifiers (`| section`, `| redirect`…)
 are `...`: the lab says it does not simulate them.
 """
 
@@ -18,6 +18,8 @@ MODIFIERS = '''
 |                    Output modifiers
   ...                                                                -> not_simulated
   begin              Begin with the line that matches
+    LINE=pattern     Regular Expression                              -> output_filter
+  count              Count number of lines which match regexp
     LINE=pattern     Regular Expression                              -> output_filter
   exclude            Exclude lines that match
     LINE=pattern     Regular Expression                              -> output_filter
@@ -49,6 +51,9 @@ def output_filter(session, parsed):
         return fail(lab_line('bad_pattern', pattern=pattern))
     lines = reply.text.split('\n')
     modifier = parsed.words[at + 1]
+    if modifier == 'count':
+        found = sum(1 for line in lines if regex.search(line))
+        return Reply(f'Number of lines which match regexp = {found}')
     if modifier == 'begin':
         first = next((n for n, line in enumerate(lines) if regex.search(line)), len(lines))
         return Reply('\n'.join(lines[first:]))

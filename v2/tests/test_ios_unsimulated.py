@@ -132,7 +132,7 @@ class NotSimulatedTest(unittest.TestCase):
 
 
 class OutputFilterTest(unittest.TestCase):
-    """`| include`, `| exclude` and `| begin` after a show command."""
+    """`| include`, `| exclude`, `| begin` and `| count` after a show command."""
 
     def setUp(self):
         self.lab = Lab()
@@ -156,6 +156,14 @@ class OutputFilterTest(unittest.TestCase):
         self.assertEqual(self.r1.type('show running-config | begin line con'),
                          'line con 0\nline vty 0 4\n login\n!\nend')
 
+    def test_count_tells_how_many_lines_the_pattern_finds(self):
+        self.assertEqual(self.r1.type('show run | count ^interface'),
+                         'Number of lines which match regexp = 3')
+        self.assertEqual(self.r1.type('show ip int brief | count up'),
+                         'Number of lines which match regexp = 2')
+        self.assertEqual(self.r1.type('show ip route | count no-such-line'),
+                         'Number of lines which match regexp = 0')
+
     def test_in_a_configuration_mode_with_do(self):
         self.r1.type('configure terminal', 'interface g0/0')
         self.assertEqual(self.r1.type('do show run | include ip address 192'),
@@ -169,6 +177,7 @@ class OutputFilterTest(unittest.TestCase):
         self.assertIn('ne la simule pas', self.r1.type('show version | include uptime'))
         self.assertEqual(self.r1.session.help('show run | '), '\n'.join([
             '  begin    Begin with the line that matches',
+            '  count    Count number of lines which match regexp',
             '  exclude  Exclude lines that match',
             '  include  Include lines that match',
             MORE_CHOICES,

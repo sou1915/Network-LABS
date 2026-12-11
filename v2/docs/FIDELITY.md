@@ -28,6 +28,8 @@ même commit que le code.
 | Séquence d'échappement Ctrl+^ X (Ctrl+Maj+6, puis X) pour arrêter `ping` et `traceroute` | [Cisco : ping (privileged)](https://cisco.com/E-Learning/bulk/public/tac/cim/cib/using_cisco_ios_software/cmdrefs/ping.htm) |
 | `interface range` : invite `(config-if-range)#`, plages `fa0/1 - 24` ou `f0/1-24`, listes séparées par des virgules ; chaque commande s'applique à chaque port de la plage | [Communauté Cisco : interface range](https://community.cisco.com/t5/switching/interface-ranfe-f0-1-24-or-interface-range-fa0-1-24/m-p/1228149), [O'Reilly : Network Warrior, Interface Ranges](https://www.oreilly.com/library/view/network-warrior/9780596101510/ch18s02.html) |
 | Aide de `show ?` : `version` « System hardware and software status », `interfaces` « Interface status and configuration » | [Cisco : commandes show](https://www.cisco.com/en/US/docs/ios/fundamentals/command/reference/cf_s4.html), [Snabay Networking : commandes show](https://snabaynetworking.com/all-show-commands-in-cisco-switch-and-router/) |
+| Aide de `show running-config \| ?` : `begin` « Begin with the line that matches », `count` « Count number of lines which match regexp », `exclude` « Exclude lines that match » | [Communauté Cisco : `show run \| ?`](https://community.cisco.com/t5/routing/what-is-a-quot-section-quot/m-p/4287116) |
+| `\| count` : « Number of lines which match regexp = 0 » | [Communauté Cisco : compter des lignes](https://community.cisco.com/t5/switching/count-line-output-on-ios-cli/td-p/2219591), [socpuppet : to count or not count](https://socpuppet.blogspot.com/2014/08/to-count-or-not-count-cisco-style.html) |
 
 ### Pas encore vérifié
 
@@ -49,15 +51,14 @@ même commit que le code.
 - Les textes d'aide des commandes que le labo ne simule pas
   (`netlabs/vendors/ios/unsimulated.py`), sauf les deux vérifiés plus haut, et
   ceux des filtres de sortie (`netlabs/vendors/ios/filters.py`) : « Output
-  modifiers », « Begin with the line that matches », « Exclude lines that
-  match », « Include lines that match », « Regular Expression ».
+  modifiers », « Include lines that match », « Regular Expression ».
 - Parmi ces commandes, celles qu'IOS accepte seules (`<cr>` dans l'aide) et
   celles qui demandent une suite (« % Incomplete command. », par exemple
   `router ospf` ou `show vtp`).
-- Les filtres `| include`, `| exclude` et `| begin` lisent le motif comme une
-  expression régulière de Python : le `_` d'IOS (espace, virgule, début ou fin
-  de ligne) n'est pas simulé. « Building configuration... » est filtré comme
-  les autres lignes.
+- Les filtres `| include`, `| exclude`, `| begin` et `| count` lisent le motif
+  comme une expression régulière de Python : le `_` d'IOS (espace, virgule,
+  début ou fin de ligne) n'est pas simulé. « Building configuration... » est
+  filtré comme les autres lignes.
 - `interface range` : l'aide « interface range command » ; le `^` d'une plage
   fausse, que le labo met sous le port ou le numéro qui n'existe pas ; un
   message que chaque port afficherait (« % Access VLAN does not exist.
@@ -111,7 +112,8 @@ Le labo le dit quand l'élève le demande :
 - Telnet, SSH, ACL, NAT, routage dynamique (OSPF, EIGRP, RIP).
 - Sur IOS : CDP, LLDP, VTP, EtherChannel, port-security, HSRP, IPv6, `debug`,
   `interface range vlan …`, les commandes `show` de ces fonctions et les filtres de
-  sortie autres que `include`, `exclude` et `begin` (`| section`, `| count`…).
+  sortie autres que `include`, `exclude`, `begin` et `count` (`| section`,
+  `| redirect`…).
   Ces commandes sont dans l'aide `?` avec le texte d'IOS ; tapées, le labo
   répond par exemple « Network LABS : « show version » existe sur un vrai
   routeur, mais ce labo ne la simule pas. » au lieu d'un faux « % Invalid
