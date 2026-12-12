@@ -1,4 +1,4 @@
-"""ipconfig, arp -a and the small commands of a Windows PC."""
+"""arp -a and the small commands of a Windows PC."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from ipaddress import IPv4Address
 from ...cli.grammar import is_ipv4
 from ...cli.reply import Reply
 from ...net.mac import Mac
-from .text import field, lab_line
+from .text import lab_line
 
 ADAPTER = 'Ethernet'  # the name Windows gives a PC's first wired card
 DESCRIPTION = 'Realtek PCIe GbE Family Controller'
@@ -25,59 +25,19 @@ def lab(key: str, **values) -> Reply:
     return Reply(lab_line(key, **values) + '\n', failed=True)
 
 
-def _options(args: list[str]) -> list[str]:
+def options(args: list[str]) -> list[str]:
     """`/all`, `-all` and `/ALL` are one option to Windows."""
     return ['/' + arg[1:].lower() if arg[:1] in '/-' else arg.lower() for arg in args]
-
-
-# ---- ipconfig ----
-
-def ipconfig(session, args):
-    options = _options(args)
-    if options not in ([], ['/all']):
-        return lab('ipconfig')
-    return Reply(ipconfig_text(session, full=bool(options)) + '\n')
-
-
-def ipconfig_text(session, full: bool) -> str:
-    text, language, device = session.text, session.language, session.device
-
-    def line(key: str, value: str = '') -> str:
-        return field(language, key, value)
-
-    lines = ['', text['ip_configuration'], '']
-    if full:
-        lines += [line('host', device.hostname), line('primary_suffix'),
-                  line('node_type', text['hybrid']), line('routing', text['no']),
-                  line('wins', text['no'])]
-    lines += ['', text['adapter'].format(name=ADAPTER), '']
-    card = [line('description', DESCRIPTION), line('physical', device.nic.mac.windows()),
-            line('dhcp', text['no']), line('autoconfig', text['yes'])] if full else []
-    if not device.nic.is_up:
-        lines += [line('media', text['disconnected']), line('suffix')] + card
-        return '\n'.join(lines)
-    lines += [line('suffix')] + card
-    address = device.address
-    if address is not None:
-        preferred = text['preferred'] if full else ''
-        lines += [line('ipv4', f'{address.ip}{preferred}'), line('mask', str(address.netmask))]
-    gateway = device.gateway
-    lines.append(line('gateway', str(gateway) if gateway is not None else ''))
-    if full and device.dns is not None:
-        lines.append(line('dns', str(device.dns)))
-    if full:
-        lines.append(line('netbios', text['enabled']))
-    return '\n'.join(lines)
 
 
 # ---- arp -a ----
 
 def arp(session, args):
-    options = _options(args)
-    if not options or options[0] not in ('/a', '/g') or len(options) > 2:
+    words = options(args)
+    if not words or words[0] not in ('/a', '/g') or len(words) > 2:
         return lab('arp')
     wanted = None
-    if len(options) == 2:
+    if len(words) == 2:
         if not is_ipv4(args[1]):
             return lab('not_ipv4', word=args[1])
         wanted = IPv4Address(args[1])

@@ -7,7 +7,7 @@ arguments, in any case (`IPCONFIG /ALL`, `ipconfig/all` and `ping.exe` work too)
 from __future__ import annotations
 
 from ...cli.reply import Reply
-from . import commands, probes
+from . import commands, ipconfig, probes
 from .commands import lab
 from .text import TEXTS
 
@@ -17,7 +17,7 @@ PROGRAMS = {
     'exit': commands.exit_window,
     'help': commands.help_text,
     'hostname': commands.hostname,
-    'ipconfig': commands.ipconfig,
+    'ipconfig': ipconfig.ipconfig,
     'ping': probes.ping,
     'tracert': probes.tracert,
     'ver': commands.ver,

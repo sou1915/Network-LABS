@@ -90,18 +90,28 @@ ENGLISH = {
     'enabled': 'Enabled',
     'disconnected': 'Media disconnected',
     'preferred': '(Preferred)',
+    # ipconfig /renew and /release (a French Windows' wording is not known: see LAB_TEXTS)
+    'renew_failed': 'An error occurred while renewing interface {name} : unable to contact '
+                    'your DHCP server. Request has timed out.',
+    'no_match': 'The operation failed as no adapter is in the state permissible for\n'
+                'this operation.',
+    'not_dhcp': 'Adapter {name} is not enabled for DHCP.',
+    'media_sense': 'No operation can be performed on {name} while it has its media '
+                   'disconnected.',
+    'zero_address': 'IP Address for adapter {name} has already been released.',
 }
 
 TEXTS = {'fr': FRENCH, 'en': ENGLISH}
 
-# ipconfig's labels. The English ones are written out: Windows puts the dots on odd columns,
-# except after the two « Suffix » labels. The French ones follow one rule (see `field`).
+# ipconfig's labels, copied from real outputs: Windows puts the dots where its translators
+# did, not by one rule (« Serveurs DNS. . .  . . . »). A label and its value make a line.
 ENGLISH_FIELDS = {
     'host': '   Host Name . . . . . . . . . . . . : ',
     'primary_suffix': '   Primary Dns Suffix  . . . . . . . : ',
     'node_type': '   Node Type . . . . . . . . . . . . : ',
     'routing': '   IP Routing Enabled. . . . . . . . : ',
     'wins': '   WINS Proxy Enabled. . . . . . . . : ',
+    'search_list': '   DNS Suffix Search List. . . . . . : ',
     'media': '   Media State . . . . . . . . . . . : ',
     'suffix': '   Connection-specific DNS Suffix  . : ',
     'description': '   Description . . . . . . . . . . . : ',
@@ -110,52 +120,75 @@ ENGLISH_FIELDS = {
     'autoconfig': '   Autoconfiguration Enabled . . . . : ',
     'ipv4': '   IPv4 Address. . . . . . . . . . . : ',
     'mask': '   Subnet Mask . . . . . . . . . . . : ',
+    'lease_obtained': '   Lease Obtained. . . . . . . . . . : ',
+    'lease_expires': '   Lease Expires . . . . . . . . . . : ',
     'gateway': '   Default Gateway . . . . . . . . . : ',
+    'dhcp_server': '   DHCP Server . . . . . . . . . . . : ',
     'dns': '   DNS Servers . . . . . . . . . . . : ',
     'netbios': '   NetBIOS over Tcpip. . . . . . . . : ',
 }
 
-FRENCH_LABELS = {
-    'host': 'Nom de l’hôte',
-    'primary_suffix': 'Suffixe DNS principal',
-    'node_type': 'Type de noeud',
-    'routing': 'Routage IP activé',
-    'wins': 'Proxy WINS activé',
-    'media': 'Statut du média',
-    'suffix': 'Suffixe DNS propre à la connexion',
-    'description': 'Description',
-    'physical': 'Adresse physique',
-    'dhcp': 'DHCP activé',
-    'autoconfig': 'Configuration automatique activée',
-    'ipv4': 'Adresse IPv4',
-    'mask': 'Masque de sous-réseau',
-    'gateway': 'Passerelle par défaut',
-    'dns': 'Serveurs DNS',
-    'netbios': 'NetBIOS sur Tcpip',
+FRENCH_FIELDS = {
+    'host': '   Nom de l’hôte . . . . . . . . . . : ',
+    'primary_suffix': '   Suffixe DNS principal . . . . . . : ',
+    'node_type': '   Type de noeud. . . . . . . . . .  : ',
+    'routing': '   Routage IP activé . . . . . . . . : ',
+    'wins': '   Proxy WINS activé . . . . . . . . : ',
+    'search_list': '   Liste de recherche du suffixe DNS.: ',
+    'media': '   Statut du média. . . . . . . . . . . . : ',
+    'suffix': '   Suffixe DNS propre à la connexion. . . : ',
+    'description': '   Description. . . . . . . . . . . . . . : ',
+    'physical': '   Adresse physique . . . . . . . . . . . : ',
+    'dhcp': '   DHCP activé. . . . . . . . . . . . . . : ',
+    'autoconfig': '   Configuration automatique activée. . . : ',
+    'ipv4': '   Adresse IPv4. . . . . . . . . . . . . .: ',
+    'mask': '   Masque de sous-réseau. . . . . . . . . : ',
+    'lease_obtained': '   Bail obtenu. . . . . . . . . . . . . . : ',
+    'lease_expires': '   Bail expirant. . . . . . . . . . . . . : ',
+    'gateway': '   Passerelle par défaut. . . . . . . . . : ',
+    'dhcp_server': '   Serveur DHCP . . . . . . . . . . . . . : ',
+    'dns': '   Serveurs DNS. . .  . . . . . . . . . . : ',
+    'netbios': '   NetBIOS sur Tcpip. . . . . . . . . . . : ',
 }
-COMPUTER_FIELDS = ('host', 'primary_suffix', 'node_type', 'routing', 'wins')
+CONTINUATION = ' ' * 39  # a second gateway or DNS server, in both languages
 
 
-def field(language: str, key: str, value: str) -> str:
-    """One ipconfig line. In French the dots and spaces alternate from the end of the label up
-    to the colon, on column 42 for a card's lines and 37 for the computer's."""
-    if language == 'en':
-        return (ENGLISH_FIELDS[key] + value).rstrip()
-    line, dot = '   ' + FRENCH_LABELS[key], True
-    width = 37 if key in COMPUTER_FIELDS else 42
-    while len(line) < width:
-        line, dot = line + ('.' if dot else ' '), not dot
-    return f'{line}: {value}'.rstrip()
+def field(language: str, key: str, value: str = '') -> str:
+    """One ipconfig line: the label and its value."""
+    labels = ENGLISH_FIELDS if language == 'en' else FRENCH_FIELDS
+    return (labels[key] + value).rstrip()
+
+
+# Dates as ipconfig shows a lease: the long date and time of the PC's region.
+DAYS = {'fr': ('lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'),
+        'en': ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')}
+MONTHS = {'fr': ('janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août',
+                 'septembre', 'octobre', 'novembre', 'décembre'),
+          'en': ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+                 'September', 'October', 'November', 'December')}
+
+
+def long_date(language: str, moment) -> str:
+    """« mardi 8 octobre 2024 13:33:44 » or « Monday, December 12, 2022 7:42:31 PM »."""
+    day, month = DAYS[language][moment.weekday()], MONTHS[language][moment.month - 1]
+    if language == 'fr':
+        return f'{day} {moment.day} {month} {moment.year} {moment:%H:%M:%S}'
+    hour = moment.hour % 12 or 12
+    noon = 'AM' if moment.hour < 12 else 'PM'
+    return f'{day}, {month} {moment.day}, {moment.year} {hour}:{moment:%M:%S} {noon}'
 
 
 # What the lab says, in French whatever the PC's language.
 LAB = 'Network LABS : '
-SIMULATED = 'arp -a, cls, exit, hostname, ipconfig [/all], ping, tracert, ver'
+UNCHECKED = ' (le message de Windows en français n’est pas vérifié).'
+SIMULATED = ('arp -a, cls, exit, hostname, ipconfig [/all | /renew | /release], ping, '
+             'tracert, ver')
 LAB_TEXTS = {
     'not_simulated': '« {program} » n’est pas simulée sur ce PC (commandes simulées : '
                      f'{SIMULATED}).',
     'help': f'commandes simulées sur ce PC : {SIMULATED}.',
-    'ipconfig': 'seuls « ipconfig » et « ipconfig /all » sont simulés.',
+    'ipconfig': 'seuls « ipconfig », « ipconfig /all », « ipconfig /renew » et '
+                '« ipconfig /release » sont simulés (avec ou sans nom de carte).',
     'arp': 'seul « arp -a » (ou « arp -a adresse ») est simulé.',
     'hostname': '« hostname » affiche seulement le nom du PC ; on le change dans le labo.',
     'ping_usage': 'tapez ping suivi d’une adresse IPv4, par exemple « ping 192.168.1.1 » '
@@ -170,6 +203,16 @@ LAB_TEXTS = {
     'one_target': 'une seule destination à la fois (« {first} » puis « {second} »).',
     'icmp_code': 'destination inaccessible (ICMP code {code}).',
     'no_route': 'ce PC n’a pas de route vers {target} (passerelle par défaut ?).',
+    # what a French Windows prints here is not known (docs/FIDELITY.md)
+    'renew_failed': 'aucun serveur DHCP n’a répondu à la carte {name}' + UNCHECKED,
+    'no_match': 'aucune carte de ce PC n’est dans un état qui permet cette opération '
+                '(adresse fixe, ou nom de carte inconnu)' + UNCHECKED,
+    'not_dhcp': 'la carte {name} a une adresse fixe : elle n’utilise pas DHCP' + UNCHECKED,
+    'media_sense': 'la carte {name} n’a pas de câble branché : Windows ne fait rien'
+                   + UNCHECKED,
+    'zero_address': 'la carte {name} n’a pas d’adresse : elle est déjà libérée' + UNCHECKED,
+    'apipa': 'aucun serveur DHCP n’a répondu : Windows se donnerait une adresse 169.254.x.x '
+             '(APIPA), que ce labo ne simule pas.',
 }
 
 

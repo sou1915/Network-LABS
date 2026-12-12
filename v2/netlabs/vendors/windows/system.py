@@ -1,6 +1,8 @@
-"""Windows on a PC: its language and its Command Prompt windows."""
+"""Windows on a PC: its language, its clock and its Command Prompt windows."""
 
 from __future__ import annotations
+
+from datetime import datetime, timedelta
 
 LANGUAGES = ('fr', 'en')
 
@@ -15,6 +17,12 @@ class WindowsSystem:
         self.device = device
         self.language = language
         self.sessions: list = []
+        # The PC's clock shows the computer's own date and time, then follows the lab's.
+        self.epoch = datetime.now() - timedelta(microseconds=device.clock.now)
+
+    def now(self, when: int) -> datetime:
+        """The PC's date and time at lab time WHEN (a lease obtained, a lease's end)."""
+        return self.epoch + timedelta(microseconds=when)
 
     def session(self):
         """A new Command Prompt window."""

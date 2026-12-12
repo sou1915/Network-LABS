@@ -69,6 +69,9 @@ class DhcpClient:
         self.xid = 0
         self.flags = 0
         self.attempts = 0
+        # An attempt went unanswered and no lease came since: Windows would then use a
+        # 169.254.x.x address (APIPA), which the lab does not simulate.
+        self.unanswered = False
         self._rng = random.Random(host.nic.mac.value)  # the same transaction IDs every run
         self._timers: list = []  # of the attempt or the renewal under way
         self._lease_timers: list = []  # T1, T2, end of lease
@@ -85,7 +88,7 @@ class DhcpClient:
         """Obtain an IP address automatically."""
         if self.enabled:
             return
-        self.enabled, self.state, self.attempts = True, 'init', 0
+        self.enabled, self.state, self.attempts, self.unanswered = True, 'init', 0, False
         self.host.set_ip(None)
         if self.host.nic.is_up:
             self._attempt()
@@ -94,7 +97,7 @@ class DhcpClient:
         """A fixed address instead: forget the lease without telling the server."""
         self._cancel(self._timers)
         self._cancel(self._lease_timers)
-        self.enabled, self.state, self.lease = False, 'init', None
+        self.enabled, self.state, self.lease, self.unanswered = False, 'init', None, False
         self._tell(False)
 
     def link_up(self) -> None:
@@ -124,7 +127,7 @@ class DhcpClient:
         lease = self.lease
         self._cancel(self._timers)
         self._cancel(self._lease_timers)
-        self.state, self.lease = 'released', None
+        self.state, self.lease, self.unanswered = 'released', None, False
         self._tell(False)
         if lease is None or not self.host.nic.is_up:
             self._released(done)
@@ -169,7 +172,7 @@ class DhcpClient:
             self._later(wait, give_up)
 
     def _failed(self) -> None:
-        self.state = 'init'
+        self.state, self.unanswered = 'init', True
         self.host.note('dhcp.no-answer')
         self._tell(False)
         self._later(BACKGROUND * SECOND, self._attempt)
@@ -206,6 +209,7 @@ class DhcpClient:
         self._cancel(self._timers)
         self._cancel(self._lease_timers)
         self.lease, self.previous, self.state = lease, address.ip, 'bound'
+        self.unanswered = False
         self.host.note('dhcp.bound', ip=address.ip, server=lease.server)
         for share, step in ((0.5, self._renewing), (0.875, self._rebinding), (1, self._expired)):
             when = lease.at(share)

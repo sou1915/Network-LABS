@@ -276,6 +276,15 @@ class CommandPromptTest(ConsoleCase):
             'envoyés = 1, reçus = 0, perdus = 1 (perte 100%),\nControl-C\n^C\n'
             'C:\\Users\\Etudiant>'))
 
+    def test_renew_prints_at_the_end_and_ctrl_c_stops_it(self):
+        self.lab.devices['PC1'].use_dhcp()  # no DHCP server on this LAN
+        self.keys.enter('ipconfig /renew')
+        self.run_lab(5)
+        self.assertTrue(self.screen().endswith('>ipconfig /renew\n'))
+        self.keys.press('c', control=True)
+        self.assertIsNone(self.console.job)
+        self.assertTrue(self.screen().endswith('>ipconfig /renew\n^C\nC:\\Users\\Etudiant>'))
+
     def test_ctrl_c_escape_and_history(self):
         self.keys.enter('ver')
         self.keys.write('dir')

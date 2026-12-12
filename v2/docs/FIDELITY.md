@@ -31,10 +31,23 @@ même commit que le code.
 | Aide de `show running-config \| ?` : `begin` « Begin with the line that matches », `count` « Count number of lines which match regexp », `exclude` « Exclude lines that match » | [Communauté Cisco : `show run \| ?`](https://community.cisco.com/t5/routing/what-is-a-quot-section-quot/m-p/4287116) |
 | `\| count` : « Number of lines which match regexp = 0 » | [Communauté Cisco : compter des lignes](https://community.cisco.com/t5/switching/count-line-output-on-ios-cli/td-p/2219591), [socpuppet : to count or not count](https://socpuppet.blogspot.com/2014/08/to-count-or-not-count-cisco-style.html) |
 | `--More--` : une sortie plus longue que l'écran (24 lignes par défaut) s'arrête ; Espace affiche l'écran suivant, Entrée la ligne suivante, une autre touche arrête la sortie ; `terminal length 0` : plus d'arrêt, pour cette session seulement | [O'Reilly : Cisco IOS in a Nutshell, terminal length](https://oreilly.com/library/view/cisco-ios-in/0596008694/re825.html), [Cisco : Configuration Fundamentals 12.2, l'interface en ligne de commande](https://www3-realm.cisco.com/en/US/docs/ios/12_2/configfun/command/reference/frf001.html), [Université de Tartu : l'invite --More--](https://courses.cs.ut.ee/all/MTAT.08.003/mat/1int/course/module2/2.1.4.6/2.1.4.6.html) |
+| Serveur DHCP : aide `?` de `ip dhcp excluded-address` et `ip dhcp pool`, du mode `(dhcp-config)#` (`network`, `dns-server`, `lease`, les commandes non simulées), de `show ip dhcp ?` et de `clear ip dhcp binding` | [Cisco IOS-XE : modèle YANG du DHCP](https://github.com/CiscoDevNet/ydk-gen/blob/HEAD/profiles/bundles/yang/cisco-ios-xe/Cisco-IOS-XE-dhcp.yang), [IOS-XE : RPC du DHCP](https://github.com/CiscoDevNet/cisco-ios-xe-openapi-swagger/blob/HEAD/references/17181-YANG-modules/Cisco-IOS-XE-dhcp-rpc.yang), [genielibs](https://github.com/CiscoTestAutomation/genielibs/blob/HEAD/pkgs/sdk-pkg/src/genie/libs/sdk/apis/iosxe/dhcp/configure.py), [Jeremy's IT Lab](https://github.com/crowdedcrows/networking/blob/HEAD/ccna-jeremy-roadmap/50-dhcp-snooping/50-dhcp-snooping.md), [aide du mode dhcp-config](https://github.com/etoko/Blog/blob/HEAD/Published/enterprise_networks/infrastructure_services/dhcp.html), [`show ip dhcp ?`](https://github.com/alena250892/otus_network_engineer/blob/HEAD/lab_03_dhcp/DHCP/R1), [`dns-server ?`](https://github.com/xitizbasnet/Cisco-Switch-Documentation/blob/HEAD/08.%20Cisco%20Router%20Initial%20Configuration%20Guide.md), [`ip dhcp pool ?`](https://github.com/willku1024/github-page-blog/blob/HEAD/content/53019742.md) |
+| `show ip dhcp binding` et `show ip dhcp pool` (colonnes, en-têtes) ; `show ip dhcp conflict` | [Sortie réelle d'IOS 15.4](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab11/11.2-r2.txt), [judexzhu : DHCP](https://github.com/judexzhu/CCNA/blob/HEAD/10%20Configuring%20DHCP.md), [Notes ENARSI](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENARSI/IPV4-IPV6-addressing-routing-review.md) |
+| `%DHCPD-4-PING_CONFLICT: DHCP address conflict:  server pinged 192.168.1.11.` | [Journal d'un routeur](https://github.com/P3t3rp4rk3r/My_Dirty_Scripts/blob/HEAD/trainings/Log%20Analysis/cisco.log) |
+| Les pools dans la `running-config` : après les lignes `enable`, avant `no ip domain lookup`, un `!` après chaque pool et un de plus après le dernier | [892J](https://github.com/kstm-su/ictsc9_final/blob/HEAD/config/892j.txt), [2911](https://github.com/freebook/Network/blob/HEAD/Cisco/example/2911.txt), [841M](https://github.com/tcpipworkshop/Cisco_IOS/blob/HEAD/841M_INIT), [routeur de frog3](https://github.com/netgroup-polito/frog3/blob/HEAD/docs/Cisco%20UCS/Router-config-backups/router-config-final), [R1 sauvegardé](https://github.com/rarodrigo/backup_configuration/blob/HEAD/backup/R1_running.txt) |
 
 ### Pas encore vérifié
 
 - Les messages `%LINK` et `%LINEPROTO` des interfaces VLAN (SVI).
+- Serveur DHCP : les aides « Router's name or IP address » (`default-router`), de
+  `domain-name WORD` et de `show ip dhcp pool WORD`, celles de `clear ip`
+  (« IP »), des adresses de `clear ip dhcp binding` et `conflict`, « Clear all
+  conflicts » et « DHCP vrf conflicts » ; `network` avec des bits d'hôte (le
+  labo garde le réseau) ; `show ip dhcp pool` d'un pool sans `network` ;
+  « Infinite » dans `show ip dhcp binding` pour un bail sans fin ; `no` ou
+  `clear` d'un élément qui n'existe pas (le labo ne dit rien).
+- Le serveur DHCP vérifie l'adresse par deux pings de 500 ms et attend la fin de
+  sa résolution ARP : son OFFER part environ 2 s après le DISCOVER.
 - Le second tableau de `show vlan` (colonnes Type, SAID, MTU…) et les sections
   « Remote SPAN VLANs » et « Primary Secondary Type Ports ».
 - Le refus d'un `enable secret` égal à l'`enable password` (trois lignes).
@@ -86,12 +99,29 @@ Le PC parle français par défaut (un Windows français) ou anglais.
 | « PING: transmit failed. General failure. » (pas de route, carte débranchée) | [Alphr](https://www.alphr.com/ping-transmit-failed-general-failure/), [TechNewsToday](https://www.technewstoday.com/ping-transmit-failed-general-failure) |
 | `ipconfig` en anglais : libellés, points, « Media disconnected » ; `arp -a` : colonnes, adresses MAC en minuscules ; messages de `ping` en anglais ; commande inconnue | Sorties réelles de Windows 10 et 11, reprises de la v1 |
 | Historique de 50 commandes (taille par défaut de l'historique de la console) | [Microsoft : Hey, Scripting Guy!](https://devblogs.microsoft.com/scripting/?p=65623) |
+| `ipconfig` et `ipconfig /all` en français : chaque libellé, recopié de sorties réelles de Windows 10 et 11 ; les lignes DHCP (« Bail obtenu », « Bail expirant », « Serveur DHCP ») et leur place ; « Liste de recherche du suffixe DNS » ; les passerelles et serveurs DNS suivants sur des lignes qui commencent par 39 espaces ; les dates (« mardi 8 octobre 2024 13:33:44 ») | [WheelR00t : TP 3](https://github.com/WheelR00t/Tp3/blob/HEAD/Tp3.md), [Akram-abdl : réseau B1](https://github.com/Akram-abdl/ReseauB1/blob/HEAD/README.md), [Deyykoo : TP 1](https://github.com/Deyykoo/TP-RESEAU-B2/blob/HEAD/TP1/TP1.md), [Mediaschool](https://github.com/Mediaschool-IRIS-BTS-SISR-2025/Vinc_PS1/blob/HEAD/bug.txt), [Simplon : DHCP](https://github.com/simplonco/infra-le-protocole-dhcp/blob/HEAD/README.md), [BTS La Salle Avignon](https://github.com/bts-lasalle-avignon-ressources/guide-reseaux/blob/HEAD/docs/interface-windows.md), [tokenade](https://github.com/pi-infected/tokenade/blob/HEAD/crates/tokenade-core/tests/fixtures/windows/ipconfig_all.txt) |
+| `ipconfig /all` en anglais avec un bail : « Lease Obtained », « Lease Expires », « DHCP Server », « DNS Suffix Search List », leur place, les dates (« Monday, December 12, 2022 7:42:31 PM ») ; un bail sans fin qui expire environ 2^32 secondes plus tard | [Microsoft : Azure, plusieurs adresses IP](https://github.com/MicrosoftDocs/azure-docs/blob/HEAD/includes/load-balancer-multi-ip-portal.md), [Yandex Cloud : options DHCP](https://github.com/yandex-cloud/docs/blob/HEAD/en/_tutorials/infrastructure/dhcp-options.md) |
+| `ipconfig /renew` et `/release` : l'ordre des vérifications (nom de carte, adresse fixe, câble débranché, adresse déjà libérée), les messages anglais, le titre puis l'erreur seule en cas d'échec, la liste de `ipconfig` en cas de réussite | [Code de Windows Server 2003 : ipconfig.c](https://github.com/selfrender/Windows-Server-2003/blob/HEAD/net/tcpip/commands/ipconfig/ipconfig.c), [ipconfig.mc](https://github.com/selfrender/Windows-Server-2003/blob/HEAD/net/tcpip/commands/ipconfig/ipconfig.mc), [display.c](https://github.com/selfrender/Windows-Server-2003/blob/HEAD/net/tcpip/commands/ipconfig/display.c) |
+| Client DHCP : 4, 8 puis 16 s (± 1 s) entre deux DHCPDISCOVER ; renouvellement à la moitié du bail (T1) auprès du serveur, puis à 7/8 (T2) en broadcast ; une nouvelle demande après la moitié du temps restant, au moins 60 s | [RFC 2131, sections 4.1 et 4.4.5](https://www.rfc-editor.org/rfc/rfc2131) |
+| `ping` en français : « Envoi d’une requête 'Ping'  … avec 32 octets de données : », « Réponse de … : octets=32 temps=14 ms TTL=128 », les statistiques | [WheelR00t : TP 3](https://github.com/WheelR00t/Tp3/blob/HEAD/Tp3.md) |
 
 ### Pas encore vérifié
 
-- La mise en page de `ipconfig` en français : points et espaces alternés depuis
-  la fin du libellé jusqu'à la colonne 42 (37 pour les lignes de l'ordinateur
-  dans `ipconfig /all`).
+- Les messages de `ipconfig /renew` et `/release` d'un Windows français (échec,
+  adresse fixe, câble débranché, adresse déjà libérée) : le labo dit ce qui se
+  passe à leur place. « temps<1ms » de `ping` en français.
+- `ipconfig /renew` n'affiche rien avant la fin, comme le code de Windows
+  Server 2003 ; Windows 11 n'a pas été observé. Ctrl+C l'arrête (« ^C ») et le
+  client DHCP continue.
+- La date et l'heure du PC : celles de l'ordinateur quand le labo démarre, puis
+  le temps du labo.
+- Un Windows français met des espaces insécables (avant des deux-points, dans
+  quelques lignes de points) ; le labo met des espaces ordinaires, qui
+  s'affichent pareil.
+- Ce que le client DHCP de Windows ajoute à la RFC 2131 : quatre DHCPDISCOVER par
+  essai, abandon environ 32 s après le dernier, un nouvel essai toutes les
+  5 minutes ; le drapeau broadcast à partir du deuxième essai ; au retour du
+  câble, la même adresse demandée de nouveau.
 - « PING : échec de la transmission. Défaillance générale. »
 - « TTL expiré lors du transit. » et « Impossible de joindre le port de destination. »
 - L'en-tête français de `tracert` vers une adresse (« … avec un maximum de 30 sauts. »,
@@ -113,8 +143,12 @@ Le PC parle français par défaut (un Windows français) ou anglais.
 
 Le labo le dit quand l'élève le demande :
 
-- IPv6 (les lignes IPv6 de `ipconfig` sont absentes), DHCP, DNS et la résolution
-  de noms (`ping PC2`).
+- IPv6 (les lignes IPv6 de `ipconfig` sont absentes), DNS et la résolution de
+  noms (`ping PC2`).
+- L'adresse 169.254.x.x (APIPA) qu'un Windows se donne quand aucun serveur DHCP
+  ne répond : `ipconfig` affiche une ligne du labo à la place.
+- Le relais DHCP (`ip helper-address`) et les commandes d'un pool DHCP autres que
+  `network`, `default-router`, `dns-server`, `domain-name` et `lease`.
 - Spanning tree : une trame qui revient sur un switch y est arrêtée par le labo.
 - Telnet, SSH, ACL, NAT, routage dynamique (OSPF, EIGRP, RIP).
 - Sur IOS : CDP, LLDP, VTP, EtherChannel, port-security, HSRP, IPv6, `debug`,
