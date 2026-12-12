@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 1,
+ "version": 2,
  "notes": [
   "Deux VLAN sur un switch, routés par R1 (router-on-a-stick) :",
   "VLAN 10 ETUDIANTS (192.168.10.0/24) et VLAN 20 PROFS (192.168.20.0/24).",
@@ -329,6 +329,7 @@
    ],
    "windows": {
     "language": "fr",
+    "dhcp": false,
     "address": "192.168.10.10/24",
     "gateway": "192.168.10.1",
     "dns": null
@@ -344,6 +345,7 @@
    ],
    "windows": {
     "language": "fr",
+    "dhcp": false,
     "address": "192.168.20.10/24",
     "gateway": "192.168.20.1",
     "dns": null

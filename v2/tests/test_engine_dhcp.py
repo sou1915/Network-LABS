@@ -144,6 +144,17 @@ class DhcpTest(unittest.TestCase):
         self.lab.run(600)
         self.assertEqual(self.wire.dhcp(DISCOVER)[1:], [])  # released: it asks no more
 
+    def test_without_an_address_the_pc_ignores_the_servers_ping(self):
+        self.obtain(self.pc1)
+        self.pc1.dhcp.release(lambda: None)
+        self.lab.run(2)
+        self.pc1.dhcp.renew(lambda answered: None)  # R1 still knows PC1's MAC address
+        self.lab.run(5)
+        ignored = [note for note in self.wire.notes if note.code == 'ip.no-address']
+        self.assertEqual([(note.device.name, note.data) for note in ignored],
+                         [('PC1', {'dst': ip('192.168.1.11'), 'interface': 'Ethernet'})] * 2)
+        self.assertEqual(self.pc1.address.ip, ip('192.168.1.11'))  # nobody answered the ping
+
     def test_renew_with_a_lease_asks_its_server(self):
         self.obtain(self.pc1)
         answers = []

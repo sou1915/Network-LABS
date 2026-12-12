@@ -20,7 +20,7 @@ UP = '#22a447'
 DOWN = '#d64545'
 ERROR = '#c62828'
 SUCCESS = '#2e7d32'
-PROTOCOLS = {'ARP': '#e0a100', 'ICMP': '#7c4dff', 'UDP': '#00897b'}
+PROTOCOLS = {'ARP': '#e0a100', 'DHCP': '#c2185b', 'ICMP': '#7c4dff', 'UDP': '#00897b'}
 DROPPED = '#d64545'
 
 # A console: white on black, as PuTTY or Windows Terminal show it.

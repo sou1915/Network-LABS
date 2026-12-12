@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 1,
+ "version": 2,
  "notes": [
   "Deux PC sur un switch, dans le même réseau 192.168.1.0/24.",
   "Ouvrez l’invite de commandes de PC1 et tapez : ping 192.168.1.11"
@@ -211,6 +211,7 @@
    ],
    "windows": {
     "language": "fr",
+    "dhcp": false,
     "address": "192.168.1.10/24",
     "gateway": null,
     "dns": null
@@ -226,6 +227,7 @@
    ],
    "windows": {
     "language": "fr",
+    "dhcp": false,
     "address": "192.168.1.11/24",
     "gateway": null,
     "dns": null

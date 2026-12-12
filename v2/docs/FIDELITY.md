@@ -138,6 +138,14 @@ Le PC parle français par défaut (un Windows français) ou anglais.
 - Le formulaire « Configuration IP » propose le masque de la classe de
   l'adresse (255.0.0.0, 255.255.0.0 ou 255.255.255.0) quand le masque est vide,
   comme la boîte « Propriétés de Protocole Internet version 4 » semble le faire.
+- Dans ce formulaire, « Obtenir une adresse IP automatiquement » prend aussi la
+  passerelle et le serveur DNS du DHCP : la boîte de Windows permet de taper un
+  serveur DNS à part (« Utiliser l’adresse de serveur DNS suivante »), pas le
+  labo. Les mots des deux choix viennent de guides Windows en français (OVHcloud,
+  Quad9).
+- Un PC en DHCP n'enregistre que ce choix dans le projet : à l'ouverture, il
+  redemande une adresse (DHCPDISCOVER) au lieu de redemander l'ancienne comme un
+  Windows qui redémarre.
 
 ## Ce qui n'est pas simulé
 

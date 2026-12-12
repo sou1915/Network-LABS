@@ -21,7 +21,7 @@ from .text import SIMULATION
 
 FLIGHT = 0.45  # seconds an envelope takes along its cable
 PLAY_EVERY = 1000  # ms between two steps in play mode
-SHOWN = ('ARP', 'ICMP', 'UDP')
+SHOWN = ('ARP', 'DHCP', 'ICMP', 'UDP')
 
 
 class Envelopes:

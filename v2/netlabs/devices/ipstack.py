@@ -248,6 +248,8 @@ class IpStack:
             self._ip_in(frame.payload, interface)
         elif self._for_client(frame.payload):
             self._deliver(frame.payload, interface)  # a DHCP answer, before the card has an address
+        elif frame.dst == interface.mac:  # broadcasts are ignored without a word, as usual
+            self.note('ip.no-address', dst=frame.payload.dst, interface=interface.name)
 
     def _for_client(self, packet: Ipv4) -> bool:
         udp = packet.payload

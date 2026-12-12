@@ -20,7 +20,7 @@ from .vendors.ios.system import IosSystem
 from .vendors.windows.system import LANGUAGES, WindowsSystem
 
 FORMAT = 'network-labs-2'
-VERSION = 1
+VERSION = 2  # 2: a PC can obtain its address by DHCP
 SUFFIX = '.netlab'
 
 
@@ -95,11 +95,13 @@ class Project:
         if device.kind == 'switch':
             data['vlans'] = {str(vlan): name for vlan, name in sorted(device.vlans.items())}
         if device.kind == 'pc':
+            automatic = device.dhcp.enabled  # its settings come again from DHCP when it opens
             data['windows'] = {
                 'language': system.language,
-                'address': _text(device.address),
-                'gateway': _text(device.gateway),
-                'dns': _text(device.dns),
+                'dhcp': automatic,
+                'address': None if automatic else _text(device.address),
+                'gateway': None if automatic else _text(device.gateway),
+                'dns': None if automatic else _text(device.dns),
             }
         return data
 
@@ -205,6 +207,9 @@ def _vlans(device, vlans) -> None:
 
 
 def _configure_pc(device, windows: dict) -> None:
+    if windows.get('dhcp') is True:
+        device.use_dhcp()
+        return
     try:
         address = windows.get('address')
         gateway = windows.get('gateway')

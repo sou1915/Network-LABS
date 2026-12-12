@@ -51,6 +51,10 @@ ne connaissent ni Tk ni les marques : on peut les tester sans écran.
 - Les comportements réels sortent du moteur au lieu d'être écrits à la main :
   le premier écho perdu d'un ping IOS (`.!!!!`) vient de la résolution ARP, et
   le `U.U.U` vient de la limite d'un ICMP « unreachable » toutes les 500 ms.
+- DHCP : le PC (client) et le routeur IOS (serveur) échangent de vrais messages
+  (DISCOVER, OFFER, REQUEST, ACK, RELEASE) avec les délais de la RFC 2131 :
+  nouveaux essais, bail, T1 et T2. `ipconfig /renew` attend la fin de cet
+  échange, que la simulation montre trame par trame.
 - **Temps réel** : l'horloge suit la montre. **Simulation** : l'élève avance
   événement par événement. C'est le même moteur.
 - Chaque décision d'un équipement émet une note (un code et des valeurs).
@@ -62,7 +66,9 @@ ne connaissent ni Tk ni les marques : on peut les tester sans écran.
 - `show running-config` est produit à partir de cet état, et le relire avec la
   CLI redonne le même état. Les tests vérifient cet aller-retour.
 - Le fichier du projet garde la `running-config` et la `startup-config` de
-  chaque équipement, comme un vrai appareil. Le formulaire de configuration de
+  chaque équipement, comme un vrai appareil. Pour un PC en DHCP, il garde ce
+  choix et pas l'adresse : à l'ouverture, le PC la redemande (les baux du
+  routeur ne sont pas enregistrés). Le formulaire de configuration de
   l'interface graphique écrit des commandes IOS et les passe à la même CLI.
 
 ## L'interface

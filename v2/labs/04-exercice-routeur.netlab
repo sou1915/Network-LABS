@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 1,
+ "version": 2,
  "notes": [
   "Exercice : les PC sont prêts, le routeur R1 sort d’usine.",
   "Configurez R1 pour que PC1 (192.168.1.10) joigne PC2 (192.168.2.10) :",
@@ -457,6 +457,7 @@
    ],
    "windows": {
     "language": "fr",
+    "dhcp": false,
     "address": "192.168.1.10/24",
     "gateway": "192.168.1.1",
     "dns": null
@@ -472,6 +473,7 @@
    ],
    "windows": {
     "language": "fr",
+    "dhcp": false,
     "address": "192.168.2.10/24",
     "gateway": "192.168.2.1",
     "dns": null
