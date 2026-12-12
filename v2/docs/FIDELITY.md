@@ -35,6 +35,8 @@ même commit que le code.
 | `show ip dhcp binding` et `show ip dhcp pool` (colonnes, en-têtes) ; `show ip dhcp conflict` | [Sortie réelle d'IOS 15.4](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab11/11.2-r2.txt), [judexzhu : DHCP](https://github.com/judexzhu/CCNA/blob/HEAD/10%20Configuring%20DHCP.md), [Notes ENARSI](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENARSI/IPV4-IPV6-addressing-routing-review.md) |
 | `%DHCPD-4-PING_CONFLICT: DHCP address conflict:  server pinged 192.168.1.11.` | [Journal d'un routeur](https://github.com/P3t3rp4rk3r/My_Dirty_Scripts/blob/HEAD/trainings/Log%20Analysis/cisco.log) |
 | Les pools dans la `running-config` : après les lignes `enable`, avant `no ip domain lookup`, un `!` après chaque pool et un de plus après le dernier | [892J](https://github.com/kstm-su/ictsc9_final/blob/HEAD/config/892j.txt), [2911](https://github.com/freebook/Network/blob/HEAD/Cisco/example/2911.txt), [841M](https://github.com/tcpipworkshop/Cisco_IOS/blob/HEAD/841M_INIT), [routeur de frog3](https://github.com/netgroup-polito/frog3/blob/HEAD/docs/Cisco%20UCS/Router-config-backups/router-config-final), [R1 sauvegardé](https://github.com/rarodrigo/backup_configuration/blob/HEAD/backup/R1_running.txt) |
+| Listes d'accès standard : aide de `access-list ?` (les sortes de listes et leurs plages), `access-list 1 ?` (`deny`, `permit`, `remark`), `permit ?` (« Address to match », « Any source host », « A single host address »), « Wildcard bits », « Log matches against this entry », « Comment up to 100 characters », `show access-lists ?` (« ACL number », « ACL name ») | [Routeur IOS 15 : `access-list ?`](https://github.com/xitizbasnet/Cisco-Switch-Documentation/blob/HEAD/08.%20Cisco%20Router%20Initial%20Configuration%20Guide.md), [TD lab 5](https://github.com/PiotrRogulski/TD_lab5/blob/HEAD/Routers/R4.txt), [recurseit : ACL](https://github.com/davidsamuelps/recurseit/blob/HEAD/content/post/2016/07/2016-07-23-acls-filtering-insights/index.md), [CCNA 28](https://github.com/aliakbarasa/sw/blob/HEAD/CCNA-28.txt), [ITI](https://github.com/m0khtarwael/ITI_Cybersecurity_SummerTraining_Notes/blob/HEAD/Session_07-Routing-and-Switching/4%20aug%202026.TXT), [Packet Tracer : NAT](https://github.com/PPPerryPan/blog/blob/HEAD/blogs/tech/networking/Cisco/Packet%20Tracer/Lab/11.md), [`log`](https://github.com/masumndc1/zim/blob/HEAD/cisco/ccnp/routing/bgp/chapter14_internal_bgp.html), [Quagga : filter.c](https://github.com/Quagga/quagga/blob/HEAD/lib/filter.c), [`show access-lists ?`](https://github.com/legioner9/NNet/blob/HEAD/packettracer/_arh/common/global/glob.man) |
+| `show access-lists` : « Standard IP access list 1 », « 10 permit 192.168.10.0, wildcard bits 0.0.0.255 (4 matches) », « (1 match) », un hôte sans masque, `deny` aligné sur `permit` ; « % Access rule can't be configured at higher sequence num as it is part of the existing rule at sequence num 30 » pour une entrée qu'une entrée plus haute contient déjà ; dans la `running-config`, après les routes : « access-list 1 deny   any », l'hôte sans `host`, la remarque avant l'entrée qui la suit, une deuxième remarque qui remplace la première | [Sortie réelle d'IOS 15.4](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab9/R3.txt), [Lab 18](https://github.com/Kiro47/CCNA-Training-Notes/blob/HEAD/Day_3/Labs/Day_3_Lab_18.md), [campus-vlan-radius-lab](https://github.com/keanehatescoding/campus-vlan-radius-lab/blob/HEAD/report/evidence/T17-T18-r1-acl-nat.txt), [ACL standard numérotée](https://github.com/notnotnithin/Networking-Concepts/blob/HEAD/Notes/08-network-security/09-standard-numbered-acl.md), [IOS 15.4](https://github.com/demonxblaze/CCNA3/blob/HEAD/ZAGREB/RT-zg.txt), [IOS 15.9](https://github.com/timbits16/TrialAndErrorConfigs/blob/HEAD/SpringR2) |
 
 ### Pas encore vérifié
 
@@ -85,6 +87,14 @@ même commit que le code.
   l'aide `?` qui s'arrête aussi ; les messages de la console qui attendent la
   fin de la sortie. Les textes d'aide « Set number of lines on a screen » et
   « Number of lines on screen (0 for no pausing) », et la plage 0 à 512.
+- Listes d'accès : la plage `<1-2699>` de `show access-lists ?` (Packet Tracer
+  montre `<1-199>`) ; les aides de `clear access-list counters` ; le refus d'une
+  remarque de plus de 100 caractères (le labo le dit à sa place) ; `no
+  access-list 1 permit …` qui efface toute la liste 1 (ce que tous les cours
+  disent) ; une entrée identique à une entrée plus haute, refusée avec le même
+  message qu'une entrée contenue ; les listes dans l'ordre de leur numéro. Un vrai
+  routeur prend aussi un nom d'hôte à la place de l'adresse (« Translating
+  "deny" ») : le labo ne prend que des adresses.
 
 ## Windows 11 (invite de commandes)
 
@@ -158,7 +168,11 @@ Le labo le dit quand l'élève le demande :
 - Le relais DHCP (`ip helper-address`) et les commandes d'un pool DHCP autres que
   `network`, `default-router`, `dns-server`, `domain-name` et `lease`.
 - Spanning tree : une trame qui revient sur un switch y est arrêtée par le labo.
-- Telnet, SSH, ACL, NAT, routage dynamique (OSPF, EIGRP, RIP).
+- Telnet, SSH, NAT, routage dynamique (OSPF, EIGRP, RIP).
+- Listes d'accès : seules les listes standard numérotées (1 à 99, 1300 à 1999)
+  existent ; les listes étendues, nommées (`ip access-list`), `log`, `ip
+  access-group` sur une interface et `no access-list 1 remark …` ne sont pas
+  simulés. Le switch ne simule aucune liste d'accès.
 - Sur IOS : CDP, LLDP, VTP, EtherChannel, port-security, HSRP, IPv6, `debug`,
   `interface range vlan …`, les commandes `show` de ces fonctions et les filtres de
   sortie autres que `include`, `exclude`, `begin` et `count` (`| section`,

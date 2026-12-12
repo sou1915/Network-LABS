@@ -10,6 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from ...cli.grammar import Node, build
+from . import acl_trees as acl
 from . import dhcp_trees as dhcp
 from . import unsimulated as more
 from .filters import add_modifiers
@@ -310,12 +311,13 @@ def trees(kind: str) -> dict[str, Node]:
     """The tree of each mode, for a 'router' or a 'switch'."""
     switch = kind == 'switch'
     user = (USER_EXEC, more.EXEC)
-    user += (SWITCH_EXEC, more.SWITCH_EXEC) if switch else (more.ROUTER_EXEC, dhcp.EXEC)
+    user += ((SWITCH_EXEC, more.SWITCH_EXEC) if switch
+             else (more.ROUTER_EXEC, dhcp.EXEC, acl.EXEC))
     privileged = user + (PRIVILEGED_EXEC, more.PRIVILEGED)
-    privileged += (SWITCH_PRIVILEGED,) if switch else (dhcp.PRIVILEGED,)
+    privileged += (SWITCH_PRIVILEGED,) if switch else (dhcp.PRIVILEGED, acl.PRIVILEGED)
     config = (CONFIG, more.CONFIG)
     config += ((SWITCH_CONFIG, more.SWITCH_CONFIG) if switch
-               else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL))
+               else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL, acl.CONFIG))
     found = {
         'user': build(*user),
         'enable': build(*privileged),

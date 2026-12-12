@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from ...devices.dhcp_server import DEFAULT_LEASE
 from ...devices.switch import ALL_VLANS
+from .acl_commands import config_lines as acl_lines
 from .system import DEFAULT_TIMEOUT
 from .vlans import format_vlans
 
@@ -42,6 +43,7 @@ def config_text(system) -> str:
     for block in _interfaces(system):
         lines += block + ['!']
     lines += _section(_routes(device))
+    lines += _section(acl_lines(device))
     if settings.banner_motd is not None:
         lines += [f'banner motd ^C{settings.banner_motd}^C', '!']
     lines += _lines(settings) + ['!', 'end']

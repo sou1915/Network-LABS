@@ -7,6 +7,7 @@ from ipaddress import IPv4Interface
 
 from ..engine.port import Port
 from ..net.mac import MacPool
+from .acl import StandardAcl
 from .base import Device
 from .catalogue import Model
 from .dhcp_server import DhcpServer
@@ -47,6 +48,7 @@ class Router(Device):
             port.shutdown = True
             self.stack.add_interface(Interface(port.name, port.mac, _up(port), port.send))
         self.dhcp = DhcpServer(self)
+        self.acls: dict[str, StandardAcl] = {}  # by number: '1', '1300'
 
     def interface(self, name: str) -> Interface:
         return self.stack.interfaces[name]
@@ -102,6 +104,7 @@ class Router(Device):
         self.stack.arp.clear()
         self.stack.changed()
         self.dhcp.reset()
+        self.acls.clear()
         self.hostname = self.model.hostname
 
     def receive(self, frame, port: Port) -> None:

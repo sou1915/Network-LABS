@@ -18,6 +18,8 @@ LAB_TEXTS = {
     'dhcp_mask': 'ce labo ne prend pas « {mask} » comme masque ; la réponse du vrai routeur '
                  'n’est pas connue.',
     'dhcp_hostname': 'ce labo ne résout pas les noms (« {name} ») : tapez une adresse IP.',
+    'acl_remark': 'ce labo ne prend pas une remarque de plus de {limit} caractères ; la '
+                  'réponse du vrai routeur n’est pas connue.',
 }
 
 
