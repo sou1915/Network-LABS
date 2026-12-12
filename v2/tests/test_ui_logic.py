@@ -61,6 +61,11 @@ SAMPLE_DATA = {
     'dhcp.no-answer': {},
     'dhcp.refused': {},
     'dhcp.lease-ended': {},
+    'nat.out': {'local': IPv4Address('192.168.1.10'), 'translated': IPv4Address('203.0.113.2')},
+    'nat.in': {'translated': IPv4Address('203.0.113.2'), 'local': IPv4Address('192.168.1.10')},
+    'nat.exhausted': {'local': IPv4Address('192.168.1.12'), 'pool': 'PUBLIC'},
+    'nat.no-pool': {'pool': 'PUBLIC'},
+    'nat.no-address': {'interface': 'GigabitEthernet0/1'},
 }
 
 

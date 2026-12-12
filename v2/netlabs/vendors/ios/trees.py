@@ -12,6 +12,7 @@ from functools import lru_cache
 from ...cli.grammar import Node, build
 from . import acl_trees as acl
 from . import dhcp_trees as dhcp
+from . import nat_trees as nat
 from . import unsimulated as more
 from .filters import add_modifiers
 
@@ -312,12 +313,13 @@ def trees(kind: str) -> dict[str, Node]:
     switch = kind == 'switch'
     user = (USER_EXEC, more.EXEC)
     user += ((SWITCH_EXEC, more.SWITCH_EXEC) if switch
-             else (more.ROUTER_EXEC, dhcp.EXEC, acl.EXEC))
+             else (more.ROUTER_EXEC, dhcp.EXEC, acl.EXEC, nat.EXEC))
     privileged = user + (PRIVILEGED_EXEC, more.PRIVILEGED)
-    privileged += (SWITCH_PRIVILEGED,) if switch else (dhcp.PRIVILEGED, acl.PRIVILEGED)
+    privileged += ((SWITCH_PRIVILEGED,) if switch
+                   else (dhcp.PRIVILEGED, acl.PRIVILEGED, nat.PRIVILEGED))
     config = (CONFIG, more.CONFIG)
     config += ((SWITCH_CONFIG, more.SWITCH_CONFIG) if switch
-               else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL, acl.CONFIG))
+               else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL, acl.CONFIG, nat.CONFIG))
     found = {
         'user': build(*user),
         'enable': build(*privileged),
@@ -331,8 +333,10 @@ def trees(kind: str) -> dict[str, Node]:
         found['if-svi'] = build(INTERFACE_COMMON, IP_ADDRESS)
         found['vlan'] = build(VLAN)
     else:
-        found['if-router'] = build(INTERFACE_COMMON, IP_ADDRESS, DUPLEX_SPEED, more.INTERFACE)
-        found['subif'] = build(INTERFACE_COMMON, IP_ADDRESS, SUBINTERFACE, more.INTERFACE)
+        found['if-router'] = build(INTERFACE_COMMON, IP_ADDRESS, DUPLEX_SPEED, more.INTERFACE,
+                                   nat.INTERFACE)
+        found['subif'] = build(INTERFACE_COMMON, IP_ADDRESS, SUBINTERFACE, more.INTERFACE,
+                               nat.INTERFACE)
         found['dhcp'] = build(dhcp.POOL, dhcp.POOL_MORE)
     found['if-range'] = found['if-switch' if switch else 'if-router']
     return found

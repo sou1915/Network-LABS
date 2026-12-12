@@ -73,8 +73,6 @@ show
   ip
     eigrp            IP-EIGRP show commands
       ...                                                            -> not_simulated
-    nat              IP NAT information
-      ...                                                            -> not_simulated
     ospf             OSPF information                                -> not_simulated
       ...                                                            -> not_simulated
     rip              IP RIP show commands
@@ -187,9 +185,6 @@ no
 '''
 
 ROUTER_CONFIG = '''
-ip
-  nat                NAT configuration commands
-    ...                                                              -> not_simulated
 ipv6                 Global IPv6 configuration commands
   ...                                                                -> not_simulated
 router               Enable a routing process
@@ -201,9 +196,6 @@ router               Enable a routing process
     ...                                                              -> not_simulated
   rip                Routing Information Protocol (RIP)              -> not_simulated
 no
-  ip
-    nat              NAT configuration commands
-      ...                                                            -> not_simulated
   ipv6               Global IPv6 configuration commands
     ...                                                              -> not_simulated
   router             Enable a routing process
@@ -242,8 +234,6 @@ ip
     ...                                                              -> not_simulated
   helper-address     Specify a destination address for UDP broadcasts
     ...                                                              -> not_simulated
-  nat                NAT interface commands
-    ...                                                              -> not_simulated
   ospf               OSPF interface commands
     ...                                                              -> not_simulated
 ipv6                 IPv6 interface subcommands
@@ -259,8 +249,6 @@ no
     access-group     Specify access control for packets
       ...                                                            -> not_simulated
     helper-address   Specify a destination address for UDP broadcasts  -> not_simulated
-      ...                                                            -> not_simulated
-    nat              NAT interface commands
       ...                                                            -> not_simulated
     ospf             OSPF interface commands
       ...                                                            -> not_simulated

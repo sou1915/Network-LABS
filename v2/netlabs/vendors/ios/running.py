@@ -9,6 +9,8 @@ from __future__ import annotations
 from ...devices.dhcp_server import DEFAULT_LEASE
 from ...devices.switch import ALL_VLANS
 from .acl_commands import config_lines as acl_lines
+from .nat_commands import global_lines as nat_lines
+from .nat_commands import interface_lines as nat_interface
 from .system import DEFAULT_TIMEOUT
 from .vlans import format_vlans
 
@@ -42,7 +44,7 @@ def config_text(system) -> str:
         lines += ['no ip domain lookup', '!']
     for block in _interfaces(system):
         lines += block + ['!']
-    lines += _section(_routes(device))
+    lines += _section(nat_lines(device) + _routes(device))
     lines += _section(acl_lines(device))
     if settings.banner_motd is not None:
         lines += [f'banner motd ^C{settings.banner_motd}^C', '!']
@@ -133,6 +135,7 @@ def _description(system, name: str) -> list[str]:
 def _router_port(system, name: str) -> list[str]:
     settings = system.settings
     lines = [f'interface {name}'] + _description(system, name) + [_address(system, name)]
+    lines += nat_interface(system, name)
     if system.device.ports[name].shutdown:
         lines.append(' shutdown')
     lines.append(f' duplex {settings.duplex.get(name, "auto")}')
@@ -146,6 +149,7 @@ def _subinterface(system, sub) -> list[str]:
         native = ' native' if sub.native else ''
         lines.append(f' encapsulation dot1Q {sub.vlan}{native}')
     lines.append(_address(system, sub.name))
+    lines += nat_interface(system, sub.name)
     if sub.shutdown:
         lines.append(' shutdown')
     return lines

@@ -13,6 +13,7 @@ from .catalogue import Model
 from .dhcp_server import DhcpServer
 from .host import AddressError, check_host_address
 from .ipstack import IOS_ROUTER, Interface, IpStack
+from .nat import Nat
 
 
 class Subinterface:
@@ -49,6 +50,8 @@ class Router(Device):
             self.stack.add_interface(Interface(port.name, port.mac, _up(port), port.send))
         self.dhcp = DhcpServer(self)
         self.acls: dict[str, StandardAcl] = {}  # by number: '1', '1300'
+        self.nat = Nat(self)
+        self.stack.translator = self.nat
 
     def interface(self, name: str) -> Interface:
         return self.stack.interfaces[name]
@@ -80,6 +83,7 @@ class Router(Device):
     def remove_subinterface(self, name: str) -> None:
         sub = self.subinterfaces.pop(name)
         del self.stack.interfaces[name]
+        self.nat.roles.pop(name, None)
         self.stack.arp.forget_interface(sub.name)
         self.stack.changed()
 
@@ -105,6 +109,7 @@ class Router(Device):
         self.stack.changed()
         self.dhcp.reset()
         self.acls.clear()
+        self.nat.reset()
         self.hostname = self.model.hostname
 
     def receive(self, frame, port: Port) -> None:

@@ -79,6 +79,7 @@ class IpStack:
         self.gateway: IPv4Address | None = None
         self.listeners: list[Listener] = []
         self.udp: dict[int, Callable[[Ipv4, Interface], None]] = {}
+        self.translator = None  # a router's NAT (devices/nat.py)
         self._table: routing.RoutingTable | None = None
         self._ident = 0
         self._last_unreachable: int | None = None
@@ -214,7 +215,7 @@ class IpStack:
     def _arp_in(self, arp: Arp, interface: Interface) -> None:
         if interface.address is None:
             return
-        mine = arp.target_ip == interface.address.ip
+        mine = arp.target_ip == interface.address.ip or self._alias(arp.target_ip, interface)
         answer = arp.op == ARP_REQUEST and (mine or self._proxies(arp, interface))
         known = self.arp.get(arp.sender_ip)
         if (mine or answer or known is not None) and arp.sender_ip in interface.address.network:
@@ -227,6 +228,10 @@ class IpStack:
             reply = Arp(ARP_REPLY, interface.mac, arp.target_ip, arp.sender_mac, arp.sender_ip)
             interface.send(arp.sender_mac, ETHERTYPE_ARP, reply)
             self.note('arp.reply', ip=arp.target_ip, to=arp.sender_ip, proxy=not mine)
+
+    def _alias(self, ip: IPv4Address, interface: Interface) -> bool:
+        """An inside global address of the router's NAT, in this interface's subnet."""
+        return self.translator is not None and self.translator.is_alias(ip, interface)
 
     def _proxies(self, arp: Arp, interface: Interface) -> bool:
         """Proxy ARP: the target is routed out of another interface."""
@@ -256,6 +261,8 @@ class IpStack:
         return isinstance(udp, Udp) and udp.dport == CLIENT_PORT and CLIENT_PORT in self.udp
 
     def _ip_in(self, packet: Ipv4, interface: Interface) -> None:
+        if self.translator is not None:
+            packet = self.translator.inbound(packet, interface)
         if self.owner(packet.dst) is not None:
             self._deliver(packet, interface)
         elif packet.dst in (BROADCAST_IP, interface.address.network.broadcast_address):
@@ -276,6 +283,10 @@ class IpStack:
             self._icmp_error(packet, ICMP_UNREACHABLE, UNREACHABLE_NET)
             return
         interface = self.interfaces[route.interface]
+        if self.translator is not None:
+            packet = self.translator.outbound(packet, inbound, interface)
+            if packet is None:
+                return
         self.note('ip.forward', dst=packet.dst, network=route.network, interface=interface.name,
                   next_hop=route.next_hop)
         self._output(replace(packet, ttl=packet.ttl - 1), route, interface)

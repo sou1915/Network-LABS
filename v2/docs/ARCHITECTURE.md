@@ -55,6 +55,11 @@ ne connaissent ni Tk ni les marques : on peut les tester sans écran.
   (DISCOVER, OFFER, REQUEST, ACK, RELEASE) avec les délais de la RFC 2131 :
   nouveaux essais, bail, T1 et T2. `ipconfig /renew` attend la fin de cet
   échange, que la simulation montre trame par trame.
+- NAT (IOS) : un paquet qui va d'une interface inside vers une outside voit sa
+  source traduite après le routage ; un paquet reçu sur une outside voit sa
+  destination traduite avant le routage. Une erreur ICMP est traduite avec le
+  paquet qu'elle cite : c'est ce qui fait marcher `tracert` derrière un NAT. Le
+  routeur répond à l'ARP pour ses adresses globales, comme le vrai.
 - **Temps réel** : l'horloge suit la montre. **Simulation** : l'élève avance
   événement par événement. C'est le même moteur.
 - Chaque décision d'un équipement émet une note (un code et des valeurs).

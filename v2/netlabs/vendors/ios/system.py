@@ -38,6 +38,7 @@ class IosSettings:
     duplex: dict = field(default_factory=dict)
     speed: dict = field(default_factory=dict)
     methods: dict = field(default_factory=dict)  # how each address was set: manual or NVRAM
+    reassembly: set = field(default_factory=set)  # interfaces with ip virtual-reassembly in
     password_encryption: bool = False
     enable_secret: str | None = None  # the type 5 text
     enable_password: str | None = None

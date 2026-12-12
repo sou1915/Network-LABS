@@ -71,13 +71,23 @@ NOTES = {
                     'recommence.',
     'dhcp.lease-ended': '{device} : son bail DHCP est fini ; il perd son adresse et en '
                         'redemande une.',
+    # NAT on the router
+    'nat.out': '{device} remplace l’adresse source {local} par {translated} (NAT : le paquet '
+               'sort par une interface « outside »).',
+    'nat.in': '{device} remplace l’adresse de destination {translated} par {local} (NAT : '
+              'le paquet entre par une interface « outside »).',
+    'nat.exhausted': '{device} n’a plus d’adresse ni de port libre pour {local} ({pool}) : il '
+                     'jette le paquet.',
+    'nat.no-pool': '{device} jette le paquet : le pool NAT {pool} n’existe pas.',
+    'nat.no-address': '{device} jette le paquet : {interface}, dont la règle NAT prend '
+                      'l’adresse, n’en a pas.',
 }
 
 # Decisions that end a frame's trip: the simulation marks the device with a red cross.
 DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.no-address',
                    'ip.ttl-expired', 'switch.filter', 'switch.loop', 'switch.wrong-vlan',
                    'router.no-interface', 'nic.tagged', 'nic.not-mine', 'dhcp.no-pool',
-                   'dhcp.exhausted'})
+                   'dhcp.exhausted', 'nat.exhausted', 'nat.no-pool', 'nat.no-address'})
 
 UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'hôte injoignable',
                p.UNREACHABLE_PROTOCOL: 'protocole injoignable',
