@@ -202,6 +202,8 @@ LAB_TEXTS = {
     'option_unknown': 'l’option « {word} » n’est pas simulée.',
     'one_target': 'une seule destination à la fois (« {first} » puis « {second} »).',
     'icmp_code': 'destination inaccessible (ICMP code {code}).',
+    'icmp_admin': '{source} refuse ce paquet (liste d’accès : ICMP code 13) ; ce que '
+                  'Windows affiche ici n’est pas encore vérifié.',
     'no_route': 'ce PC n’a pas de route vers {target} (passerelle par défaut ?).',
     # what a French Windows prints here is not known (docs/FIDELITY.md)
     'renew_failed': 'aucun serveur DHCP n’a répondu à la carte {name}' + UNCHECKED,

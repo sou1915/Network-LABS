@@ -210,6 +210,25 @@ def vxlan() -> Project:
     return project
 
 
+def acl() -> Project:
+    project = Project()
+    project.notes = ('R1 filtre le trafic : sa liste d’accès 110, en entrée de '
+                     'GigabitEthernet0/0, refuse les ping de PC3 vers le réseau 192.168.2.0.\n'
+                     'Depuis PC1 puis PC3 : ping 192.168.2.10.\n'
+                     'Sur R1 : show access-lists, show running-config.')
+    _two_networks(project)
+    pc(project, 'PC3', (80, 380), '192.168.1.11/24', '192.168.1.1')
+    cable(project, 'PC3', 'Ethernet', 'SW1', 'FastEthernet0/2')
+    typed(project, 'R1', 'hostname R1',
+          'access-list 110 remark PC3 ne doit pas pinguer le reseau 192.168.2.0',
+          'access-list 110 deny icmp host 192.168.1.11 192.168.2.0 0.0.0.255 echo',
+          'access-list 110 permit ip any any', 'interface GigabitEthernet0/0',
+          'ip address 192.168.1.1 255.255.255.0', 'ip access-group 110 in', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 192.168.2.1 255.255.255.0',
+          'no shutdown')
+    return project
+
+
 SAMPLES = {
     '01-deux-pc.netlab': two_pcs,
     '02-deux-reseaux.netlab': two_networks,
@@ -218,6 +237,7 @@ SAMPLES = {
     '05-dhcp.netlab': dhcp,
     '06-internet.netlab': internet,
     '07-vxlan.netlab': vxlan,
+    '08-acl.netlab': acl,
 }
 
 

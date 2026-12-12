@@ -230,8 +230,6 @@ bandwidth            Set bandwidth informational parameter
 cdp                  CDP interface subcommands
   ...                                                                -> not_simulated
 ip
-  access-group       Specify access control for packets
-    ...                                                              -> not_simulated
   helper-address     Specify a destination address for UDP broadcasts
     ...                                                              -> not_simulated
   ospf               OSPF interface commands
@@ -246,8 +244,6 @@ no
   cdp                CDP interface subcommands
     ...                                                              -> not_simulated
   ip
-    access-group     Specify access control for packets
-      ...                                                            -> not_simulated
     helper-address   Specify a destination address for UDP broadcasts  -> not_simulated
       ...                                                            -> not_simulated
     ospf             OSPF interface commands

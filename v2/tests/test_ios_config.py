@@ -13,11 +13,17 @@ from netlabs.vendors.ios.trees import trees
 INVALID = "% Invalid input detected at '^' marker."
 
 
-def _actions(node: Node):
+def _actions(node: Node, seen: set[int] | None = None):
+    """Every action under NODE. Trees built in code share nodes (cli/grammar.py): each node
+    is seen once, or an extended access list alone would take millions of paths."""
+    seen = set() if seen is None else seen
+    if id(node) in seen:
+        return
+    seen.add(id(node))
     if node.action is not None:
         yield node.action
     for child in node.children:
-        yield from _actions(child)
+        yield from _actions(child, seen)
 
 
 def _body(console: Console) -> str:

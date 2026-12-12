@@ -14,6 +14,7 @@ from ...cli.job import OutputJob
 from ...cli.reply import Reply
 from ...devices.apps import Ping, Traceroute
 from ...engine.scheduler import MILLISECOND, SECOND
+from ...net.packets import UNREACHABLE_ADMIN
 from .commands import lab
 from .text import lab_line
 
@@ -141,9 +142,16 @@ def ping_line(text: dict, probe, size: int) -> str:
     if outcome in ('unreachable', 'host-unreachable'):
         key = UNREACHABLE.get(probe.code)
         if key is None:
-            return lab_line('icmp_code', code=probe.code)
+            return unknown_code(probe)
         return text['from'].format(source=probe.source, message=text[key])
     return text['timed_out']
+
+
+def unknown_code(probe) -> str:
+    """An unreachable whose words on Windows are not known: the lab says what came back."""
+    if probe.code == UNREACHABLE_ADMIN:
+        return lab_line('icmp_admin', source=probe.source)
+    return lab_line('icmp_code', code=probe.code)
 
 
 def statistics(text: dict, target: str, probes) -> list[str]:
@@ -186,7 +194,7 @@ def tracert(session, args):
             if probe.outcome == 'no-route':
                 out.put(lab_line('no_route', target=target))
             elif key is None:
-                out.put(lab_line('icmp_code', code=probe.code))
+                out.put(unknown_code(probe))
             else:
                 report = text['reports'].format(source=probe.source, message=text[key])
                 if first:

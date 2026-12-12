@@ -67,6 +67,8 @@ SAMPLE_DATA = {
     'nat.no-pool': {'pool': 'PUBLIC'},
     'nat.no-address': {'interface': 'GigabitEthernet0/1'},
     'ip.loopback': {'dst': IPv4Address('172.16.1.5'), 'interface': 'Loopback1'},
+    'acl.deny': {'acl': '101', 'interface': 'GigabitEthernet0/0', 'direction': 'in',
+                 'src': IPv4Address('192.168.1.10'), 'dst': IPv4Address('192.168.2.10')},
     'bridge.learn': {'mac': Mac(0xE04C000001), 'domain': 10, 'where': 'GigabitEthernet2.EFP1'},
     'bridge.forward': {'dst': Mac(0xE04C000002), 'where': 'VTEP 2.2.2.2 (VNI 6001)'},
     'bridge.flood': {'dst': Mac(0xE04C000002), 'domain': 10, 'ports': ['VTEP 2.2.2.2']},
