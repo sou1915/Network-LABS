@@ -39,7 +39,7 @@ def no_shutdown(session, parsed):
 
 def _shut(session, value: bool) -> None:
     device, name = session.device, session.target
-    if session.mode in ('if-router', 'if-switch'):
+    if name in device.ports:
         device.ports[name].shutdown = value
         return
     if session.mode == 'subif':

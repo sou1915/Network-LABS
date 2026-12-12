@@ -4,8 +4,9 @@ Un simulateur de réseau pour apprendre : on pose des routeurs, des switches et
 des PC, on les relie, on les configure comme les vrais (CLI Cisco IOS, invite de
 commandes Windows) et on regarde les trames passer, une par une.
 
-- **Fidèle** : les appareils répondent avec les mots des vrais. Les sources sont
-  dans [docs/FIDELITY.md](docs/FIDELITY.md).
+- **Fidèle** : les appareils répondent avec les mots des vrais. Ce que le labo
+  ne simule pas (OSPF, ACL, `show version`…), c'est lui qui le dit, en français :
+  « Network LABS : … ». Les sources sont dans [docs/FIDELITY.md](docs/FIDELITY.md).
 - **Partout** : Windows, macOS et Linux. Python 3.10 ou plus récent, rien
   d'autre à installer.
 - **Simple** : une palette, des câbles, un double-clic pour configurer.

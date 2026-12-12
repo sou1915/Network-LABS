@@ -4,19 +4,24 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from ...cli.grammar import MORE
 from ...cli.parser import CliError, complete, completions, help_rows, parse
 from ...cli.reply import Question, Reply
 from .handlers import HANDLERS
+from .text import lab_line
 from .trees import trees
 
 PROMPTS = {
     'user': '>', 'enable': '#', 'config': '(config)#', 'if-router': '(config-if)#',
     'if-switch': '(config-if)#', 'if-svi': '(config-if)#', 'subif': '(config-subif)#',
-    'vlan': '(config-vlan)#', 'line': '(config-line)#',
+    'if-range': '(config-if-range)#', 'vlan': '(config-vlan)#', 'line': '(config-line)#',
 }
 INVALID = "% Invalid input detected at '^' marker."
-PRIVILEGED_ONLY = ('clear', 'configure', 'copy', 'erase', 'reload', 'write')
+PRIVILEGED_ONLY = ('clear', 'clock', 'configure', 'copy', 'debug', 'erase', 'reload', 'undebug',
+                   'write')
+SCREEN_LENGTH = 24  # lines on a screen when `terminal length` is not set
 UNCHANGED = ('do', 'end', 'exit_mode')  # configuration commands that change nothing
+ONCE = ('do', 'exit_mode', 'not_simulated')  # in interface range mode: not once per port
 
 
 class IosSession:
@@ -32,6 +37,7 @@ class IosSession:
         self.history: list[str] = []
         self.pending_log: list[str] = []
         self.question: Question | None = None
+        self.length: int | None = None  # `terminal length`, for this session only
         self.trees = trees(self.device.kind)
         system.sessions.append(self)
 
@@ -49,6 +55,11 @@ class IosSession:
         """Whether the line being typed must not be shown (a password)."""
         return self.question is not None and self.question.hidden
 
+    @property
+    def page_length(self) -> int:
+        """Lines on a screen: a longer output stops with --More-- (0: it never stops)."""
+        return SCREEN_LENGTH if self.length is None else self.length
+
     def take_log(self) -> list[str]:
         lines, self.pending_log = self.pending_log, []
         return lines
@@ -60,7 +71,7 @@ class IosSession:
     def start(self) -> Reply:
         """The console after Return: user EXEC again, the banner, then the login if asked."""
         from .exec_commands import greeting
-        self.mode, self.target, self.question = 'user', None, None
+        self.mode, self.target, self.question, self.length = 'user', None, None, None
         return greeting(self)
 
     def ctrl_z(self) -> Reply:
@@ -108,11 +119,29 @@ class IosSession:
 
     def _call(self, parsed, configuring: bool) -> Reply:
         action = parsed.node.action
-        reply = _reply(HANDLERS[action](self, parsed))
+        if self.mode == 'if-range' and action not in ONCE:
+            reply = self._on_each_port(action, parsed)
+        else:
+            reply = _reply(HANDLERS[action](self, parsed))
         if configuring and not reply.failed and action not in UNCHANGED:
             self.system.changed()
         self.system.refresh()
         return reply
+
+    def _on_each_port(self, action: str, parsed) -> Reply:
+        """A command typed in interface range mode, run on each port as in its own interface
+        mode. What the ports print is shown once."""
+        ports, texts, failed = self.target, [], False
+        try:
+            for port in ports:
+                self.target = port
+                reply = _reply(HANDLERS[action](self, parsed))
+                failed = failed or reply.failed
+                if reply.text and reply.text not in texts:
+                    texts.append(reply.text)
+        finally:
+            self.target = ports
+        return Reply('\n'.join(texts), failed=failed)
 
     # ---- errors ----
 
@@ -145,13 +174,30 @@ class IosSession:
         tree, line, offset = self._help_target(line)
         try:
             if line and not line[-1].isspace():
-                words = completions(tree, line, self.system.names)
-                return '  '.join(words) + '  ' if words else '% Unrecognized command'
+                return self._words(completions(tree, line, self.system.names))
             rows = help_rows(tree, line, self.system.names)
         except CliError as error:
             return self.error(error, line, offset)
-        width = max(len(token) for token, _ in rows) if rows else 0
-        return '\n'.join(f'  {token:<{width}}  {text}'.rstrip() for token, text in rows)
+        shown = [row for row in rows if row[0] != MORE]
+        width = max((len(token) for token, _ in shown), default=0)
+        lines = [f'  {token:<{width}}  {text}'.rstrip() for token, text in shown]
+        return '\n'.join(lines + self._more(len(shown) < len(rows), bool(shown)))
+
+    def _words(self, words: list[str]) -> str:
+        """`?` right after a word: the keywords it starts."""
+        known = [word for word in words if word != MORE]
+        if not words:
+            return '% Unrecognized command'
+        lines = ['  '.join(known) + '  '] if known else []
+        return '\n'.join(lines + self._more(len(known) < len(words), bool(known)))
+
+    def _more(self, more: bool, listed: bool) -> list[str]:
+        """The lab's line where the real device would list more than the lab knows."""
+        if not more:
+            return []
+        if listed:
+            return [lab_line('help_more', kind=self.device.kind)]
+        return [lab_line('help_unknown')]
 
     def complete(self, line: str) -> str:
         tree, rest, offset = self._help_target(line)

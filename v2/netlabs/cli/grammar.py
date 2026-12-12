@@ -11,6 +11,10 @@ the command can end there. Tokens are keywords (lower case) or values:
 A.B.C.D, WORD, LINE (the rest of the line), <lo-hi> (a number), INTERFACE.
 A value can be named for its handler: A.B.C.D=mask. A long line may put its
 `-> handler` alone on the next line.
+
+`...` stands for the words a real device takes there and the lab does not
+simulate: it takes the rest of the line, like LINE, and `?` says that the
+real device offers more choices than the ones listed.
 """
 
 from __future__ import annotations
@@ -52,7 +56,7 @@ class Node:
         """Whether WORD is a value this (non-keyword) node takes."""
         if self.token == 'A.B.C.D':
             return is_ipv4(word)
-        if self.token in ('WORD', 'LINE'):
+        if self.token in ('WORD', 'LINE', MORE):
             return True
         bounds = _RANGE.fullmatch(self.token)
         if bounds:
@@ -60,7 +64,8 @@ class Node:
         return False
 
 
-VALUES = ('A.B.C.D', 'WORD', 'LINE', 'INTERFACE')
+MORE = '...'  # what a real device takes there, not simulated (see the module's text)
+VALUES = ('A.B.C.D', 'WORD', 'LINE', 'INTERFACE', MORE)
 
 
 def is_ipv4(word: str) -> bool:

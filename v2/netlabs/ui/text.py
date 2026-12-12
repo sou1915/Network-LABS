@@ -47,7 +47,9 @@ TABS = {'cli': 'CLI', 'config': 'Configuration', 'ip': 'Configuration IP',
         'cmd': 'Invite de commandes'}
 CMD_CLOSED = 'L’invite de commandes est fermée (commande exit).'
 CMD_OPEN = 'Ouvrir l’invite de commandes'
-ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6, puis X',
+ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6, puis X\n'
+                     'À « --More-- » : Espace = écran suivant, Entrée = ligne suivante, '
+                     'autre touche = arrêter',
               'windows': 'Interrompre une commande : Ctrl+C'}
 
 PC = {

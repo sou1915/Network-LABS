@@ -26,9 +26,17 @@ class ExecTest(unittest.TestCase):
 
     def test_question_mark_lists_the_commands(self):
         self.assertEqual(self.r1.session.help('show ip '), '\n'.join([
-            '  arp        IP ARP table',
-            '  interface  IP interface status and configuration',
-            '  route      IP routing table',
+            '  access-lists  List IP access lists',
+            '  arp           IP ARP table',
+            '  dhcp          Show items in the DHCP database',
+            '  eigrp         IP-EIGRP show commands',
+            '  interface     IP interface status and configuration',
+            '  nat           IP NAT information',
+            '  ospf          OSPF information',
+            '  protocols     IP routing protocol process parameters and statistics',
+            '  rip           IP RIP show commands',
+            '  route         IP routing table',
+            '  ssh           Information on SSH',
         ]))
         self.assertEqual(self.r1.session.help('sh'), 'show  ')
         self.assertEqual(self.r1.session.help('xyz'), '% Unrecognized command')
@@ -186,3 +194,19 @@ class ExecTest(unittest.TestCase):
     def test_show_clock_counts_from_the_boot(self):
         self.lab.run(3725.5)
         self.assertEqual(self.r1.type('show clock'), '*01:02:05.500 UTC Mon Mar 1 1993')
+
+    def test_terminal_length_for_this_session(self):
+        session = self.r1.session
+        self.assertEqual(session.page_length, 24)
+        self.assertEqual(self.r1.type('terminal length 0'), '')
+        self.assertEqual(session.page_length, 0)
+        self.assertEqual(self.r1.type('term len 40'), '')
+        self.assertEqual(session.page_length, 40)
+        self.assertEqual(self.r1.type('terminal length 513'),
+                         ' ' * 23 + "^\n% Invalid input detected at '^' marker.")
+        self.assertEqual(self.r1.type('terminal length'), '% Incomplete command.')
+        self.assertEqual(session.help('terminal length '),
+                         '  <0-512>  Number of lines on screen (0 for no pausing)')
+        self.assertIn('ne simule pas « terminal width 100 »', self.r1.type('terminal width 100'))
+        session.start()  # a new session after `exit`
+        self.assertEqual(session.page_length, 24)

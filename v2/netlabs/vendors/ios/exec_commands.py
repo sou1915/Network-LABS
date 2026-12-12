@@ -154,6 +154,11 @@ def _milliseconds(probe) -> int:
 
 
 @command
+def terminal_length(session, parsed):
+    session.length = parsed.args['lines']
+
+
+@command
 def traceroute(session, parsed):
     target = parsed.args['target']
     if not is_ipv4(target):

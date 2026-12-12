@@ -8,7 +8,9 @@ decides what a line does; this widget only shows it:
 - a command that prints over time (ping) has a job: its text is added as the lab runs, and
   the prompt comes back when it is done;
 - IOS console messages cut in where they come; with `logging synchronous` they wait for the
-  command's output to end, and the prompt and the typed text are printed again after them.
+  command's output to end, and the prompt and the typed text are printed again after them;
+- on IOS, an output longer than the screen stops at --More-- (see pager.py); console
+  messages wait for its end.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from . import theme
+from .pager import MORE, Pager
 
 CONTROL = 0x0004
 HISTORY = {'ios': 10, 'windows': 50}  # IOS: terminal history size 10; cmd: doskey's 50
@@ -61,6 +64,7 @@ class Terminal(ttk.Frame):
         self.job = None  # a command still printing (ping)
         self.waiting = False  # IOS: the session ended, Return starts a new one
         self.escape = False  # IOS: Ctrl+Shift+6 stopped a command; an X may follow
+        self.pager: Pager | None = None  # IOS: an output stopped at --More--
         self.typeahead: list[str] = []  # pasted text waiting for a command to finish
         self.recall: dict[str, list[str]] = {}
         self.position: int | None = None
@@ -79,7 +83,7 @@ class Terminal(ttk.Frame):
                 self._append('\n')
                 self._prompt()
                 self._continue()
-        if self.job is None or not self._synchronous():  # synchronous: after the output
+        if self.pager is None and (self.job is None or not self._synchronous()):
             lines = self.session.take_log()
             if lines:
                 self._log(lines)
@@ -126,6 +130,9 @@ class Terminal(ttk.Frame):
         """What Enter printed, then the prompt (or wait for the running command)."""
         if reply.clear:
             self.text.delete('1.0', 'end')
+        if not reply.closed and reply.job is None:
+            self._page(reply.text, self._prompt)
+            return
         if reply.text:
             self._append(reply.text + '\n')
         if reply.closed:
@@ -134,11 +141,36 @@ class Terminal(ttk.Frame):
             elif self.on_closed is not None:
                 self.on_closed()
             return
-        if reply.job is not None:
-            self.job = reply.job
-            self.poll()
+        self.job = reply.job
+        self.poll()
+
+    def _page(self, text: str, then) -> None:
+        """TEXT, a screen at a time on IOS, then THEN (the prompt)."""
+        self.pager = Pager(text, getattr(self.session, 'page_length', 0), then)
+        self._append(self.pager.first())
+        self._paging()
+
+    def _paging(self) -> bool:
+        """--More--, or the end of the output and what comes after it: whether it ended."""
+        if not self.pager.done:
+            self._append(MORE)
+            return False
+        then, self.pager = self.pager.then, None
+        then()
+        return True
+
+    def _more_key(self, keysym: str, control: bool, typed: bool) -> None:
+        """A key at --More--. Ctrl+C on a selection still copies; Ctrl+V pastes after the
+        output; Shift alone does nothing."""
+        key = keysym.lower()
+        if control and (key == 'v' or key == 'c' and self.text.tag_ranges('sel')):
+            self._control(key)
             return
-        self._prompt()
+        if typed or control:
+            self.text.delete(f'end-1c - {len(MORE)} chars', 'end-1c')  # IOS erases it
+            self._append(self.pager.key('' if control else keysym))
+            if self._paging():
+                self._continue()  # what was pasted meanwhile
 
     def _log(self, lines: list[str]) -> None:
         """Console messages. They go on their own lines; with `logging synchronous` IOS
@@ -170,7 +202,9 @@ class Terminal(ttk.Frame):
         escape, self.escape = self.escape, False
         if escape and not control and keysym in ('x', 'X'):
             return 'break'  # the end of the escape sequence Ctrl+^ X
-        if control:
+        if self.pager is not None:
+            self._more_key(keysym, control, bool(event.char) or keysym in EDIT_KEYS)
+        elif control:
             self._control(keysym.lower())
         elif self.job is not None or self.waiting:
             if keysym in ('Return', 'KP_Enter') and self.waiting:
@@ -277,7 +311,7 @@ class Terminal(ttk.Frame):
 
     def _continue(self) -> None:
         """Type what was pasted, one line at a time, while no command is printing."""
-        while self.typeahead and self.job is None:
+        while self.typeahead and self.job is None and self.pager is None:
             piece = self.typeahead.pop(0)
             if piece.endswith('\n'):
                 self._insert(piece[:-1])
@@ -305,8 +339,7 @@ class Terminal(ttk.Frame):
         self.line, self.carried = self.carried + self.line, ''
         self.cursor = len(self.line)
         self.text.insert('end-1c', '?\n')
-        self._append(self.session.help(self.line) + '\n')
-        self._prompt()
+        self._page(self.session.help(self.line), self._prompt)
 
     def _complete(self) -> None:
         line = self.carried + self.line

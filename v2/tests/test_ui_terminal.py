@@ -190,6 +190,78 @@ class IosConsoleTest(ConsoleCase):
         self.assertTrue(self.screen().endswith('Router>'))
 
 
+class MoreTest(ConsoleCase):
+    """--More-- when an output is longer than the screen (terminal length, 24 lines)."""
+
+    def setUp(self):
+        self.open('SW1', IosSystem)
+        self.console.type('enable\n')
+
+    def shown(self, command: str = 'Switch#show running-config') -> list[str]:
+        """The lines printed after COMMAND."""
+        screen = self.screen()
+        return screen[screen.rindex(command):].split('\n')[1:]
+
+    def test_space_shows_a_screen_return_a_line(self):
+        self.keys.enter('show running-config')
+        self.assertEqual(len(self.shown()), 24)  # 23 lines, then --More--
+        self.assertEqual(self.shown()[-1], ' --More-- ')
+        self.keys.press('Return')
+        self.assertEqual(len(self.shown()), 25)
+        self.keys.press('space', ' ')
+        self.assertEqual(len(self.shown()), 48)
+        while self.console.pager is not None:
+            self.keys.press('space', ' ')
+        self.assertNotIn('--More--', self.screen())  # erased as the output goes on
+        self.assertEqual(self.shown()[-2:], ['end', 'Switch#'])
+        other = self.system.session()
+        other.execute('enable')
+        self.assertEqual('\n'.join(self.shown()[:-1]), other.execute('show running-config').text)
+
+    def test_another_key_drops_the_rest(self):
+        self.keys.enter('show running-config')
+        self.keys.press('Shift_L')  # alone, it is no key for the console
+        self.assertIsNotNone(self.console.pager)
+        self.keys.write('q')
+        self.assertEqual(len(self.shown()), 24)
+        self.assertTrue(self.screen().endswith('\nSwitch#'))
+        self.keys.enter('show running-config')
+        self.keys.press('c', control=True)
+        self.assertTrue(self.screen().endswith('\nSwitch#'))
+
+    def test_terminal_length(self):
+        self.keys.enter('terminal length 10')
+        self.keys.enter('show running-config')
+        self.assertEqual(len(self.shown()), 10)
+        self.keys.write('q')
+        self.keys.enter('terminal length 0')
+        self.keys.enter('show running-config')
+        self.assertIsNone(self.console.pager)
+        self.assertEqual(self.shown()[-2:], ['end', 'Switch#'])
+        self.keys.enter('exit')
+        self.keys.press('Return')  # a new session: the default length again
+        self.assertEqual(self.console.session.page_length, 24)
+
+    def test_help_and_console_messages_wait(self):
+        self.console.type('configure terminal\ninterface fa0/2\nshutdown\nend\n')
+        self.keys.write('show ')
+        self.keys.press('question', '?')
+        self.assertTrue(self.screen().endswith('\n --More-- '))
+        self.run_lab(1)
+        self.assertNotIn('%LINK', self.screen())  # console messages wait for the end
+        self.keys.write('q')
+        self.assertTrue(self.screen().endswith('\nSwitch#show '))
+        self.run_lab(0.1)
+        self.assertIn('\nSwitch#show \n*Mar  1 00:00:00.000: %LINK-5-CHANGED', self.screen())
+
+    def test_pasted_lines_wait(self):
+        self.console.type('show running-config\nshow clock\n')
+        self.assertEqual(self.console.typeahead, ['show clock\n'])
+        self.keys.write('q')
+        self.assertEqual(self.console.typeahead, [])
+        self.assertIn('\nSwitch#show clock\n', self.screen())
+
+
 class CommandPromptTest(ConsoleCase):
 
     def setUp(self):
