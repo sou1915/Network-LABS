@@ -11,8 +11,10 @@ the command can end there. Tokens are keywords (lower case) or values:
 A.B.C.D, WORD, LINE (the rest of the line), <lo-hi> (a number), INTERFACE,
 HOST (a host name or an address: `?` shows it as "Hostname or A.B.C.D") and
 MASK (a dotted mask or /nn: "/nn or A.B.C.D").
-A value can be named for its handler: A.B.C.D=mask. A long line may put its
-`-> handler` alone on the next line.
+A value can be named for its handler: A.B.C.D=mask; so can a keyword, whose name then
+gives the keyword (tcp=protocol). A long line may put its `-> handler` alone on the next
+line. A tree built in code may share a node's children between several nodes, where every
+path goes on the same way (what follows a source address, whichever way it was typed).
 
 `...` stands for the words a real device takes there and the lab does not
 simulate: it takes the rest of the line, like LINE, and `?` says that the

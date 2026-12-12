@@ -227,7 +227,7 @@ class Nat:
             return self._extend(simple, packet, inside_is_source=True)
         for rule in self.rules:
             acl = self.router.acls.get(rule.acl)
-            if acl is not None and acl.permits(packet.src):
+            if acl is not None and acl.admits(packet):
                 return self._allocate(rule, packet)
         return None
 

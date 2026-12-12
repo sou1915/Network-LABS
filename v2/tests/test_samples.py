@@ -65,6 +65,10 @@ class SampleTest(unittest.TestCase):
         self.assertIn('reçus = 3, perdus = 1', ping(lab, 'PC1', '8.8.8.8'))
         lab = load(str(ROOT / 'labs/07-vxlan.netlab'))
         self.assertIn('reçus = 4, perdus = 0', ping(lab, 'PC1', '192.168.10.12'))
+        lab = load(str(ROOT / 'labs/08-acl.netlab'))
+        self.assertIn('Network LABS : 192.168.1.1 refuse ce paquet',
+                      ping(lab, 'PC3', '192.168.2.10'))
+        self.assertIn('reçus = 3, perdus = 1', ping(lab, 'PC1', '192.168.2.10'))
 
 
 if __name__ == '__main__':

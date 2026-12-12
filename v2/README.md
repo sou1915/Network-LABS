@@ -79,6 +79,24 @@ interface nve1
 entrer dans son paquet VXLAN (UDP 4789) et en sortir de l'autre côté. Les
 interfaces `Loopback` existent aussi sur le 2911.
 
+## Listes d'accès
+
+Sur les routeurs, les listes d'accès standard (1 à 99, 1300 à 1999) et étendues
+(100 à 199, 2000 à 2699) filtrent vraiment le trafic, une fois posées sur une
+interface par `ip access-group` :
+
+```
+access-list 110 deny icmp host 192.168.1.11 192.168.2.0 0.0.0.255 echo
+access-list 110 permit ip any any
+interface GigabitEthernet0/0
+ ip access-group 110 in
+```
+
+Un paquet refusé est jeté, et le routeur prévient l'expéditeur (ICMP
+« administratively prohibited ») : un ping depuis un routeur IOS affiche
+`U.U.U`, un traceroute `!A`. `show access-lists` compte les paquets de chaque
+entrée ; en mode simulation, on voit quelle liste a refusé quel paquet.
+
 ## Les labs d'exemple
 
 Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
@@ -92,6 +110,7 @@ Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
 | `05-dhcp.netlab` | Le routeur donne les adresses par DHCP : `ipconfig /all`, `/release`, `/renew`, `show ip dhcp binding` |
 | `06-internet.netlab` | Le labo relié au vrai Internet par du NAT : `ping 8.8.8.8`, `tracert 8.8.8.8`, `show ip nat translations` |
 | `07-vxlan.netlab` | Un même réseau sur deux sites, par VXLAN entre deux CSR1000V : `show nve peers`, `show bridge-domain` |
+| `08-acl.netlab` | Une liste d'accès étendue sur R1 : PC1 passe, PC3 est refusé ; `show access-lists` |
 
 Ils sont produits par `python tools/make_samples.py`, comme un élève les ferait :
 équipements, câbles, puis commandes tapées dans les consoles.

@@ -14,8 +14,8 @@ from ..net.dhcp import CLIENT_PORT
 from ..net.mac import BROADCAST, Mac
 from ..net.packets import (
     ARP_REPLY, ARP_REQUEST, ETHERTYPE_ARP, ETHERTYPE_IPV4, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST,
-    ICMP_TIME_EXCEEDED, ICMP_UNREACHABLE, PROTO_ICMP, UNREACHABLE_HOST, UNREACHABLE_NET,
-    UNREACHABLE_PORT, Arp, Frame, Icmp, Ipv4, Udp,
+    ICMP_TIME_EXCEEDED, ICMP_UNREACHABLE, PROTO_ICMP, UNREACHABLE_ADMIN, UNREACHABLE_HOST,
+    UNREACHABLE_NET, UNREACHABLE_PORT, Arp, Frame, Icmp, Ipv4, Udp,
 )
 from . import routing
 from .arp import ArpEntry, ArpTable
@@ -81,6 +81,7 @@ class IpStack:
         self.listeners: list[Listener] = []
         self.udp: dict[int, Callable[[Ipv4, Interface], None]] = {}
         self.translator = None  # a router's NAT (devices/nat.py)
+        self.filters = None  # a router's access lists on its interfaces (devices/acl.py)
         self.beyond: Callable[[Ipv4], None] | None = None  # where unrouted packets go (Internet)
         self._table: routing.RoutingTable | None = None
         self._ident = 0
@@ -275,6 +276,8 @@ class IpStack:
         return isinstance(udp, Udp) and udp.dport == CLIENT_PORT and CLIENT_PORT in self.udp
 
     def _ip_in(self, packet: Ipv4, interface: Interface) -> None:
+        if self._refused(packet, interface, 'in'):
+            return
         if self.translator is not None:
             packet = self.translator.inbound(packet, interface)
         if self.owner(packet.dst) is not None:
@@ -300,13 +303,28 @@ class IpStack:
             self._icmp_error(packet, ICMP_UNREACHABLE, UNREACHABLE_NET)
             return
         interface = self.interfaces[route.interface]
+        received = packet
         if self.translator is not None:
             packet = self.translator.outbound(packet, inbound, interface)
             if packet is None:
                 return
+        if self._refused(packet, interface, 'out', received):
+            return
         self.note('ip.forward', dst=packet.dst, network=route.network, interface=interface.name,
                   next_hop=route.next_hop)
         self._output(replace(packet, ttl=packet.ttl - 1), route, interface)
+
+    def _refused(self, packet: Ipv4, interface: Interface, direction: str,
+                 received: Ipv4 | None = None) -> bool:
+        """Whether the access list INTERFACE applies in DIRECTION denies PACKET: the router
+        drops it and tells the sender (about RECEIVED, the packet as it came before NAT)."""
+        acl = self.filters and self.filters.refusing(packet, interface.name, direction)
+        if not acl:
+            return False
+        self.note('acl.deny', acl=acl.name, interface=interface.name, direction=direction,
+                  src=packet.src, dst=packet.dst)
+        self._icmp_error(received or packet, ICMP_UNREACHABLE, UNREACHABLE_ADMIN)
+        return True
 
     def _deliver(self, packet: Ipv4, interface: Interface | None) -> None:
         payload = packet.payload
@@ -332,6 +350,8 @@ class IpStack:
         """Answer PACKET with an ICMP error, from the interface that leads back to its sender."""
         if isinstance(packet.payload, Icmp) and packet.payload.is_error:
             return
+        if packet.src.is_unspecified or packet.dst.is_multicast or self._broadcast(packet.dst):
+            return  # RFC 1812 (4.3.2.7): no error about a broadcast, nor to no one
         if kind == ICMP_UNREACHABLE and self._rate_limited():
             self.note('icmp.rate-limited', dst=packet.src)
             return
@@ -344,6 +364,11 @@ class IpStack:
         reply = Ipv4(interface.address.ip, packet.src, PROTO_ICMP, error, self.profile.ttl,
                      self.next_ident())
         self._output(reply, route, interface)
+
+    def _broadcast(self, ip: IPv4Address) -> bool:
+        return ip == BROADCAST_IP or any(
+            each.address is not None and each.address.network.prefixlen < 31
+            and ip == each.address.network.broadcast_address for each in self.interfaces.values())
 
     def _rate_limited(self) -> bool:
         interval = self.profile.unreachable_interval

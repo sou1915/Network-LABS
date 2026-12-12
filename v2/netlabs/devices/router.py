@@ -8,7 +8,7 @@ from ipaddress import IPv4Interface
 
 from ..engine.port import Port
 from ..net.mac import Mac, MacPool
-from .acl import StandardAcl
+from .acl import AccessGroups, AccessList
 from .base import Device
 from .bridging import Bridging
 from .catalogue import Model
@@ -72,7 +72,9 @@ class Router(Device):
             port.shutdown = True
             self.stack.add_interface(Interface(port.name, port.mac, _up(port), port.send))
         self.dhcp = DhcpServer(self)
-        self.acls: dict[str, StandardAcl] = {}  # by number: '1', '1300'
+        self.acls: dict[str, AccessList] = {}  # by number: '1', '1300', '101'
+        self.access_groups = AccessGroups(self.acls)
+        self.stack.filters = self.access_groups
         self.nat = Nat(self)
         self.stack.translator = self.nat
 
@@ -107,6 +109,7 @@ class Router(Device):
         sub = self.subinterfaces.pop(name)
         del self.stack.interfaces[name]
         self.nat.roles.pop(name, None)
+        self.access_groups.forget(name)
         self.stack.arp.forget_interface(sub.name)
         self.stack.changed()
 
@@ -121,6 +124,7 @@ class Router(Device):
         self.loopbacks.pop(name)
         del self.stack.interfaces[name]
         self.nat.roles.pop(name, None)
+        self.access_groups.forget(name)
         self.stack.changed()
 
     def set_encapsulation(self, name: str, vlan: int, native: bool = False) -> None:
@@ -149,6 +153,7 @@ class Router(Device):
         self.stack.changed()
         self.dhcp.reset()
         self.acls.clear()
+        self.access_groups.bound.clear()
         self.nat.reset()
         self.hostname = self.model.hostname
 

@@ -86,7 +86,7 @@ def dns_server(session, parsed):
 def _addresses(session, parsed, option: str):
     names = [value for value in parsed.values if not isinstance(value, IPv4Address)]
     if names:
-        return fail(lab_line('dhcp_hostname', name=names[0]))
+        return fail(lab_line('hostname', name=names[0]))
     session.target.options[option] = list(parsed.values)
 
 

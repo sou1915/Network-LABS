@@ -9,12 +9,18 @@ from ipaddress import IPv4Address, IPv4Interface
 
 from netlabs.devices.apps import Ping, Traceroute
 from netlabs.lab import Lab
+from netlabs.net.packets import PROTO_UDP, Ipv4, Udp
 from netlabs.world.probes import (EXCEEDED, REPLY, TIMEOUT, UNREACHABLE, Answer, Prober,
                                   Unsupported, World)
 
 
 def ip(text: str) -> IPv4Address:
     return IPv4Address(text)
+
+
+def datagram(src: str, dst: str = '10.9.9.9', sport: int = 1024, dport: int = 53) -> Ipv4:
+    """A UDP packet from SRC to DST, as an access list sees it."""
+    return Ipv4(ip(src), ip(dst), PROTO_UDP, Udp(sport, dport))
 
 
 def pc(lab: Lab, name: str, address: str, gateway: str | None = None):

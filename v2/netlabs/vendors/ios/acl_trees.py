@@ -1,4 +1,5 @@
-"""Standard IP access lists on an IOS router, as `?` lists them.
+"""IP access lists on an IOS router, as `?` lists them: standard lists, `show access-lists`,
+and `ip access-group` on an interface (extended lists are in acl_ext_trees.py).
 
 The help texts come from real routers' `?`, Packet Tracer and Quagga (which copies IOS's);
 docs/FIDELITY.md gives the sources.
@@ -8,10 +9,8 @@ from __future__ import annotations
 
 # The other kinds of lists `access-list ?` offers (help texts of a real IOS 15 router).
 OTHER_LISTS = (
-    ('<100-199>', 'IP extended access list'),
     ('<1100-1199>', 'Extended 48-bit MAC address access list'),
     ('<200-299>', 'Protocol type-code access list'),
-    ('<2000-2699>', 'IP extended access list (expanded range)'),
     ('<700-799>', '48-bit MAC address access list'),
 )
 STANDARD = (('<1-99>', 'IP standard access list'),
@@ -88,4 +87,29 @@ clear
     counters         Clear access list counters                      -> clear_access_list_counters
       <1-2699>=number  Access list number                            -> clear_access_list_counters
       WORD=name      Access list name                                -> clear_access_list_counters
+'''
+
+# On an interface: `no ip access-group in` takes no list, as a real IOS 15.4 router does.
+_GROUPS = (('<1-199>=list', 'IP access list (standard or extended)'),
+           ('<1300-2699>=list', 'IP expanded access list (standard or extended)'),
+           ('WORD=list', 'Access-list name'))
+
+
+def _group(action: str, negated: bool) -> str:
+    directions = [f'in=direction  inbound packets  -> {action}',
+                  f'out=direction  outbound packets  -> {action}']
+    lines = []
+    for token, text in _GROUPS:
+        lines += [f'{token}  {text}'] + ['  ' + line for line in directions]
+    return '\n'.join(lines + (directions if negated else []))
+
+
+INTERFACE = f'''
+ip
+  access-group       Specify access control for packets
+{_indent(_group('ip_access_group', False), 2)}
+no
+  ip
+    access-group     Specify access control for packets
+{_indent(_group('no_ip_access_group', True), 3)}
 '''
