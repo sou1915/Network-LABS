@@ -10,6 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from ...cli.grammar import Node, build
+from . import acl_ext_trees as acl_ext
 from . import acl_trees as acl
 from . import dhcp_trees as dhcp
 from . import nat_trees as nat
@@ -332,6 +333,8 @@ def trees(kind: str, xe_router: bool = False) -> dict[str, Node]:
         'config': build(*config),
         'line': build(LINE, more.LINE),
     }
+    if not switch:
+        acl_ext.graft(found['config'], xe_router)  # extended access lists
     for mode in ('user', 'enable'):
         add_modifiers(found[mode].child('show'))  # | include, | exclude, | begin
     if switch:
@@ -340,7 +343,7 @@ def trees(kind: str, xe_router: bool = False) -> dict[str, Node]:
         found['vlan'] = build(VLAN)
         found['if-range'] = found['if-switch']
         return found
-    routed = (INTERFACE_COMMON, IP_ADDRESS, more.INTERFACE, nat.INTERFACE)
+    routed = (INTERFACE_COMMON, IP_ADDRESS, more.INTERFACE, nat.INTERFACE, acl.INTERFACE)
     port = routed + ((xe.PORT,) if xe_router else (DUPLEX_SPEED,))
     found['if-range'] = build(*port)
     found['if-router'] = build(*port, xe.SERVICE) if xe_router else found['if-range']

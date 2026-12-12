@@ -83,6 +83,9 @@ NOTES = {
     'nat.no-pool': '{device} jette le paquet : le pool NAT {pool} n’existe pas.',
     'nat.no-address': '{device} jette le paquet : {interface}, dont la règle NAT prend '
                       'l’adresse, n’en a pas.',
+    # access lists on the router's interfaces
+    'acl.deny': '{device} jette le paquet de {src} pour {dst} : la liste d’accès {acl}, '
+                'appliquée à {interface} pour le trafic {direction}, le refuse.',
     # bridge domains and VXLAN on an IOS XE router
     'bridge.learn': '{device} apprend que {mac} est derrière {where} (bridge-domain {domain}).',
     'bridge.forward': '{device} connaît {dst} : il envoie la trame vers {where} seulement.',
@@ -143,7 +146,7 @@ DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.n
                    'internet.not-relayed', 'internet.offline', 'internet.busy',
                    'internet.silent', 'internet.failed', 'ip.loopback', 'bridge.filter',
                    'bridge.no-domain', 'vxlan.down', 'vxlan.no-source', 'vxlan.not-source',
-                   'vxlan.unknown-vni'})
+                   'vxlan.unknown-vni', 'acl.deny'})
 
 UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'hôte injoignable',
                p.UNREACHABLE_PROTOCOL: 'protocole injoignable',
@@ -178,6 +181,8 @@ def note_text(note: Note) -> str:
         code = 'bridge.split-horizon'
     if code == 'ip.forward':
         data['via'] = f' via {data["next_hop"]}' if data.get('next_hop') else ''
+    if code == 'acl.deny':
+        data['direction'] = 'entrant' if data['direction'] == 'in' else 'sortant'
     if code == 'icmp.error':
         data['error'] = error_name(data['kind'], data['code'])
     if code == 'dhcp.sent':

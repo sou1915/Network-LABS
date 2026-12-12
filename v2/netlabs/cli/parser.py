@@ -153,8 +153,8 @@ def _walk(root: Node, line: str, names: Interfaces | None) -> Parsed:
             parsed.keywords.append(child.token)
         else:
             parsed.values.append(value)
-            if child.name:
-                parsed.args[child.name] = value
+        if child.name:
+            parsed.args[child.name] = value  # a named keyword gives its own word
         if child.token == 'INTERFACE' and isinstance(value, tuple):
             parsed.waiting_number = value[0]  # a type with no number yet
             parsed.values.pop()

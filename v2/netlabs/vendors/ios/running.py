@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from ...devices.dhcp_server import DEFAULT_LEASE
 from ...devices.switch import ALL_VLANS
-from .acl_words import config_lines as acl_lines
+from .acl_words import config_lines as acl_lines, group_lines
 from . import xe_config as xe
 from .system import DEFAULT_TIMEOUT
 from .vlans import format_vlans
@@ -141,7 +141,7 @@ def _description(system, name: str) -> list[str]:
 def _router_port(system, name: str) -> list[str]:
     settings = system.settings
     lines = [f'interface {name}'] + _description(system, name) + [_address(system, name)]
-    lines += _nat_interface(system, name)
+    lines += _ip_lines(system, name)
     if system.device.ports[name].shutdown:
         lines.append(' shutdown')
     if system.xe:
@@ -153,7 +153,7 @@ def _router_port(system, name: str) -> list[str]:
 
 def _loopback(system, name: str) -> list[str]:
     lines = [f'interface {name}'] + _description(system, name) + [_address(system, name)]
-    lines += _nat_interface(system, name)
+    lines += _ip_lines(system, name)
     if system.device.loopbacks[name].shutdown:
         lines.append(' shutdown')
     return lines
@@ -165,7 +165,7 @@ def _subinterface(system, sub) -> list[str]:
         native = ' native' if sub.native else ''
         lines.append(f' encapsulation dot1Q {sub.vlan}{native}')
     lines.append(_address(system, sub.name))
-    lines += _nat_interface(system, sub.name)
+    lines += _ip_lines(system, sub.name)
     if sub.shutdown:
         lines.append(' shutdown')
     return lines
@@ -281,9 +281,10 @@ def _nat(device) -> list[str]:
     return lines
 
 
-def _nat_interface(system, name: str) -> list[str]:
-    """` ip nat inside|outside` and ` ip virtual-reassembly in`, after the address."""
-    lines = []
+def _ip_lines(system, name: str) -> list[str]:
+    """` ip access-group 1 in`, ` ip nat inside|outside` and ` ip virtual-reassembly in`,
+    after the address."""
+    lines = group_lines(system.device, name)
     role = system.device.nat.roles.get(name)
     if role is not None:
         lines.append(f' ip nat {role}')

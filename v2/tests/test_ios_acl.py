@@ -3,7 +3,7 @@ access-lists` and the running-config, as real routers print them."""
 
 import unittest
 
-from helpers import Console, ip
+from helpers import Console, datagram, ip
 
 from netlabs.devices.acl import StandardAcl
 from netlabs.lab import Lab
@@ -59,10 +59,10 @@ class AclTest(unittest.TestCase):
     def test_matches_are_counted_and_cleared(self):
         self.r1.type('access-list 1 permit 192.168.1.0 0.0.0.255', 'end')
         acl = self.acls['1']
-        self.assertTrue(acl.permits(ip('192.168.1.10')))
-        self.assertFalse(acl.permits(ip('192.168.2.10')))  # the implicit deny counts nothing
+        self.assertTrue(acl.admits(datagram('192.168.1.10')))
+        self.assertFalse(acl.admits(datagram('192.168.2.10')))  # the implicit deny counts nothing
         self.assertIn('wildcard bits 0.0.0.255 (1 match)', self.r1.type('show access-lists'))
-        acl.permits(ip('192.168.1.11'))
+        acl.admits(datagram('192.168.1.11'))
         self.assertIn('wildcard bits 0.0.0.255 (2 matches)', self.r1.type('show access-lists'))
         self.r1.type('clear access-list counters 1')
         self.assertTrue(self.r1.type('show access-lists').endswith('wildcard bits 0.0.0.255'))
@@ -124,7 +124,7 @@ class AclTest(unittest.TestCase):
         self.assertEqual(acls['1300'].entries, self.acls['1300'].entries)
 
     def test_what_the_lab_does_not_simulate(self):
-        for line in ('access-list 1 permit any log', 'access-list 100 permit ip any any',
+        for line in ('access-list 1 permit any log', 'access-list 100 permit ip any any log',
                      'no access-list 1 remark Old'):
             self.assertTrue(self.r1.type(line).startswith('Network LABS : '), line)
         self.assertTrue(self.r1.type('access-list 1 remark ' + 'x' * 101)
@@ -149,9 +149,9 @@ class StandardAclTest(unittest.TestCase):
         acl = StandardAcl('1')
         acl.add(False, ip('10.1.1.1'), ip('0.0.0.0'))
         acl.add(True, ip('10.1.1.0'), ip('0.0.0.255'))
-        self.assertFalse(acl.permits(ip('10.1.1.1')))
-        self.assertTrue(acl.permits(ip('10.1.1.2')))
-        self.assertFalse(acl.permits(ip('10.1.2.1')))
+        self.assertFalse(acl.admits(datagram('10.1.1.1')))
+        self.assertTrue(acl.admits(datagram('10.1.1.2')))
+        self.assertFalse(acl.admits(datagram('10.1.2.1')))
         self.assertEqual([entry.matches for entry in acl.entries], [1, 1])
 
     def test_a_remark_goes_with_the_next_entry(self):
