@@ -108,11 +108,36 @@ def vlans() -> Project:
     return project
 
 
+def dhcp() -> Project:
+    project = Project()
+    project.notes = ('R1 donne par DHCP les adresses du réseau 192.168.1.0/24 (pool LAN) ; '
+                     'PC1 et PC2 les demandent :\n'
+                     '« Obtenir une adresse IP automatiquement » dans leur configuration IP.\n'
+                     'Depuis PC1 : ipconfig /all, puis ipconfig /release et ipconfig /renew.\n'
+                     'Sur R1 : show ip dhcp binding, show ip dhcp pool.\n'
+                     'En mode simulation, ipconfig /renew montre DISCOVER, OFFER, REQUEST, ACK.')
+    project.add('cisco-2911', 'R1', (400, 80))
+    project.add('cisco-2960', 'SW1', (400, 230))
+    for name, x in (('PC1', 250), ('PC2', 550)):
+        project.add('pc', name, (x, 380)).use_dhcp()
+    cable(project, 'R1', 'GigabitEthernet0/0', 'SW1', 'GigabitEthernet0/1')
+    cable(project, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+    cable(project, 'PC2', 'Ethernet', 'SW1', 'FastEthernet0/2')
+    typed(project, 'SW1', 'hostname SW1')
+    typed(project, 'R1', 'hostname R1', 'interface GigabitEthernet0/0',
+          'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit',
+          'ip dhcp excluded-address 192.168.1.1 192.168.1.9', 'ip dhcp pool LAN',
+          'network 192.168.1.0 255.255.255.0', 'default-router 192.168.1.1',
+          'dns-server 8.8.8.8', 'domain-name lab.local')
+    return project
+
+
 SAMPLES = {
     '01-deux-pc.netlab': two_pcs,
     '02-deux-reseaux.netlab': two_networks,
     '03-vlans-et-routeur.netlab': vlans,
     '04-exercice-routeur.netlab': to_configure,
+    '05-dhcp.netlab': dhcp,
 }
 
 

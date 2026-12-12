@@ -52,6 +52,11 @@ class SampleTest(unittest.TestCase):
         lab = load(str(ROOT / 'labs/04-exercice-routeur.netlab'))
         self.assertIn('Impossible de joindre l’hôte de destination.',
                       ping(lab, 'PC1', '192.168.2.10'))
+        lab = load(str(ROOT / 'labs/05-dhcp.netlab'))
+        lab.lab.run(10)
+        addresses = [str(lab.devices[name].address) for name in ('PC1', 'PC2')]
+        self.assertEqual(addresses, ['192.168.1.10/24', '192.168.1.11/24'])
+        self.assertIn('reçus = 4, perdus = 0', ping(lab, 'PC1', '192.168.1.11'))
 
 
 if __name__ == '__main__':

@@ -14,6 +14,10 @@ LAB_TEXTS = {
     'help_more': 'le vrai {kind} propose aussi d’autres choix ici ; ce labo ne les simule pas.',
     'help_unknown': 'ce labo ne connaît pas la suite de cette commande.',
     'bad_pattern': 'ce labo ne comprend pas l’expression régulière « {pattern} ».',
+    'dhcp_range': 'ce labo ne prend pas une plage à l’envers ({low} est plus haute que {high}).',
+    'dhcp_mask': 'ce labo ne prend pas « {mask} » comme masque ; la réponse du vrai routeur '
+                 'n’est pas connue.',
+    'dhcp_hostname': 'ce labo ne résout pas les noms (« {name} ») : tapez une adresse IP.',
 }
 
 

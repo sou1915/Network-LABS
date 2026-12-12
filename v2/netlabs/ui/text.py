@@ -55,12 +55,17 @@ ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6, puis X\
 PC = {
     'heading': 'Paramètres IP de {name}',
     'note': 'Comme dans Windows : Propriétés de Protocole Internet version 4 (TCP/IPv4).',
+    'automatic': 'Obtenir une adresse IP automatiquement',
+    'manual': 'Utiliser l’adresse IP suivante :',
     'address': 'Adresse IP :',
     'mask': 'Masque de sous-réseau :',
     'gateway': 'Passerelle par défaut :',
     'dns': 'Serveur DNS préféré :',
     'apply': 'Appliquer',
     'applied': 'Paramètres appliqués.',
+    'applied_dhcp': 'Paramètres appliqués : le PC demande son adresse, sa passerelle et son '
+                    'serveur DNS à un serveur DHCP. Dans l’invite de commandes, « ipconfig /all » '
+                    'montre ce qu’il a reçu.',
     'mac': 'Adresse physique : {mac}',
     'language': 'Langue de Windows :',
     'fr': 'Français',

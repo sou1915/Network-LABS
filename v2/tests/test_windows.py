@@ -175,9 +175,10 @@ class WindowTest(unittest.TestCase):
         self.assertIn('résolution de noms', cmd.type('ping PC2'))
         self.assertIn('n’est pas une adresse IPv4', cmd.type('ping 192.168.1.300'))
         self.assertIn('l’option -n va de 1 à 4294967295', cmd.type('ping -n 0 192.168.1.1'))
-        self.assertIn('« ipconfig /all »', cmd.type('ipconfig /renew'))
+        self.assertIn('« ipconfig /release »', cmd.type('ipconfig /flushdns'))
         self.assertEqual(cmd.type('help'), 'Network LABS : commandes simulées sur ce PC : '
-                         'arp -a, cls, exit, hostname, ipconfig [/all], ping, tracert, ver.\n')
+                         'arp -a, cls, exit, hostname, ipconfig [/all | /renew | /release], '
+                         'ping, tracert, ver.\n')
 
     def test_small_commands(self):
         cmd = Cmd(lab_with_two_lans(), 'PC1')

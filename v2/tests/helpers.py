@@ -87,9 +87,9 @@ class Console:
         for line in lines:
             reply = self.session.execute(line)
             text = reply.text
-            if reply.job is not None:
+            if reply.job is not None:  # the terminal puts a newline after a first part
                 assert self.lab.run_while(lambda: not reply.job.done), 'command did not finish'
-                text += '\n' + reply.job.take()
+                text += ('\n' if text else '') + reply.job.take()
         return text
 
     def prompt(self) -> str:
@@ -114,9 +114,9 @@ class Cmd:
         for line in lines:
             reply = self.session.execute(line)
             text = reply.text
-            if reply.job is not None:
+            if reply.job is not None:  # the terminal puts a newline after a first part
                 assert self.lab.run_while(lambda: not reply.job.done), 'command did not finish'
-                text += '\n' + reply.job.take()
+                text += ('\n' if text else '') + reply.job.take()
             self.lab.run(3)
         return text
 

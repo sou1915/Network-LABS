@@ -9,6 +9,7 @@ from __future__ import annotations
 from ..engine.events import Hop, Note
 from ..engine.scheduler import MILLISECOND
 from ..net import packets as p
+from ..net.dhcp import INFINITE, NO_ADDRESS, Dhcp
 from ..net.packets import Arp, Icmp, Ipv4, Udp
 from ..vendors.ios.names import SHORT
 
@@ -25,6 +26,7 @@ NOTES = {
                   '(route {network}{via}).',
     'ip.no-route': '{device} n’a aucune route vers {dst} : il jette le paquet.',
     'ip.not-mine': '{device} ignore un paquet pour {dst} : il n’est pas pour lui.',
+    'ip.no-address': '{device} ignore un paquet pour {dst} : {interface} n’a pas d’adresse IP.',
     'ip.ttl-expired': '{device} jette le paquet pour {dst} : son TTL est épuisé.',
     'icmp.echo-reply': '{device} répond à la demande d’écho de {to}.',
     'icmp.error': '{device} prévient {to} : {error}.',
@@ -49,12 +51,33 @@ NOTES = {
     'nic.not-mine': '{device} ignore une trame pour {dst} : ce n’est pas son adresse MAC.',
     'port.up': '{device} : le port {port} passe actif.',
     'port.down': '{device} : le port {port} passe inactif.',
+    # DHCP: the router's server
+    'dhcp.received': '{device} reçoit un {message} de {client} sur {interface}.',
+    'dhcp.no-pool': '{device} ignore la demande DHCP reçue sur {interface} : aucun pool pour '
+                    'le réseau {network}.',
+    'dhcp.ping': '{device} envoie un ping à {ip} avant de la proposer : personne ne doit '
+                 'déjà l’utiliser.',
+    'dhcp.conflict': '{device} : {ip} répond au ping, elle est déjà prise (conflit) ; il en '
+                     'cherche une autre.',
+    'dhcp.exhausted': '{device} n’a plus d’adresse libre dans le pool {pool} : il ne répond '
+                      'pas.',
+    'dhcp.sent': '{device} envoie un {message} à {client}{ip}.',
+    'dhcp.released': '{device} reprend l’adresse {ip} : le client la rend (DHCPRELEASE).',
+    'dhcp.expired': '{device} reprend l’adresse {ip} : son bail est fini.',
+    # DHCP: the PC's client
+    'dhcp.bound': '{device} prend l’adresse {ip}, donnée par le serveur DHCP {server}.',
+    'dhcp.no-answer': '{device} n’a reçu aucune réponse DHCP : il réessaiera dans 5 minutes.',
+    'dhcp.refused': '{device} : le serveur refuse l’adresse demandée (DHCPNAK) ; il '
+                    'recommence.',
+    'dhcp.lease-ended': '{device} : son bail DHCP est fini ; il perd son adresse et en '
+                        'redemande une.',
 }
 
 # Decisions that end a frame's trip: the simulation marks the device with a red cross.
-DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.ttl-expired',
-                   'switch.filter', 'switch.loop', 'switch.wrong-vlan', 'router.no-interface',
-                   'nic.tagged', 'nic.not-mine'})
+DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.no-address',
+                   'ip.ttl-expired', 'switch.filter', 'switch.loop', 'switch.wrong-vlan',
+                   'router.no-interface', 'nic.tagged', 'nic.not-mine', 'dhcp.no-pool',
+                   'dhcp.exhausted'})
 
 UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'hôte injoignable',
                p.UNREACHABLE_PROTOCOL: 'protocole injoignable',
@@ -89,12 +112,14 @@ def note_text(note: Note) -> str:
         data['via'] = f' via {data["next_hop"]}' if data.get('next_hop') else ''
     if code == 'icmp.error':
         data['error'] = error_name(data['kind'], data['code'])
+    if code == 'dhcp.sent':
+        data['ip'] = f' (adresse {data["ip"]})' if data.get('ip') else ''
     for key in ('port', 'interface'):
         if key in data:
             data[key] = short(data[key])
     if 'ports' in data:
         data['ports'] = ', '.join(short(port) for port in data['ports']) or 'aucun'
-    for key in ('mac', 'dst'):
+    for key in ('mac', 'dst', 'client'):
         if hasattr(data.get(key), 'colon'):
             data[key] = data[key].colon()
     return NOTES[code].format(device=note.device.name, **data)
@@ -127,6 +152,10 @@ def summary(frame: p.Frame) -> str:
             return f'{tag}{error_name(body.type, body.code).capitalize()} : {route}'
         name = ICMP_TYPES.get(body.type, f'ICMP type {body.type}').capitalize()
         return f'{tag}{name} {route}, TTL {packet.ttl}, séquence {body.seq}'
+    if isinstance(body.payload, Dhcp):
+        message = body.payload
+        offered = f', adresse {message.yiaddr}' if message.yiaddr != NO_ADDRESS else ''
+        return f'{tag}{message.name} {route}{offered}, transaction 0x{message.xid:08x}'
     return f'{tag}UDP {packet.src}:{body.sport} → {packet.dst}:{body.dport}, TTL {packet.ttl}'
 
 
@@ -173,12 +202,35 @@ def _ipv4(packet: Ipv4) -> list[str]:
     elif isinstance(body, Udp):
         lines += ['UDP', f'  Port source : {body.sport}', f'  Port destination : {body.dport}',
                   f'  Données : {body.data} octets']
+        if isinstance(body.payload, Dhcp):
+            lines += _dhcp(body.payload)
+    return lines
+
+
+def _dhcp(message: Dhcp) -> list[str]:
+    """The fields a DHCP message fills, then its options, as a capture lists them."""
+    lines = ['DHCP', f'  Type de message : {message.name} ({message.kind})',
+             f'  Transaction : 0x{message.xid:08x}',
+             f'  Réponse en diffusion demandée : {"oui" if message.broadcast else "non"}']
+    fields = (('Adresse du client', message.ciaddr), ('Adresse donnée', message.yiaddr),
+              ('Adresse du relais', message.giaddr))
+    lines += [f'  {label} : {value}' for label, value in fields if value != NO_ADDRESS]
+    lines.append(f'  Adresse MAC du client : {message.chaddr.colon()}')
+    options = (('Nom d’hôte', message.hostname), ('Adresse demandée', message.requested),
+               ('Serveur DHCP', message.server_id), ('Masque', message.mask),
+               ('Passerelle', ', '.join(map(str, message.routers))),
+               ('Serveurs DNS', ', '.join(map(str, message.dns))),
+               ('Nom de domaine', message.domain))
+    lines += [f'  {label} : {value}' for label, value in options if value]
+    if message.lease is not None:
+        lease = 'infini' if message.lease == INFINITE else f'{message.lease} s'
+        lines.append(f'  Durée du bail : {lease}')
     return lines
 
 
 def protocol_of(event) -> str | None:
-    """ARP, ICMP or UDP for a frame or a decision about one; None when it is about neither."""
+    """ARP, ICMP, DHCP or UDP for a frame or a decision about one; None otherwise."""
     if isinstance(event, Hop):
         return p.protocol_name(event.frame)
     family = event.code.split('.')[0]
-    return {'arp': 'ARP', 'icmp': 'ICMP'}.get(family)
+    return {'arp': 'ARP', 'icmp': 'ICMP', 'dhcp': 'DHCP'}.get(family)

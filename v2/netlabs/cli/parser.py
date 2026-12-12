@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from ipaddress import IPv4Address
 from typing import Protocol
 
-from .grammar import MORE, Node
+from .grammar import MORE, Node, is_ipv4
 
 _WORD = re.compile(r'\S+')
 _TYPE = re.compile(r'([A-Za-z][A-Za-z-]*)(.*)')
@@ -84,7 +84,7 @@ def help_rows(root: Node, line: str, names: Interfaces | None = None) -> list[tu
         elif child.is_keyword:
             keywords.append((child.token, child.help))
         else:
-            values.append((child.token, child.help))
+            values.append((child.shown, child.help))
     rows = sorted(values + keywords, key=lambda row: row[0])  # IOS sorts by character code
     if node.action is not None:
         rows.append(('<cr>', ''))
@@ -185,7 +185,7 @@ def _step(node: Node, words, index: int, names: Interfaces | None):
 
 
 def _value(node: Node, word: str):
-    if node.token == 'A.B.C.D':
+    if node.token == 'A.B.C.D' or (node.token == 'HOST' and is_ipv4(word)):
         return IPv4Address(word)
     if node.token.startswith('<'):
         return int(word)

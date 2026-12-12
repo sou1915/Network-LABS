@@ -15,6 +15,7 @@ PROMPTS = {
     'user': '>', 'enable': '#', 'config': '(config)#', 'if-router': '(config-if)#',
     'if-switch': '(config-if)#', 'if-svi': '(config-if)#', 'subif': '(config-subif)#',
     'if-range': '(config-if-range)#', 'vlan': '(config-vlan)#', 'line': '(config-line)#',
+    'dhcp': '(dhcp-config)#',
 }
 INVALID = "% Invalid input detected at '^' marker."
 PRIVILEGED_ONLY = ('clear', 'clock', 'configure', 'copy', 'debug', 'erase', 'reload', 'undebug',

@@ -98,8 +98,44 @@ class RoundTripTest(unittest.TestCase):
     def test_the_file_is_utf8_json(self):
         two_networks().save(self.path)
         data = json.loads(Path(self.path).read_text(encoding='utf-8'))
-        self.assertEqual((data['format'], data['version']), (FORMAT, 1))
+        self.assertEqual((data['format'], data['version']), (FORMAT, 2))
         self.assertFalse(os.path.exists(self.path + '.tmp'))
+
+    def test_a_pc_on_dhcp_asks_again_when_the_lab_opens(self):
+        project = Project()
+        project.add('pc', 'PC1', (100, 300))
+        project.add('cisco-2911', 'R1', (300, 50))
+        lab = project.lab
+        lab.plug(lab.port('PC1', 'Ethernet'), lab.port('R1', 'GigabitEthernet0/0'))
+        typed(project, 'R1', 'enable', 'configure terminal', 'interface g0/0',
+              'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit',
+              'ip dhcp excluded-address 192.168.1.1 192.168.1.99', 'ip dhcp pool LAN',
+              'network 192.168.1.0 255.255.255.0', 'default-router 192.168.1.1', 'end')
+        project.devices['PC1'].use_dhcp()
+        lab.run(30)
+        self.assertEqual(str(project.devices['PC1'].address), '192.168.1.100/24')
+        project.save(self.path)
+        data = json.loads(Path(self.path).read_text(encoding='utf-8'))
+        windows = data['devices'][0]['windows']
+        self.assertEqual(windows, {'language': 'fr', 'dhcp': True, 'address': None,
+                                   'gateway': None, 'dns': None})
+        again = load(self.path)
+        pc = again.devices['PC1']
+        self.assertTrue(pc.dhcp.enabled)
+        self.assertIsNone(pc.address)  # until the router answers
+        again.lab.run(30)
+        self.assertEqual(str(pc.address), '192.168.1.100/24')
+        self.assertEqual(str(pc.gateway), '192.168.1.1')
+
+    def test_a_file_from_version_1_still_opens(self):
+        data = two_networks().to_dict()
+        data['version'] = 1
+        for device in data['devices']:
+            if 'windows' in device:
+                del device['windows']['dhcp']
+        again = from_dict(data)
+        self.assertEqual(str(again.devices['PC1'].address), '192.168.1.10/24')
+        self.assertFalse(again.devices['PC1'].dhcp.enabled)
 
     def test_saved_mac_addresses_stay_after_a_device_is_removed(self):
         project = two_networks()

@@ -42,8 +42,6 @@ show
       ...                                                            -> not_simulated
     arp
       ...                                                            -> not_simulated
-    dhcp             Show items in the DHCP database
-      ...                                                            -> not_simulated
     interface                                                        -> not_simulated
       ...                                                            -> not_simulated
       brief
@@ -95,6 +93,9 @@ SWITCH_EXEC = '''
 show
   etherchannel       EtherChannel information                        -> not_simulated
     ...                                                              -> not_simulated
+  ip
+    dhcp             Show items in the DHCP database
+      ...                                                            -> not_simulated
   mac
     address-table
       ...                                                            -> not_simulated

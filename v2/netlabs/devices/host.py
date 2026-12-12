@@ -8,6 +8,7 @@ from ..engine.port import Port
 from ..net.mac import MacPool
 from .base import Device
 from .catalogue import Model
+from .dhcp_client import DhcpClient
 from .ipstack import WINDOWS, Interface, IpStack
 
 
@@ -32,6 +33,7 @@ class Host(Device):
                                    self.nic.send)
         self.stack.add_interface(self.interface)
         self.dns: IPv4Address | None = None
+        self.dhcp = DhcpClient(self)
 
     @property
     def address(self) -> IPv4Interface | None:
@@ -43,7 +45,19 @@ class Host(Device):
 
     def configure(self, address: IPv4Interface | None, gateway: IPv4Address | None = None,
                   dns: IPv4Address | None = None) -> None:
-        """Set the card's address, the default gateway and the DNS server (None clears them)."""
+        """Fixed settings: the card's address, the default gateway and the DNS server (None
+        clears them). DHCP stops."""
+        self.set_ip(address, gateway, dns)
+        self.dhcp.disable()
+
+    def use_dhcp(self) -> None:
+        """Obtain the settings automatically."""
+        self.dhcp.enable()
+
+    def set_ip(self, address: IPv4Interface | None, gateway: IPv4Address | None = None,
+               dns: IPv4Address | None = None) -> None:
+        """Put settings on the card, typed or from DHCP. Refused (AddressError) before
+        anything changes when no PC can take them."""
         if address is not None:
             check_host_address(address)
         if gateway is not None and gateway == getattr(address, 'ip', None):
@@ -68,6 +82,8 @@ class Host(Device):
             self.stack.interface_down(self.interface.name)
         self.stack.changed()
         super().port_changed(port)
+        if port.is_up:
+            self.dhcp.link_up()
 
 
 def check_host_address(address: IPv4Interface) -> None:

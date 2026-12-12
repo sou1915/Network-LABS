@@ -10,6 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from ...cli.grammar import Node, build
+from . import dhcp_trees as dhcp
 from . import unsimulated as more
 from .filters import add_modifiers
 
@@ -309,11 +310,12 @@ def trees(kind: str) -> dict[str, Node]:
     """The tree of each mode, for a 'router' or a 'switch'."""
     switch = kind == 'switch'
     user = (USER_EXEC, more.EXEC)
-    user += (SWITCH_EXEC, more.SWITCH_EXEC) if switch else (more.ROUTER_EXEC,)
+    user += (SWITCH_EXEC, more.SWITCH_EXEC) if switch else (more.ROUTER_EXEC, dhcp.EXEC)
     privileged = user + (PRIVILEGED_EXEC, more.PRIVILEGED)
-    privileged += (SWITCH_PRIVILEGED,) if switch else ()
+    privileged += (SWITCH_PRIVILEGED,) if switch else (dhcp.PRIVILEGED,)
     config = (CONFIG, more.CONFIG)
-    config += (SWITCH_CONFIG, more.SWITCH_CONFIG) if switch else (ROUTER_CONFIG, more.ROUTER_CONFIG)
+    config += ((SWITCH_CONFIG, more.SWITCH_CONFIG) if switch
+               else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL))
     found = {
         'user': build(*user),
         'enable': build(*privileged),
@@ -329,5 +331,6 @@ def trees(kind: str) -> dict[str, Node]:
     else:
         found['if-router'] = build(INTERFACE_COMMON, IP_ADDRESS, DUPLEX_SPEED, more.INTERFACE)
         found['subif'] = build(INTERFACE_COMMON, IP_ADDRESS, SUBINTERFACE, more.INTERFACE)
+        found['dhcp'] = build(dhcp.POOL, dhcp.POOL_MORE)
     found['if-range'] = found['if-switch' if switch else 'if-router']
     return found

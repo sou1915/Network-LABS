@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 1,
+ "version": 2,
  "notes": [
   "Un routeur relie deux réseaux : 192.168.1.0/24 et 192.168.2.0/24.",
   "Depuis PC1 : ping 192.168.2.10 puis tracert 192.168.2.10.",
@@ -494,6 +494,7 @@
    ],
    "windows": {
     "language": "fr",
+    "dhcp": false,
     "address": "192.168.1.10/24",
     "gateway": "192.168.1.1",
     "dns": null
@@ -509,6 +510,7 @@
    ],
    "windows": {
     "language": "fr",
+    "dhcp": false,
     "address": "192.168.2.10/24",
     "gateway": "192.168.2.1",
     "dns": null

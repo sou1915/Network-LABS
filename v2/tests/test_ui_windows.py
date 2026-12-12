@@ -181,6 +181,35 @@ class PcWindowTest(WindowCase):
         self.assertTrue(form.apply())
         self.assertEqual(form.message.cget('text'), PC['applied'])
 
+    def test_obtaining_the_address_automatically(self):
+        form, _ = self.form_of('PC1')
+        pc = self.app.project.devices['PC1']
+        form.mode.set('automatic')
+        form._mode_changed()
+        self.assertEqual(form.values['address'].get(), '')
+        self.assertTrue(form.entries['address'].instate(['disabled']))
+        form.mode.set('manual')
+        form._mode_changed()
+        self.assertEqual(form.values['address'].get(), '192.168.1.10')  # what was there
+        form.mode.set('automatic')
+        form._mode_changed()
+        self.assertTrue(form.apply())
+        self.assertEqual(form.message.cget('text'), PC['applied_dhcp'])
+        self.assertTrue(pc.dhcp.enabled)
+        self.assertIsNone(pc.address)  # no DHCP server in this lab
+        self.assertTrue(self.app.modified)
+        form.refresh()
+        self.assertEqual((form.mode.get(), form.values['gateway'].get()), ('automatic', ''))
+        form.mode.set('manual')
+        form._mode_changed()
+        self.assertEqual(form.values['address'].get(), '')  # empty, as in Windows
+        self.assertFalse(form.entries['address'].instate(['disabled']))
+        form.values['address'].set('192.168.1.30')
+        form.values['mask'].set('255.255.255.0')
+        self.assertTrue(form.apply())
+        self.assertFalse(pc.dhcp.enabled)
+        self.assertEqual(pc.address, IPv4Interface('192.168.1.30/24'))
+
     def test_the_class_mask_is_offered(self):
         form, _ = self.form_of('PC1')
         form.values['address'].set('10.1.2.3')

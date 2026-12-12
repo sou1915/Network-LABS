@@ -1,5 +1,7 @@
 """A PC's IPv4 settings, as Windows' "Internet Protocol Version 4 (TCP/IPv4) Properties"
-dialog sets them: address, subnet mask, default gateway and preferred DNS server."""
+dialog sets them: obtained automatically (DHCP), or typed: address, subnet mask, default
+gateway and preferred DNS server. Here the DNS server follows the address: Windows' dialog
+also lets it be typed while the address comes from DHCP."""
 
 from __future__ import annotations
 
@@ -25,23 +27,30 @@ class PcForm(ttk.Frame):
         self.heading.grid(row=0, column=0, columnspan=2, sticky='w')
         ttk.Label(self, text=PC['note'], style='Muted.TLabel').grid(
             row=1, column=0, columnspan=2, sticky='w', pady=(2, 12))
+        self.mode = tk.StringVar(self, 'manual')
+        self.shown_mode = 'manual'
+        self.typed: dict[str, str] = {}  # kept while the address is automatic, as Windows does
+        for row, mode in enumerate(('automatic', 'manual'), 2):
+            ttk.Radiobutton(self, text=PC[mode], value=mode, variable=self.mode,
+                            command=self._mode_changed).grid(
+                row=row, column=0, columnspan=2, sticky='w', pady=2)
         self.values = {key: tk.StringVar(self) for key in FIELDS}
         self.entries = {}
-        for row, key in enumerate(FIELDS, 2):
+        for row, key in enumerate(FIELDS, 4):
             ttk.Label(self, text=PC[key]).grid(
-                row=row, column=0, sticky='w', pady=3, padx=(0, 12))
+                row=row, column=0, sticky='w', pady=3, padx=(24, 12))
             entry = ttk.Entry(self, textvariable=self.values[key], width=20)
             entry.grid(row=row, column=1, sticky='w', pady=3)
             entry.bind('<Return>', lambda event: self.apply())
             self.entries[key] = entry
         self.entries['address'].bind('<FocusOut>', self._fill_mask)
         ttk.Button(self, text=PC['apply'], command=self.apply).grid(
-            row=6, column=1, sticky='w', pady=(10, 4))
+            row=8, column=1, sticky='w', pady=(10, 4))
         self.message = ttk.Label(self, wraplength=420, justify='left')
-        self.message.grid(row=7, column=0, columnspan=2, sticky='w')
+        self.message.grid(row=9, column=0, columnspan=2, sticky='w')
         self.mac = ttk.Label(self, style='Muted.TLabel')
-        self.mac.grid(row=8, column=0, columnspan=2, sticky='w', pady=(16, 4))
-        self._language_row(9)
+        self.mac.grid(row=10, column=0, columnspan=2, sticky='w', pady=(16, 4))
+        self._language_row(11)
         self.refresh()
 
     def _language_row(self, row: int) -> None:
@@ -58,6 +67,7 @@ class PcForm(ttk.Frame):
         device = self.device
         self.heading.configure(text=PC['heading'].format(name=device.name))
         address = device.address
+        automatic = device.dhcp.enabled  # the fields stay empty, as in Windows
         shown = {
             'address': str(address.ip) if address else '',
             'mask': str(address.netmask) if address else '',
@@ -65,12 +75,20 @@ class PcForm(ttk.Frame):
             'dns': str(device.dns or ''),
         }
         for key, value in shown.items():
-            self.values[key].set(value)
+            self.values[key].set('' if automatic else value)
+            self.entries[key].state(['disabled' if automatic else '!disabled'])
+        self.typed = {}
+        self.shown_mode = 'automatic' if automatic else 'manual'
+        self.mode.set(self.shown_mode)
         self.mac.configure(text=PC['mac'].format(mac=device.nic.mac.windows()))
         self.language.set(self.system.language)
         self._say('')
 
     def apply(self) -> bool:
+        if self.mode.get() == 'automatic':
+            self.device.use_dhcp()
+            self.on_change()
+            return self._say(PC['applied_dhcp'], 'Success')
         values = {key: variable.get() for key, variable in self.values.items()}
         try:
             address, gateway, dns = read_settings(values)
@@ -87,6 +105,22 @@ class PcForm(ttk.Frame):
         else:
             self._say(PC['applied'], 'Success')
         return True
+
+    def _mode_changed(self) -> None:
+        """Automatic: the fields are emptied and greyed, and what was typed comes back with
+        the other choice."""
+        mode = self.mode.get()
+        if mode == self.shown_mode:
+            return
+        self.shown_mode = mode
+        for key, entry in self.entries.items():
+            if mode == 'automatic':
+                self.typed[key] = self.values[key].get()
+                self.values[key].set('')
+                entry.state(['disabled'])
+            else:
+                self.values[key].set(self.typed.get(key, ''))
+                entry.state(['!disabled'])
 
     def _say(self, text: str, kind: str = '') -> bool:
         self.message.configure(text=text, style=f'{kind}.TLabel' if kind else 'TLabel')

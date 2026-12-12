@@ -46,6 +46,7 @@ Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
 | `02-deux-reseaux.netlab` | Un routeur entre deux réseaux : passerelle, `tracert`, `show ip route` |
 | `03-vlans-et-routeur.netlab` | Deux VLAN routés par un seul port du routeur (router-on-a-stick) |
 | `04-exercice-routeur.netlab` | Exercice : configurer le routeur pour que les deux PC se joignent |
+| `05-dhcp.netlab` | Le routeur donne les adresses par DHCP : `ipconfig /all`, `/release`, `/renew`, `show ip dhcp binding` |
 
 Ils sont produits par `python tools/make_samples.py`, comme un élève les ferait :
 équipements, câbles, puis commandes tapées dans les consoles.

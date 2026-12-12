@@ -5,7 +5,7 @@ from __future__ import annotations
 import struct
 import unittest
 import zlib
-from ipaddress import IPv4Address, IPv4Interface
+from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 
 from helpers import cable, pc, two_lans
 
@@ -30,6 +30,7 @@ SAMPLE_DATA = {
                    'interface': 'GigabitEthernet0/1', 'next_hop': None},
     'ip.no-route': {'dst': IPv4Address('10.9.9.9')},
     'ip.not-mine': {'dst': IPv4Address('10.9.9.9')},
+    'ip.no-address': {'dst': IPv4Address('10.0.0.2'), 'interface': 'GigabitEthernet0/0'},
     'ip.ttl-expired': {'dst': IPv4Address('10.9.9.9')},
     'icmp.echo-reply': {'to': IPv4Address('10.0.0.1')},
     'icmp.error': {'kind': 3, 'code': 1, 'to': IPv4Address('10.0.0.1')},
@@ -46,6 +47,20 @@ SAMPLE_DATA = {
     'nic.not-mine': {'dst': Mac(0xE04C000009)},
     'port.up': {'port': 'Ethernet', 'admin': False},
     'port.down': {'port': 'Ethernet', 'admin': False},
+    'dhcp.received': {'message': 'DHCPDISCOVER', 'client': Mac(0xE04C000001),
+                      'interface': 'GigabitEthernet0/0'},
+    'dhcp.no-pool': {'interface': 'GigabitEthernet0/0', 'network': IPv4Network('10.0.0.0/24')},
+    'dhcp.ping': {'ip': IPv4Address('10.0.0.11')},
+    'dhcp.conflict': {'ip': IPv4Address('10.0.0.11')},
+    'dhcp.exhausted': {'pool': 'LAN'},
+    'dhcp.sent': {'message': 'DHCPOFFER', 'client': Mac(0xE04C000001),
+                  'ip': IPv4Address('10.0.0.11')},
+    'dhcp.released': {'ip': IPv4Address('10.0.0.11')},
+    'dhcp.expired': {'ip': IPv4Address('10.0.0.11')},
+    'dhcp.bound': {'ip': IPv4Address('10.0.0.11'), 'server': IPv4Address('10.0.0.1')},
+    'dhcp.no-answer': {},
+    'dhcp.refused': {},
+    'dhcp.lease-ended': {},
 }
 
 
@@ -63,6 +78,34 @@ class WordingTest(unittest.TestCase):
             self.assertTrue(text.startswith('R1'), text)
             self.assertNotIn('{', text)
         self.assertEqual(set(SAMPLE_DATA), set(explain.NOTES))
+
+    def test_a_dhcp_exchange_in_words(self):
+        lab = Lab()
+        heard = []
+        lab.fabric.listeners.append(heard.append)
+        router = lab.add('cisco-2911', 'R1')
+        lab.add('cisco-2960', 'SW1')
+        host = lab.add('pc', 'PC1')
+        cable(lab, 'R1', 'GigabitEthernet0/0', 'SW1', 'GigabitEthernet0/1')
+        cable(lab, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+        router.set_address('GigabitEthernet0/0', IPv4Interface('10.0.0.1/24'))
+        router.ports['GigabitEthernet0/0'].shutdown = False
+        router.dhcp.set_network(router.dhcp.pool('LAN'), IPv4Network('10.0.0.0/24'))
+        host.use_dhcp()
+        lab.run(10)
+        notes = [explain.note_text(event) for event in heard if isinstance(event, Note)]
+        self.assertTrue(all('{' not in text for text in notes))
+        self.assertIn('PC1 prend l’adresse 10.0.0.2, donnée par le serveur DHCP 10.0.0.1.',
+                      notes)
+        dhcp = [event for event in heard
+                if isinstance(event, Hop) and explain.protocol_of(event) == 'DHCP']
+        names = [explain.summary(hop.frame).split()[0] for hop in dhcp]
+        self.assertEqual([name for i, name in enumerate(names) if name not in names[:i]],
+                         ['DHCPDISCOVER', 'DHCPOFFER', 'DHCPREQUEST', 'DHCPACK'])
+        offer = next(hop for hop in dhcp if explain.summary(hop.frame).startswith('DHCPOFFER'))
+        details = explain.details(offer.frame)
+        self.assertIn('  Adresse donnée : 10.0.0.2\n', details)
+        self.assertIn('  Durée du bail : 86400 s\n', details)
 
     def test_variants(self):
         proxy = Note(0, Device(), 'arp.reply', {**SAMPLE_DATA['arp.reply'], 'proxy': True})

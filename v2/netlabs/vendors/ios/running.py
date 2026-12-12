@@ -6,6 +6,7 @@ and reading the text back gives the same device (see tests).
 
 from __future__ import annotations
 
+from ...devices.dhcp_server import DEFAULT_LEASE
 from ...devices.switch import ALL_VLANS
 from .system import DEFAULT_TIMEOUT
 from .vlans import format_vlans
@@ -35,6 +36,7 @@ def config_text(system) -> str:
               'service timestamps log datetime msec', f'{encryption}service password-encryption',
               '!', f'hostname {device.hostname}', '!']
     lines += _section(_enable(settings))
+    lines += _dhcp(device)
     if not settings.domain_lookup:
         lines += ['no ip domain lookup', '!']
     for block in _interfaces(system):
@@ -57,6 +59,41 @@ def _enable(settings) -> list[str]:
     if settings.enable_password is not None:
         hidden = '7 ' if settings.enable_password_encrypted else ''
         lines.append(f'enable password {hidden}{settings.enable_password}')
+    return lines
+
+
+# ---- DHCP server (router) ----
+
+def _dhcp(device) -> list[str]:
+    """The DHCP section of the running-config: excluded addresses, then each pool."""
+    server = getattr(device, 'dhcp', None)
+    if server is None:
+        return []
+    lines = []
+    for low, high in server.excluded:
+        lines.append(f'ip dhcp excluded-address {low}' + ('' if high == low else f' {high}'))
+    if lines:
+        lines.append('!')
+    for pool in server.pools.values():
+        lines += [f'ip dhcp pool {pool.name}'] + _pool_lines(pool) + ['!']
+    if server.pools:
+        lines.append('!')
+    return lines
+
+
+def _pool_lines(pool) -> list[str]:
+    lines = []
+    if pool.network is not None:
+        lines.append(f' network {pool.network.network_address} {pool.network.netmask}')
+    for option, value in pool.options.items():
+        text = ' '.join(str(item) for item in value) if isinstance(value, list) else value
+        lines.append(f' {option} {text}')
+    if pool.lease is None:
+        lines.append(' lease infinite')
+    elif pool.lease != DEFAULT_LEASE:
+        days, hours, minutes = pool.lease
+        words = [days] + ([hours] if hours or minutes else []) + ([minutes] if minutes else [])
+        lines.append(' lease ' + ' '.join(str(word) for word in words))
     return lines
 
 
