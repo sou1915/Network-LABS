@@ -21,6 +21,7 @@ from .text import SIMULATION
 
 FLIGHT = 0.45  # seconds an envelope takes along its cable
 PLAY_EVERY = 1000  # ms between two steps in play mode
+HOLD = 50  # ms between two looks while a step waits for the real Internet
 SHOWN = ('ARP', 'DHCP', 'ICMP', 'UDP')
 
 
@@ -94,6 +95,7 @@ class SimulationPanel(ttk.Frame):
         self.origin = 0  # lab time when the simulation started
         self.listening = None  # the fabric we listen to
         self.playing = None
+        self.held = None  # a step waiting for the real Internet: the timer that looks again
         self._controls()
         self.message = ttk.Label(self, text=SIMULATION['off'], wraplength=380, justify='left',
                                  style='Muted.TLabel')
@@ -165,6 +167,9 @@ class SimulationPanel(ttk.Frame):
             self.listening.listeners.remove(self._heard)
         self.listening = None
         self._pause()
+        if self.held is not None:
+            self.after_cancel(self.held)
+            self.held = None
         self.envelopes.clear()
         self.fresh = []
         self._enable(False)
@@ -184,14 +189,24 @@ class SimulationPanel(ttk.Frame):
         """Move the lab on to its next frames; False when nothing was left to happen."""
         if self.listening is None:
             return False
-        moved = self.app.project.lab.step_frames()
+        if self.held is not None:  # the step asked for is still waiting
+            return True
+        moved = self.app.project.lab.step_frames(wait=False)
         self.app.poll()
+        if moved is None:  # the real Internet may still answer first: look again soon
+            self.message.configure(text=SIMULATION['internet'])
+            self.held = self.after(HOLD, self._look_again)
+            return True
         if not moved:
             self.message.configure(text=SIMULATION['done' if self.events else 'idle'])
             self._pause()
         else:
             self.message.configure(text='')
         return moved
+
+    def _look_again(self) -> None:
+        self.held = None
+        self.step()
 
     def flush(self) -> None:
         """Show what the lab did since the last look: at one instant, a device's decisions

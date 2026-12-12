@@ -1,8 +1,8 @@
 """The window of one device: its console, and a form for what beginners set first.
 
 An IOS device has its CLI (the console port) and a configuration form; a PC has its IP
-settings and a Command Prompt. Closing the window hides it: the console keeps its text, as
-a terminal left open on a real console cable.
+settings and a Command Prompt; the Internet node, its settings alone. Closing the window
+hides it: the console keeps its text, as a terminal left open on a real console cable.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
+from .internet_form import InternetForm
 from .ios_form import IosForm
 from .pc_form import PcForm
 from .terminal import Terminal
@@ -56,7 +57,8 @@ class DeviceWindow:
         look = app.look
         self.top = tk.Toplevel(app.root)
         self.top.configure(background='#eef1f5')
-        self.top.geometry(f'{look.px(900)}x{look.px(600)}')
+        height = 700 if device.kind == 'internet' else 600  # its router commands, whole
+        self.top.geometry(f'{look.px(900)}x{look.px(height)}')
         self.top.minsize(look.px(640), look.px(420))
         self.top.protocol('WM_DELETE_WINDOW', self.hide)
         self.tabs = ttk.Notebook(self.top)
@@ -67,19 +69,27 @@ class DeviceWindow:
             self.tabs.add(self.console, text=TABS['cli'])
             self.tabs.add(self.form, text=TABS['config'])
             hint = ABORT_HINT['ios']
+        elif device.kind == 'internet':
+            self.console = None
+            self.form = InternetForm(self.tabs, device, look, app.changed)
+            self.tabs.add(self.form, text=TABS['internet'])
+            hint = None
         else:
             self.form = PcForm(self.tabs, device, self.system, app.changed, self._language)
             self.console = CommandPrompt(self.tabs, self.system, look)
             self.tabs.add(self.form, text=TABS['ip'])
             self.tabs.add(self.console, text=TABS['cmd'])
             hint = ABORT_HINT['windows']
-        ttk.Label(self.top, text=hint, style='Muted.TLabel').pack(anchor='w', padx=10,
-                                                                   pady=(0, 6))
+        if hint is not None:
+            ttk.Label(self.top, text=hint, style='Muted.TLabel').pack(anchor='w', padx=10,
+                                                                       pady=(0, 6))
         self.tabs.bind('<<NotebookTabChanged>>', self._tab_changed)
         self.retitle()
 
     @property
-    def terminal(self) -> Terminal:
+    def terminal(self) -> Terminal | None:
+        if self.console is None:
+            return None
         return self.console if isinstance(self.console, Terminal) else self.console.terminal
 
     def show(self) -> None:
@@ -95,17 +105,19 @@ class DeviceWindow:
         self.form.refresh()
 
     def poll(self) -> None:
-        self.console.poll()
+        if self.console is not None:
+            self.console.poll()
 
     def destroy(self) -> None:
-        self.terminal.close()
+        if self.terminal is not None:
+            self.terminal.close()
         self.top.destroy()
 
     def _tab_changed(self, event=None) -> None:
         current = self.tabs.nametowidget(self.tabs.select())
         if current is self.form:
             self.form.refresh()
-        else:
+        elif self.terminal is not None:
             self.terminal.text.focus_set()
 
     def _language(self) -> None:

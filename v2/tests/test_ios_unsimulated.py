@@ -98,7 +98,7 @@ class NotSimulatedTest(unittest.TestCase):
     def test_nothing_changes(self):
         self.r1.type('enable')
         before = self.r1.system.running_config()
-        self.r1.type('configure terminal', 'router ospf 1', 'access-list 1 permit any', 'end')
+        self.r1.type('configure terminal', 'router ospf 1', 'ntp server 10.0.0.1', 'end')
         self.assertEqual(self.r1.system.running_config(), before)  # not even its time stamp
         self.r1.type('configure terminal', 'interface g0/0')
         body = _body(self.r1)

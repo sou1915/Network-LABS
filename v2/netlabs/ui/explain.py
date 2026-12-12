@@ -71,13 +71,51 @@ NOTES = {
                     'recommence.',
     'dhcp.lease-ended': '{device} : son bail DHCP est fini ; il perd son adresse et en '
                         'redemande une.',
+    # NAT on the router
+    'nat.out': '{device} remplace l’adresse source {local} par {translated} (NAT : le paquet '
+               'sort par une interface « outside »).',
+    'nat.in': '{device} remplace l’adresse de destination {translated} par {local} (NAT : '
+              'le paquet entre par une interface « outside »).',
+    'nat.exhausted': '{device} n’a plus d’adresse ni de port libre pour {local} ({pool}) : il '
+                     'jette le paquet.',
+    'nat.no-pool': '{device} jette le paquet : le pool NAT {pool} n’existe pas.',
+    'nat.no-address': '{device} jette le paquet : {interface}, dont la règle NAT prend '
+                      'l’adresse, n’en a pas.',
+    # the Internet node
+    'internet.out': '{device} envoie le paquet pour {dst} sur le vrai Internet, depuis cet '
+                    'ordinateur (TTL {ttl}).',
+    'internet.out-as-echo': '{device} envoie la sonde UDP pour {dst} sur le vrai Internet '
+                            'comme un ping, avec le même TTL ({ttl}) : cet ordinateur ne '
+                            'sait pas envoyer celles de traceroute.',
+    'internet.back': '{device} reçoit du vrai Internet la réponse de {source} pour {dst}, '
+                     'en {rtt} ms.',
+    'internet.private-source': '{device} jette le paquet : sa source {src} est une adresse '
+                               'privée. Sur le routeur, le NAT doit la remplacer par une '
+                               'adresse de {network}.',
+    'internet.no-way-back': '{device} jette le paquet : sa source {src} n’est pas dans son '
+                            'réseau {network}, la réponse ne saurait pas revenir.',
+    'internet.not-public': '{device} jette le paquet : {dst} n’est pas une adresse publique '
+                           'd’Internet.',
+    'internet.not-relayed': '{device} jette le paquet pour {dst} : vers le vrai Internet, '
+                            'seuls ping et traceroute passent.',
+    'internet.offline': '{device} jette le paquet : cet ordinateur ne peut pas envoyer de '
+                        'sonde sur le vrai Internet ({reason}).',
+    'internet.busy': '{device} jette le paquet pour {dst} : trop de sondes sont déjà en '
+                     'route sur le vrai Internet.',
+    'internet.silent': '{device} : le vrai Internet n’a rien renvoyé pour {dst} en {seconds} '
+                       's.',
+    'internet.failed': '{device} n’a pas pu envoyer la sonde pour {dst} depuis cet '
+                       'ordinateur ({reason}).',
 }
 
 # Decisions that end a frame's trip: the simulation marks the device with a red cross.
 DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.no-address',
                    'ip.ttl-expired', 'switch.filter', 'switch.loop', 'switch.wrong-vlan',
                    'router.no-interface', 'nic.tagged', 'nic.not-mine', 'dhcp.no-pool',
-                   'dhcp.exhausted'})
+                   'dhcp.exhausted', 'nat.exhausted', 'nat.no-pool', 'nat.no-address',
+                   'internet.private-source', 'internet.no-way-back', 'internet.not-public',
+                   'internet.not-relayed', 'internet.offline', 'internet.busy',
+                   'internet.silent', 'internet.failed'})
 
 UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'hôte injoignable',
                p.UNREACHABLE_PROTOCOL: 'protocole injoignable',

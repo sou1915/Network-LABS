@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 2,
+ "version": 3,
  "notes": [
   "Deux VLAN sur un switch, routés par R1 (router-on-a-stick) :",
   "VLAN 10 ETUDIANTS (192.168.10.0/24) et VLAN 20 PROFS (192.168.20.0/24).",

@@ -18,6 +18,17 @@ LAB_TEXTS = {
     'dhcp_mask': 'ce labo ne prend pas « {mask} » comme masque ; la réponse du vrai routeur '
                  'n’est pas connue.',
     'dhcp_hostname': 'ce labo ne résout pas les noms (« {name} ») : tapez une adresse IP.',
+    'acl_remark': 'ce labo ne prend pas une remarque de plus de {limit} caractères ; la '
+                  'réponse du vrai routeur n’est pas connue.',
+    'nat_mask': 'ce labo ne prend pas « {mask} » comme masque ; la réponse du vrai routeur '
+                'n’est pas connue.',
+    'nat_pool': 'ce labo ne prend pas ce pool : {start} doit venir avant {end}, dans le '
+                'même réseau /{prefix} ; la réponse du vrai routeur n’est pas connue.',
+    'nat_no_rule': 'aucune règle NAT n’utilise cette liste d’accès ; la réponse du vrai '
+                   'routeur n’est pas connue.',
+    'nat_static_twice': 'ce labo ne prend qu’une règle statique par adresse ({local} ou '
+                        '{outer} en a déjà une) ; la réponse du vrai routeur n’est pas '
+                        'connue.',
 }
 
 

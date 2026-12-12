@@ -209,6 +209,7 @@ def no_interface(session, parsed):
 def _forget(session, name: str) -> None:
     for table in (session.settings.descriptions, session.settings.methods):
         table.pop(name, None)
+    session.settings.reassembly.discard(name)
 
 
 @command

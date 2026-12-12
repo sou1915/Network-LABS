@@ -7,7 +7,10 @@ import json
 import unittest
 from pathlib import Path
 
+from helpers import FakeInternet
+
 from netlabs.project import load
+from netlabs.world.probes import World
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -57,6 +60,9 @@ class SampleTest(unittest.TestCase):
         addresses = [str(lab.devices[name].address) for name in ('PC1', 'PC2')]
         self.assertEqual(addresses, ['192.168.1.10/24', '192.168.1.11/24'])
         self.assertIn('reçus = 4, perdus = 0', ping(lab, 'PC1', '192.168.1.11'))
+        lab = load(str(ROOT / 'labs/06-internet.netlab'))
+        lab.devices['Internet'].world = World(FakeInternet(), threads=False)
+        self.assertIn('reçus = 3, perdus = 1', ping(lab, 'PC1', '8.8.8.8'))
 
 
 if __name__ == '__main__':

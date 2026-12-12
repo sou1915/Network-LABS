@@ -5,8 +5,11 @@ des PC, on les relie, on les configure comme les vrais (CLI Cisco IOS, invite de
 commandes Windows) et on regarde les trames passer, une par une.
 
 - **Fidèle** : les appareils répondent avec les mots des vrais. Ce que le labo
-  ne simule pas (OSPF, ACL, `show version`…), c'est lui qui le dit, en français :
+  ne simule pas (OSPF, `show version`…), c'est lui qui le dit, en français :
   « Network LABS : … ». Les sources sont dans [docs/FIDELITY.md](docs/FIDELITY.md).
+- **Relié au vrai Internet** : le nuage « Internet » de la palette fait sortir
+  les `ping` et les `traceroute` du labo sur le vrai Internet, depuis votre
+  ordinateur.
 - **Partout** : Windows, macOS et Linux. Python 3.10 ou plus récent, rien
   d'autre à installer.
 - **Simple** : une palette, des câbles, un double-clic pour configurer.
@@ -36,6 +39,20 @@ Debian, Tk s'installe avec `sudo apt install python3-tk`.
 Clic droit sur un équipement ou un câble : renommer, supprimer, débrancher.
 Les projets s'enregistrent dans des fichiers `.netlab`.
 
+## Le vrai Internet
+
+Le nuage **Internet** de la palette est le routeur de votre fournisseur
+d'accès (203.0.113.1/24). Reliez-le à un routeur du labo, donnez à ce routeur
+une adresse dans ce réseau, une route par défaut vers le nuage et du NAT pour
+vos réseaux privés : la fenêtre du nuage (double-clic) donne ces commandes.
+Ensuite, `ping 8.8.8.8` ou `tracert 8.8.8.8` depuis un PC du labo part
+vraiment sur Internet : on voit les vrais routeurs du chemin et les vrais temps.
+
+La fenêtre du nuage dit si votre ordinateur peut envoyer ces sondes. Windows et
+macOS le permettent sans droits d'administrateur ; sous Linux, il faut les
+« ping sockets », ouverts sur la plupart des distributions (sinon :
+`sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"`).
+
 ## Les labs d'exemple
 
 Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
@@ -47,6 +64,7 @@ Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
 | `03-vlans-et-routeur.netlab` | Deux VLAN routés par un seul port du routeur (router-on-a-stick) |
 | `04-exercice-routeur.netlab` | Exercice : configurer le routeur pour que les deux PC se joignent |
 | `05-dhcp.netlab` | Le routeur donne les adresses par DHCP : `ipconfig /all`, `/release`, `/renew`, `show ip dhcp binding` |
+| `06-internet.netlab` | Le labo relié au vrai Internet par du NAT : `ping 8.8.8.8`, `tracert 8.8.8.8`, `show ip nat translations` |
 
 Ils sont produits par `python tools/make_samples.py`, comme un élève les ferait :
 équipements, câbles, puis commandes tapées dans les consoles.

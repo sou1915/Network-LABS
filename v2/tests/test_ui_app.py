@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import importlib.util
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,12 +17,13 @@ if importlib.util.find_spec('tkinter') is None:
 
 import tkinter
 
-from helpers import tk_root
+from helpers import FakeInternet, tk_root
 
 from netlabs.engine.scheduler import SECOND
 from netlabs.ui import theme
 from netlabs.ui.app import App
 from netlabs.ui.text import HINTS, SIMULATION, UNTITLED
+from netlabs.world.probes import World
 
 SAMPLES = Path(__file__).resolve().parent.parent / 'labs'
 
@@ -208,6 +211,35 @@ class ClockTest(WorkbenchCase):
         self.app._mode_chosen()
         self.assertIsNone(panel.listening)
         self.assertEqual(panel.message.cget('text'), SIMULATION['off'])
+
+    def test_a_step_waits_for_the_real_internet_without_freezing(self):
+        self.app.open_sample(SAMPLES / '06-internet.netlab')
+        gate = threading.Event()  # the real Internet answers once the test opens the gate
+        self.app.project.devices['Internet'].world = World(FakeInternet(gate=gate))
+        panel = self.app.simulation
+        self.app.mode.set('simulation')
+        self.app._mode_chosen()
+        window = self.app.open_device('PC1')
+        window.terminal.type('ping -n 2 8.8.8.8\n')  # R1 drops the first: it asks ARP
+        self.app.poll()
+        waits = 0
+        for _ in range(300):
+            started = time.monotonic()
+            if not panel.step():
+                break
+            # a step that waited for the answer would freeze until the probe gave up (4 s);
+            # the first drawings of a window may take a moment (on Windows)
+            self.assertLess(time.monotonic() - started, 2)
+            if panel.held is not None:
+                waits += 1
+                self.assertEqual(panel.message.cget('text'), SIMULATION['internet'])
+                gate.set()
+                while panel.held is not None and time.monotonic() - started < 5:
+                    time.sleep(0.02)
+                    self.root.update()
+        self.assertEqual(waits, 1)
+        self.assertIn('Réponse de 8.8.8.8 : octets=32 temps=12 ms TTL=115',
+                      window.terminal.contents())
 
 
 if __name__ == '__main__':

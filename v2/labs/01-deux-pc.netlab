@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 2,
+ "version": 3,
  "notes": [
   "Deux PC sur un switch, dans le même réseau 192.168.1.0/24.",
   "Ouvrez l’invite de commandes de PC1 et tapez : ping 192.168.1.11"

@@ -132,12 +132,45 @@ def dhcp() -> Project:
     return project
 
 
+def internet() -> Project:
+    project = Project()
+    project.notes = ('Le nuage « Internet » relie le labo au vrai Internet, à travers cet '
+                     'ordinateur : un ping ou un traceroute vers une adresse publique part '
+                     'vraiment, et sa réponse revient dans le labo.\n'
+                     'R1 sort par GigabitEthernet0/1 (203.0.113.2/24) avec une route par '
+                     'défaut vers le nuage (203.0.113.1), et remplace les adresses de '
+                     '192.168.1.0/24 par la sienne (NAT avec overload).\n'
+                     'Depuis PC1 : ping 8.8.8.8, puis tracert -d 8.8.8.8 : après R1 et le '
+                     'nuage, ce sont les vrais routeurs qui répondent.\n'
+                     'Sur R1 : show ip nat translations, traceroute 8.8.8.8.\n'
+                     'Double-cliquez sur le nuage : il dit si cet ordinateur peut envoyer les '
+                     'sondes.')
+    project.add('internet', 'Internet', (400, 60))
+    project.add('cisco-2911', 'R1', (400, 190))
+    project.add('cisco-2960', 'SW1', (400, 320))
+    pc(project, 'PC1', (250, 450), '192.168.1.10/24', '192.168.1.1')
+    pc(project, 'PC2', (550, 450), '192.168.1.11/24', '192.168.1.1')
+    cable(project, 'R1', 'GigabitEthernet0/1', 'Internet', 'Ethernet')
+    cable(project, 'R1', 'GigabitEthernet0/0', 'SW1', 'GigabitEthernet0/1')
+    cable(project, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+    cable(project, 'PC2', 'Ethernet', 'SW1', 'FastEthernet0/2')
+    typed(project, 'SW1', 'hostname SW1')
+    typed(project, 'R1', 'hostname R1', 'interface GigabitEthernet0/0',
+          'ip address 192.168.1.1 255.255.255.0', 'ip nat inside', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 203.0.113.2 255.255.255.0',
+          'ip nat outside', 'no shutdown', 'exit', 'ip route 0.0.0.0 0.0.0.0 203.0.113.1',
+          'access-list 1 permit 192.168.1.0 0.0.0.255',
+          'ip nat inside source list 1 interface GigabitEthernet0/1 overload')
+    return project
+
+
 SAMPLES = {
     '01-deux-pc.netlab': two_pcs,
     '02-deux-reseaux.netlab': two_networks,
     '03-vlans-et-routeur.netlab': vlans,
     '04-exercice-routeur.netlab': to_configure,
     '05-dhcp.netlab': dhcp,
+    '06-internet.netlab': internet,
 }
 
 

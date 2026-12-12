@@ -35,6 +35,12 @@ même commit que le code.
 | `show ip dhcp binding` et `show ip dhcp pool` (colonnes, en-têtes) ; `show ip dhcp conflict` | [Sortie réelle d'IOS 15.4](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab11/11.2-r2.txt), [judexzhu : DHCP](https://github.com/judexzhu/CCNA/blob/HEAD/10%20Configuring%20DHCP.md), [Notes ENARSI](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENARSI/IPV4-IPV6-addressing-routing-review.md) |
 | `%DHCPD-4-PING_CONFLICT: DHCP address conflict:  server pinged 192.168.1.11.` | [Journal d'un routeur](https://github.com/P3t3rp4rk3r/My_Dirty_Scripts/blob/HEAD/trainings/Log%20Analysis/cisco.log) |
 | Les pools dans la `running-config` : après les lignes `enable`, avant `no ip domain lookup`, un `!` après chaque pool et un de plus après le dernier | [892J](https://github.com/kstm-su/ictsc9_final/blob/HEAD/config/892j.txt), [2911](https://github.com/freebook/Network/blob/HEAD/Cisco/example/2911.txt), [841M](https://github.com/tcpipworkshop/Cisco_IOS/blob/HEAD/841M_INIT), [routeur de frog3](https://github.com/netgroup-polito/frog3/blob/HEAD/docs/Cisco%20UCS/Router-config-backups/router-config-final), [R1 sauvegardé](https://github.com/rarodrigo/backup_configuration/blob/HEAD/backup/R1_running.txt) |
+| Listes d'accès standard : aide de `access-list ?` (les sortes de listes et leurs plages), `access-list 1 ?` (`deny`, `permit`, `remark`), `permit ?` (« Address to match », « Any source host », « A single host address »), « Wildcard bits », « Log matches against this entry », « Comment up to 100 characters », `show access-lists ?` (« ACL number », « ACL name ») | [Routeur IOS 15 : `access-list ?`](https://github.com/xitizbasnet/Cisco-Switch-Documentation/blob/HEAD/08.%20Cisco%20Router%20Initial%20Configuration%20Guide.md), [TD lab 5](https://github.com/PiotrRogulski/TD_lab5/blob/HEAD/Routers/R4.txt), [recurseit : ACL](https://github.com/davidsamuelps/recurseit/blob/HEAD/content/post/2016/07/2016-07-23-acls-filtering-insights/index.md), [CCNA 28](https://github.com/aliakbarasa/sw/blob/HEAD/CCNA-28.txt), [ITI](https://github.com/m0khtarwael/ITI_Cybersecurity_SummerTraining_Notes/blob/HEAD/Session_07-Routing-and-Switching/4%20aug%202026.TXT), [Packet Tracer : NAT](https://github.com/PPPerryPan/blog/blob/HEAD/blogs/tech/networking/Cisco/Packet%20Tracer/Lab/11.md), [`log`](https://github.com/masumndc1/zim/blob/HEAD/cisco/ccnp/routing/bgp/chapter14_internal_bgp.html), [Quagga : filter.c](https://github.com/Quagga/quagga/blob/HEAD/lib/filter.c), [`show access-lists ?`](https://github.com/legioner9/NNet/blob/HEAD/packettracer/_arh/common/global/glob.man) |
+| `show access-lists` : « Standard IP access list 1 », « 10 permit 192.168.10.0, wildcard bits 0.0.0.255 (4 matches) », « (1 match) », un hôte sans masque, `deny` aligné sur `permit` ; « % Access rule can't be configured at higher sequence num as it is part of the existing rule at sequence num 30 » pour une entrée qu'une entrée plus haute contient déjà ; dans la `running-config`, après les routes : « access-list 1 deny   any », l'hôte sans `host`, la remarque avant l'entrée qui la suit, une deuxième remarque qui remplace la première | [Sortie réelle d'IOS 15.4](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab9/R3.txt), [Lab 18](https://github.com/Kiro47/CCNA-Training-Notes/blob/HEAD/Day_3/Labs/Day_3_Lab_18.md), [campus-vlan-radius-lab](https://github.com/keanehatescoding/campus-vlan-radius-lab/blob/HEAD/report/evidence/T17-T18-r1-acl-nat.txt), [ACL standard numérotée](https://github.com/notnotnithin/Networking-Concepts/blob/HEAD/Notes/08-network-security/09-standard-numbered-acl.md), [IOS 15.4](https://github.com/demonxblaze/CCNA3/blob/HEAD/ZAGREB/RT-zg.txt), [IOS 15.9](https://github.com/timbits16/TrialAndErrorConfigs/blob/HEAD/SpringR2) |
+| NAT : aide de `ip nat ?` (« Inside address translation », « Outside address translation », « Define pool of addresses »), `ip nat inside source ?` (« Specify access list describing local addresses », « Specify static local->global mapping »), `list 1 ?` (« Specify interface for global address », « Name pool of global addresses »), « Overload an address translation », « Access list number for local addresses », « Access list name for local addresses », « Inside local IP address », « Start IP address », « End IP address », « Specify the network mask », « Specify the prefix length » ; sur une interface, `ip nat ?` (« Inside interface for address translation », « Outside interface for address translation ») ; `show ip nat ?` (« Translation statistics », « Translation entries ») | [Cisco IOS-XE : modèle YANG du NAT](https://github.com/janlindblad/bookzone/blob/HEAD/7-service/packages/cisco-iosxe/src/yang/Cisco-IOS-XE-nat.yang), [Packet Tracer : NAT statique](https://github.com/PPPerryPan/blog/blob/HEAD/blogs/tech/networking/Cisco/Packet%20Tracer/Lab/10.md), [Packet Tracer : NAT dynamique](https://github.com/PPPerryPan/blog/blob/HEAD/blogs/tech/networking/Cisco/Packet%20Tracer/Lab/11.md), [Static NAT Lab 44](https://github.com/wuwwa/eotssa.github.io/blob/HEAD/source/_posts/IT/Static%20NAT%20Configurations%20-%2044%20-%201.md), [genielibs : NAT](https://github.com/CiscoTestAutomation/genielibs/blob/HEAD/pkgs/sdk-pkg/src/genie/libs/sdk/apis/iosxe/nat/configure.py) |
+| `show ip nat translations` : rien du tout quand la table est vide ; l'en-tête « Pro Inside global      Inside local       Outside local      Outside global » et ses colonnes ; les flux (`icmp`, `udp`) avant les entrées simples `---` ; un pool sans `overload` prête une adresse (une entrée `---`) puis ajoute un flux ; PAT n'ajoute que des flux ; l'identifiant ICMP changé par PAT montré du côté « Outside global » (« icmp 209.165.200.4:1024 192.168.10.6:18   209.165.201.10:18  209.165.201.10:1024 ») ; l'entrée d'une règle statique toujours là, et le flux qu'un ping venu de l'extérieur y ajoute ; ICMP gardé 1 minute, une adresse prêtée 24 heures ; `show ip nat` seul : « % Incomplete command. » | [Sortie réelle d'IOS 15.4](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab12/13%20-%20Gateway), [CML : CCNA Prep NAT (IOL-XE)](https://github.com/CiscoDevNet/cml-community/blob/HEAD/lab-topologies/ccna-prep/s2e3/CCNA_Prep_2025_-_S2E3_-_NAT.yaml), [jwrightazure : NAT](https://github.com/jwrightazure/lab/blob/HEAD/NAT-basic/readme.md), [gervold : lab 12](https://github.com/gervold/otus-network-engineer/blob/HEAD/labs/lab12/README.md), [veron-33 : lab 12](https://github.com/veron-33/otus_network_engineer/blob/HEAD/labs/12/README.md), [fherbet : VERIFY.log](https://github.com/fherbet/MyLABs/blob/HEAD/1.My1LAB/LOGS/VERIFY.log), [mchirico : NAT et NTP](https://github.com/mchirico/chirico/blob/HEAD/switch/Notes_soekris30) |
+| Messages du NAT : « Dynamic mapping in use, do you want to delete all entries? [no]: » (après une ligne vide), pour la règle de la liste d'accès quel que soit le pool tapé ; « Static entry in use, do you want to delete child entries? [no]: » ; « %Dynamic mapping in use, cannot change » ; « %Pool PUBLIC in use, cannot redefine », « %Pool PUBLIC in use, cannot destroy », « %Pool PUBLIC not found » ; « %Translation not found » ; une règle qui nomme un pool absent acceptée sans rien dire | [Sortie réelle d'IOS 15.4](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab12/13%20-%20Gateway), [genielibs : NAT](https://github.com/CiscoTestAutomation/genielibs/blob/HEAD/pkgs/sdk-pkg/src/genie/libs/sdk/apis/iosxe/nat/configure.py), [ahmedargoubi : NAT1](https://github.com/ahmedargoubi/CCNA/blob/HEAD/LABs/Network%20services/NAT1.md), [CarmineN00 : lab 8](https://github.com/CarmineN00/containerlab-net-labs/blob/HEAD/enarsi/rs-lab08-pbr-route-redistribution/README.md), [hikalium : notes IOS](https://github.com/hikalium/note/blob/HEAD/cisco_ios.md) |
+| NAT dans la `running-config` : ` ip nat inside` (ou `outside`) puis ` ip virtual-reassembly in` après l'adresse de l'interface, et ` ip virtual-reassembly in` qui reste après `no ip nat inside` ; `ip nat pool NOM début fin netmask M` (ou `prefix-length N`, comme tapé), puis `ip nat inside source list 1 pool NOM overload` ou `… interface GigabitEthernet0/1 overload`, puis `ip nat inside source static`, juste avant les routes ; un routeur répond à l'ARP pour l'adresse globale d'une règle statique (« no-alias » l'en empêche) | [2911](https://github.com/freebook/Network/blob/HEAD/Cisco/example/2911.txt), [c2911](https://github.com/tireland1985/cisco-config-examples/blob/HEAD/c2911-router.conf), [ZFCrow R1](https://github.com/ZFCrow/NetworkDesign/blob/HEAD/Config%20File/R1.txt), [IOS 15.4](https://github.com/demonxblaze/CCNA3/blob/HEAD/ZAGREB/RT-zg.txt), [ISP](https://github.com/MichalRozsival/configuration-agent/blob/HEAD/scenarios/acl/isp.txt), [R18](https://github.com/kononenko-yury/otus-network-practics/blob/HEAD/lab36/R18), [frog3](https://github.com/netgroup-polito/frog3/blob/HEAD/docs/Cisco%20UCS/Router-config-backups/router-config-final), [lab 92](https://github.com/emilgaripov/ccie_labs/blob/HEAD/_answer_configs/labs/lab092/task1/r2.txt), [Cisco IOS-XE : modèle YANG du NAT](https://github.com/janlindblad/bookzone/blob/HEAD/7-service/packages/cisco-iosxe/src/yang/Cisco-IOS-XE-nat.yang) |
 
 ### Pas encore vérifié
 
@@ -85,6 +91,33 @@ même commit que le code.
   l'aide `?` qui s'arrête aussi ; les messages de la console qui attendent la
   fin de la sortie. Les textes d'aide « Set number of lines on a screen » et
   « Number of lines on screen (0 for no pausing) », et la plage 0 à 512.
+- Listes d'accès : la plage `<1-2699>` de `show access-lists ?` (Packet Tracer
+  montre `<1-199>`) ; les aides de `clear access-list counters` ; le refus d'une
+  remarque de plus de 100 caractères (le labo le dit à sa place) ; `no
+  access-list 1 permit …` qui efface toute la liste 1 (ce que tous les cours
+  disent) ; une entrée identique à une entrée plus haute, refusée avec le même
+  message qu'une entrée contenue ; les listes dans l'ordre de leur numéro. Un vrai
+  routeur prend aussi un nom d'hôte à la place de l'adresse (« Translating
+  "deny" ») : le labo ne prend que des adresses.
+
+- NAT : la plage `<1-2699>` de `list` (Packet Tracer montre `<1-199>`) ; les
+  aides « Pool name for global addresses » (modèle YANG), « Inside global IP
+  address », « Network mask », « Prefix length », « IP NAT information », « NAT
+  interface commands », « Show extra information », celles de `ip
+  virtual-reassembly` et de `clear ip nat translation *` (Packet Tracer écrit
+  « Clear dynamic translation » et « Deletes all dynamic translations ») ; la
+  réponse « no » aux deux questions (le labo garde tout) ; aucune ligne vide
+  avant la question d'une règle statique ; UDP gardé 300 secondes (la valeur
+  par défaut que Cisco documente).
+- NAT : le routeur répond aussi à l'ARP pour les adresses d'un pool qui sont dans
+  le sous-réseau d'une interface outside. PAT garde le port (ou l'identifiant
+  ICMP) quand il est libre, sinon prend le premier libre de son groupe (0-511,
+  512-1023, 1024-65535), comme Cisco le décrit ; IOS XE (CML) et Packet Tracer
+  prennent 1024 et les suivants. Un paquet qu'une règle prend sans adresse à lui
+  donner (pool épuisé ou absent, interface sans adresse) est jeté. Les lignes du
+  labo : masque refusé, pool dont la fin vient avant le début ou sort du réseau,
+  `no` d'une règle qui n'existe pas, deux règles statiques pour une même adresse
+  (IOS demande alors `extendable`).
 
 ## Windows 11 (invite de commandes)
 
@@ -147,18 +180,55 @@ Le PC parle français par défaut (un Windows français) ou anglais.
   redemande une adresse (DHCPDISCOVER) au lieu de redemander l'ancienne comme un
   Windows qui redémarre.
 
+## Le nuage Internet
+
+Ce qui vient du vrai Internet est réel : la sonde part de cet ordinateur avec
+le TTL qui reste au paquet et sa taille de données, et ce qui revient (qui
+répond, écho, TTL dépassé ou injoignable et son code, le temps mesuré par le
+système) entre dans le labo tel quel. Le reste est un choix du labo, écrit ici :
+
+- Le nuage a l'adresse 203.0.113.1/24 (TEST-NET-3, réservée aux exemples par la
+  RFC 5737) tant que l'élève ne la change pas. Il se comporte comme un routeur
+  IOS (TTL 255 pour ses propres paquets) sans proxy ARP, et retire 1 au TTL de
+  ce qui revient. Quand le système ne donne pas le TTL d'une réponse (la
+  commande `ping` pour une erreur), le labo part de 255.
+- Il ne transporte que ce dont la réponse peut revenir : une source dans son
+  réseau (une adresse privée doit être traduite par le NAT du routeur, comme
+  chez un vrai fournisseur) et une destination publique. Seuls les échos ICMP
+  et les sondes UDP de traceroute (ports 33434 à 33534) sortent ; le reste est
+  jeté, avec une note du labo en simulation.
+- Là où cet ordinateur n'envoie que des échos (Windows, macOS, Linux sans
+  socket ping), une sonde UDP de traceroute part comme un écho avec le même
+  TTL : les routeurs du chemin y répondent de même, et l'écho de la
+  destination revient comme le « port injoignable » qui termine un traceroute.
+- Une réponse attendue plus de 4 s est perdue (le délai de `ping` sous
+  Windows) ; au plus 32 sondes sont en route en même temps.
+- Avec la commande `ping` du système, le temps d'une erreur est celui que la
+  commande a pris, faute de mieux.
+
 ## Ce qui n'est pas simulé
 
 Le labo le dit quand l'élève le demande :
 
 - IPv6 (les lignes IPv6 de `ipconfig` sont absentes), DNS et la résolution de
-  noms (`ping PC2`).
+  noms (`ping PC2`, `ping google.com`).
+- Par le nuage Internet : TCP (le web), DNS et tout UDP autre que les sondes de
+  traceroute.
 - L'adresse 169.254.x.x (APIPA) qu'un Windows se donne quand aucun serveur DHCP
   ne répond : `ipconfig` affiche une ligne du labo à la place.
 - Le relais DHCP (`ip helper-address`) et les commandes d'un pool DHCP autres que
   `network`, `default-router`, `dns-server`, `domain-name` et `lease`.
 - Spanning tree : une trame qui revient sur un switch y est arrêtée par le labo.
-- Telnet, SSH, ACL, NAT, routage dynamique (OSPF, EIGRP, RIP).
+- Telnet, SSH, TCP, routage dynamique (OSPF, EIGRP, RIP).
+- NAT : seule la traduction des sources inside est simulée (`ip nat inside source
+  list … pool|interface … [overload]` et `static` d'une adresse), pour ICMP et
+  UDP ; `ip nat outside source`, `static tcp|udp` (des ports), `destination`,
+  `show ip nat statistics`, `show ip nat translations verbose` et NVI (`ip nat
+  enable`) ne le sont pas.
+- Listes d'accès : seules les listes standard numérotées (1 à 99, 1300 à 1999)
+  existent ; les listes étendues, nommées (`ip access-list`), `log`, `ip
+  access-group` sur une interface et `no access-list 1 remark …` ne sont pas
+  simulés. Le switch ne simule aucune liste d'accès.
 - Sur IOS : CDP, LLDP, VTP, EtherChannel, port-security, HSRP, IPv6, `debug`,
   `interface range vlan …`, les commandes `show` de ces fonctions et les filtres de
   sortie autres que `include`, `exclude`, `begin` et `count` (`| section`,

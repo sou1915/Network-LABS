@@ -22,6 +22,7 @@ SCREEN = '#cfe2f5'
 SLOT = '#71808d'
 LIGHT = '#43b05c'
 WHITE = '#ffffff'
+CLOUD = '#5f93c9'
 
 
 def ellipse(cx: float, cy: float, rx: float, ry: float, steps: int = 64) -> list[Point]:
@@ -54,7 +55,7 @@ def arrow(x0: float, y0: float, x1: float, y1: float, shaft: float = 9, head: fl
             (x0 - nx * s, y0 - ny * s)]
 
 
-# Round for a router and flat for a switch, as on network diagrams.
+# Round for a router, flat for a switch and a cloud for the Internet, as on network diagrams.
 PICTURES = {
     'router': [
         (ellipse(50, 50, 46, 46), ROUTER),
@@ -80,6 +81,12 @@ PICTURES = {
         (rounded(34, 28, 66, 35, 2), SLOT),
         (rounded(34, 41, 66, 48, 2), SLOT),
         (ellipse(50, 80, 5, 5, 24), LIGHT),
+    ],
+    'internet': [
+        (rounded(6, 48, 94, 80, 16), CLOUD),
+        (ellipse(31, 52, 19, 17), CLOUD),
+        (ellipse(54, 42, 24, 23), CLOUD),
+        (ellipse(76, 55, 16, 15), CLOUD),
     ],
 }
 

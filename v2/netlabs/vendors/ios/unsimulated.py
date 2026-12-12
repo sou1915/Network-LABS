@@ -19,8 +19,6 @@ ping
   WORD
     ...                                                              -> not_simulated
 show
-  access-lists       List access lists                               -> not_simulated
-    ...                                                              -> not_simulated
   arp
     ...                                                              -> not_simulated
   cdp                CDP information                                 -> not_simulated
@@ -38,8 +36,6 @@ show
     ...                                                              -> not_simulated
   inventory          Show the physical inventory                     -> not_simulated
   ip
-    access-lists     List IP access lists                            -> not_simulated
-      ...                                                            -> not_simulated
     arp
       ...                                                            -> not_simulated
     interface                                                        -> not_simulated
@@ -77,8 +73,6 @@ show
   ip
     eigrp            IP-EIGRP show commands
       ...                                                            -> not_simulated
-    nat              IP NAT information
-      ...                                                            -> not_simulated
     ospf             OSPF information                                -> not_simulated
       ...                                                            -> not_simulated
     rip              IP RIP show commands
@@ -91,9 +85,13 @@ show
 
 SWITCH_EXEC = '''
 show
+  access-lists       List access lists                               -> not_simulated
+    ...                                                              -> not_simulated
   etherchannel       EtherChannel information                        -> not_simulated
     ...                                                              -> not_simulated
   ip
+    access-lists     List IP access lists                            -> not_simulated
+      ...                                                            -> not_simulated
     dhcp             Show items in the DHCP database
       ...                                                            -> not_simulated
   mac
@@ -129,8 +127,6 @@ undebug              Disable debugging functions (see also 'debug')
 '''
 
 CONFIG = '''
-access-list          Add an access list entry
-  ...                                                                -> not_simulated
 cdp                  Global CDP configuration subcommands
   ...                                                                -> not_simulated
 clock                Configure time-of-day clock
@@ -162,8 +158,6 @@ ntp                  Configure NTP
 username             Establish User Name Authentication
   ...                                                                -> not_simulated
 no
-  access-list        Add an access list entry
-    ...                                                              -> not_simulated
   cdp                Global CDP configuration subcommands
     ...                                                              -> not_simulated
   ip
@@ -191,9 +185,6 @@ no
 '''
 
 ROUTER_CONFIG = '''
-ip
-  nat                NAT configuration commands
-    ...                                                              -> not_simulated
 ipv6                 Global IPv6 configuration commands
   ...                                                                -> not_simulated
 router               Enable a routing process
@@ -205,9 +196,6 @@ router               Enable a routing process
     ...                                                              -> not_simulated
   rip                Routing Information Protocol (RIP)              -> not_simulated
 no
-  ip
-    nat              NAT configuration commands
-      ...                                                            -> not_simulated
   ipv6               Global IPv6 configuration commands
     ...                                                              -> not_simulated
   router             Enable a routing process
@@ -221,11 +209,15 @@ no
 '''
 
 SWITCH_CONFIG = '''
+access-list          Add an access list entry
+  ...                                                                -> not_simulated
 spanning-tree        Spanning Tree Subsystem
   ...                                                                -> not_simulated
 vtp                  Configure global VTP state
   ...                                                                -> not_simulated
 no
+  access-list        Add an access list entry
+    ...                                                              -> not_simulated
   spanning-tree      Spanning Tree Subsystem
     ...                                                              -> not_simulated
   vtp                Configure global VTP state
@@ -242,8 +234,6 @@ ip
     ...                                                              -> not_simulated
   helper-address     Specify a destination address for UDP broadcasts
     ...                                                              -> not_simulated
-  nat                NAT interface commands
-    ...                                                              -> not_simulated
   ospf               OSPF interface commands
     ...                                                              -> not_simulated
 ipv6                 IPv6 interface subcommands
@@ -259,8 +249,6 @@ no
     access-group     Specify access control for packets
       ...                                                            -> not_simulated
     helper-address   Specify a destination address for UDP broadcasts  -> not_simulated
-      ...                                                            -> not_simulated
-    nat              NAT interface commands
       ...                                                            -> not_simulated
     ospf             OSPF interface commands
       ...                                                            -> not_simulated

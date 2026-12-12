@@ -6,8 +6,9 @@ import importlib
 from typing import Callable
 
 HANDLERS: dict[str, Callable] = {}
-MODULES = ('config_commands', 'dhcp_commands', 'exec_commands', 'filters', 'interface_commands',
-           'line_commands', 'ranges', 'show', 'unsimulated')
+MODULES = ('acl_commands', 'config_commands', 'dhcp_commands', 'exec_commands', 'filters',
+           'interface_commands', 'line_commands', 'nat_commands', 'ranges', 'show',
+           'unsimulated')
 
 
 def command(function: Callable) -> Callable:

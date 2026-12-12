@@ -20,7 +20,7 @@ from .vendors.ios.system import IosSystem
 from .vendors.windows.system import LANGUAGES, WindowsSystem
 
 FORMAT = 'network-labs-2'
-VERSION = 2  # 2: a PC can obtain its address by DHCP
+VERSION = 3  # 2: a PC can obtain its address by DHCP; 3: the Internet node
 SUFFIX = '.netlab'
 
 
@@ -34,8 +34,15 @@ class ProjectError(ValueError):
         self.data = data
 
 
+class NoSystem:
+    """What a device without a system to type into has (the Internet node)."""
+
+    def close(self) -> None:
+        pass
+
+
 class Project:
-    """A lab and the system each of its devices runs (IOS or Windows)."""
+    """A lab and the system each of its devices runs (IOS, Windows, or none)."""
 
     def __init__(self) -> None:
         self.lab = Lab()
@@ -53,8 +60,10 @@ class Project:
         device = self.lab.add(model_id, name, position, macs)
         if device.model.system == 'ios':
             system = IosSystem(device)
-        else:
+        elif device.model.system == 'windows':
             system = WindowsSystem(device, language)
+        else:
+            system = NoSystem()
         self.systems[device.name] = system
         return device
 
@@ -94,6 +103,8 @@ class Project:
             }
         if device.kind == 'switch':
             data['vlans'] = {str(vlan): name for vlan, name in sorted(device.vlans.items())}
+        if device.kind == 'internet':
+            data['internet'] = {'address': str(device.address)}
         if device.kind == 'pc':
             automatic = device.dhcp.enabled  # its settings come again from DHCP when it opens
             data['windows'] = {
@@ -193,6 +204,8 @@ def _add_device(project: Project, number: int, entry) -> None:
         _vlans(device, entry.get('vlans', {}))
     if device.kind == 'pc':
         _configure_pc(device, windows)
+    if device.kind == 'internet':
+        _configure_internet(device, entry.get('internet') or {})
 
 
 def _vlans(device, vlans) -> None:
@@ -219,6 +232,18 @@ def _configure_pc(device, windows: dict) -> None:
                          IPv4Address(dns) if dns else None)
     except (ValueError, AddressError):
         raise ProjectError('bad-pc-address', name=device.name) from None
+
+
+def _configure_internet(device, settings) -> None:
+    address = settings.get('address') if isinstance(settings, dict) else None
+    if address is None:
+        return
+    try:
+        if not isinstance(address, str):
+            raise ValueError(address)
+        device.set_address(IPv4Interface(address))
+    except (ValueError, AddressError):
+        raise ProjectError('bad-internet-address', name=device.name) from None
 
 
 def _plug(project: Project, number: int, entry) -> None:

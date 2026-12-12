@@ -31,20 +31,25 @@ cli       moteur de CLI commun : arbre de commandes, abréviations, ?, erreurs
   |
 lab       un laboratoire : équipements, câbles, horloge, enregistrement
   |
-devices   switch, routeur, PC : la vraie logique de chaque équipement
+devices   switch, routeur, PC, nuage Internet : la vraie logique de chaque équipement
+  |
+world     le vrai Internet : de vraies sondes (ping, traceroute) depuis cet ordinateur
   |
 engine    horloge à événements, ports, câbles
   |
 net       adresses MAC et IPv4, trames et paquets
 ```
 
-Une couche n'importe que les couches du dessous. `net`, `engine` et `devices`
-ne connaissent ni Tk ni les marques : on peut les tester sans écran.
+Une couche n'importe que les couches du dessous. `net`, `engine`, `world` et
+`devices` ne connaissent ni Tk ni les marques : on peut les tester sans écran.
+Chaque module s'importe seul, quel que soit l'ordre (`tests/test_imports.py`) :
+un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
 
 ## Le moteur
 
 - Une horloge à événements discrets, en microsecondes entières : le même
-  laboratoire donne toujours le même résultat.
+  laboratoire donne toujours le même résultat, sauf ce qui passe par le vrai
+  Internet.
 - Chaque trame traverse les câbles. Chaque équipement applique la vraie logique :
   apprentissage des adresses MAC, VLAN 802.1Q, négociation DTP, ARP, table de
   routage (préfixe le plus long, distance administrative), TTL, ICMP.
@@ -55,8 +60,23 @@ ne connaissent ni Tk ni les marques : on peut les tester sans écran.
   (DISCOVER, OFFER, REQUEST, ACK, RELEASE) avec les délais de la RFC 2131 :
   nouveaux essais, bail, T1 et T2. `ipconfig /renew` attend la fin de cet
   échange, que la simulation montre trame par trame.
+- NAT (IOS) : un paquet qui va d'une interface inside vers une outside voit sa
+  source traduite après le routage ; un paquet reçu sur une outside voit sa
+  destination traduite avant le routage. Une erreur ICMP est traduite avec le
+  paquet qu'elle cite : c'est ce qui fait marcher `tracert` derrière un NAT. Le
+  routeur répond à l'ARP pour ses adresses globales, comme le vrai.
+- Le nuage Internet (`devices/internet.py`) est le routeur du fournisseur
+  d'accès. Ce qu'il reçoit pour une adresse publique part sur le vrai Internet
+  depuis cet ordinateur (`world/` : socket ping sous Linux, socket ICMP sous
+  macOS, `IcmpSendEcho` sous Windows, sinon la commande `ping`), avec le TTL qui
+  reste au paquet ; la réponse (écho, TTL dépassé, injoignable) revient dans le
+  labo au temps réel qu'elle a mis. Les sondes partent chacune dans un fil ;
+  l'horloge, avant d'avancer, attend en temps réel les réponses qui peuvent
+  encore arriver avant son prochain événement (`Scheduler.outside`).
 - **Temps réel** : l'horloge suit la montre. **Simulation** : l'élève avance
-  événement par événement. C'est le même moteur.
+  événement par événement. C'est le même moteur. En simulation, « Suivant »
+  n'attend pas le vrai Internet : il revient voir toutes les 50 ms, sans
+  bloquer la fenêtre.
 - Chaque décision d'un équipement émet une note (un code et des valeurs).
   L'interface la traduit en français pour expliquer ce qui s'est passé.
 

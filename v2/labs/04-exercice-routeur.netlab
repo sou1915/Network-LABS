@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 2,
+ "version": 3,
  "notes": [
   "Exercice : les PC sont prêts, le routeur R1 sort d’usine.",
   "Configurez R1 pour que PC1 (192.168.1.10) joigne PC2 (192.168.2.10) :",

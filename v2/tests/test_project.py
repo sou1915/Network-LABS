@@ -98,7 +98,7 @@ class RoundTripTest(unittest.TestCase):
     def test_the_file_is_utf8_json(self):
         two_networks().save(self.path)
         data = json.loads(Path(self.path).read_text(encoding='utf-8'))
-        self.assertEqual((data['format'], data['version']), (FORMAT, 2))
+        self.assertEqual((data['format'], data['version']), (FORMAT, 3))
         self.assertFalse(os.path.exists(self.path + '.tmp'))
 
     def test_a_pc_on_dhcp_asks_again_when_the_lab_opens(self):
