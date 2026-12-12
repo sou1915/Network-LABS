@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -213,7 +214,8 @@ class ClockTest(WorkbenchCase):
 
     def test_a_step_waits_for_the_real_internet_without_freezing(self):
         self.app.open_sample(SAMPLES / '06-internet.netlab')
-        self.app.project.devices['Internet'].world = World(FakeInternet(delay=0.3))
+        gate = threading.Event()  # the real Internet answers once the test opens the gate
+        self.app.project.devices['Internet'].world = World(FakeInternet(gate=gate))
         panel = self.app.simulation
         self.app.mode.set('simulation')
         self.app._mode_chosen()
@@ -225,10 +227,13 @@ class ClockTest(WorkbenchCase):
             started = time.monotonic()
             if not panel.step():
                 break
-            self.assertLess(time.monotonic() - started, 0.2)
+            # a step that waited for the answer would freeze until the probe gave up (4 s);
+            # the first drawings of a window may take a moment (on Windows)
+            self.assertLess(time.monotonic() - started, 2)
             if panel.held is not None:
                 waits += 1
                 self.assertEqual(panel.message.cget('text'), SIMULATION['internet'])
+                gate.set()
                 while panel.held is not None and time.monotonic() - started < 5:
                     time.sleep(0.02)
                     self.root.update()

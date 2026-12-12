@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 import unittest
 from ipaddress import IPv4Address, IPv4Interface
@@ -145,9 +146,11 @@ class FakeInternet(Prober):
     PATHS = {'8.8.8.8': [('192.168.0.1', 0.002, 64), ('10.10.0.1', 0.008, 253),
                          ('72.14.215.85', 0.011, 61), ('8.8.8.8', 0.012, 117)]}
 
-    def __init__(self, paths: dict | None = None, delay: float = 0.0, udp: bool = True) -> None:
+    def __init__(self, paths: dict | None = None, delay: float = 0.0, udp: bool = True,
+                 gate: threading.Event | None = None) -> None:
         self.paths = self.PATHS if paths is None else paths
         self.delay = delay  # real seconds each probe takes to come back
+        self.gate = gate  # when given, each probe comes back only once the test opens it
         self.udp_probes = udp
         self.sent: list[tuple] = []  # (kind, destination, TTL, size)
 
@@ -165,6 +168,8 @@ class FakeInternet(Prober):
         return self._walk(dst, ttl, UNREACHABLE, 3)
 
     def _walk(self, dst, ttl, final, code):
+        if self.gate is not None:
+            self.gate.wait(10)
         time.sleep(self.delay)
         path = self.paths.get(str(dst))
         if not path or path[min(ttl, len(path)) - 1] is None:
