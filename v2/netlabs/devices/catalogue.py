@@ -17,6 +17,8 @@ class Model:
     oui: int  # the vendor prefix of its MAC addresses
     prefix: str  # first letters of its name in the lab: R1, SW1, PC1
     hostname: str  # its name when it leaves the factory
+    version: str = ''  # its IOS release, as `version` in its configuration: 15.1, 17.3
+    xe: bool = False  # IOS XE rather than IOS: its own commands and layouts
 
 
 def _range(kind: str, slot: str, first: int, last: int, speed: int) -> tuple[tuple[str, int], ...]:
@@ -24,6 +26,7 @@ def _range(kind: str, slot: str, first: int, last: int, speed: int) -> tuple[tup
 
 
 CISCO_OUI = 0x00000C  # Cisco Systems' first IEEE prefix
+QEMU_OUI = 0x525400  # the prefix QEMU/KVM gives virtual network cards: a virtual router's
 PC_OUI = 0x00E04C  # Realtek, the network chip of many PCs
 LAB_OUI = 0x02004C  # locally administered (second bit set): a device of the lab, no vendor's
 
@@ -39,6 +42,19 @@ MODELS = {
             oui=CISCO_OUI,
             prefix='R',
             hostname='Router',
+            version='15.1',
+        ),
+        Model(
+            id='cisco-csr1000v',
+            label='Cisco CSR1000V',
+            kind='router',
+            system='ios',
+            ports=_range('GigabitEthernet', '', 1, 4, 1000),
+            oui=QEMU_OUI,
+            prefix='R',
+            hostname='Router',
+            version='17.3',
+            xe=True,
         ),
         Model(
             id='cisco-2960',
@@ -50,6 +66,7 @@ MODELS = {
             oui=CISCO_OUI,
             prefix='SW',
             hostname='Switch',
+            version='15.0',
         ),
         Model(
             id='pc',

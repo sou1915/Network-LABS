@@ -8,7 +8,7 @@ from typing import Callable
 HANDLERS: dict[str, Callable] = {}
 MODULES = ('acl_commands', 'config_commands', 'dhcp_commands', 'exec_commands', 'filters',
            'interface_commands', 'line_commands', 'nat_commands', 'ranges', 'show',
-           'unsimulated')
+           'unsimulated', 'xe_commands', 'xe_show')
 
 
 def command(function: Callable) -> Callable:

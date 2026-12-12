@@ -33,8 +33,8 @@ def _shown(console: Console) -> str:
 
 class TreeTest(unittest.TestCase):
     def test_every_command_has_its_handler(self):
-        for kind in ('router', 'switch'):
-            for mode, tree in trees(kind).items():
+        for kind, xe in (('router', False), ('router', True), ('switch', False)):
+            for mode, tree in trees(kind, xe).items():
                 for action in _actions(tree):
                     self.assertIn(action, HANDLERS, f'{kind} {mode}')
 

@@ -50,6 +50,7 @@ class Interface:
         self.name = name
         self.mac = mac
         self.address: IPv4Interface | None = None
+        self.sink = False  # a loopback: what is routed out of it goes nowhere
         self._up = up
         self._transmit = transmit
 
@@ -169,6 +170,9 @@ class IpStack:
         target = route.next_hop or packet.dst
         if interface.address is None:
             return 'no-route'
+        if interface.sink:
+            self.note('ip.loopback', dst=packet.dst, interface=interface.name)
+            return 'dropped'
         if packet.dst == interface.address.network.broadcast_address:
             interface.send(BROADCAST, ETHERTYPE_IPV4, packet)
             return 'sent'

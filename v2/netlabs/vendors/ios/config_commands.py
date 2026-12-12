@@ -172,7 +172,13 @@ def interface(session, parsed):
     name = parsed.args['name']
     device = session.device
     if device.kind == 'router':
-        if '.' in name:
+        if name.startswith('Loopback'):
+            device.add_loopback(name)
+            session.enter('if-loopback', name)
+        elif name.startswith('nve'):
+            device.bridging.nve(name)
+            session.enter('if-nve', name)
+        elif '.' in name:
             device.add_subinterface(name)
             session.enter('subif', name)
         else:
@@ -192,6 +198,13 @@ def no_interface(session, parsed):
         if name in device.subinterfaces:
             device.remove_subinterface(name)
             _forget(session, name)
+        return ''
+    if device.kind == 'router' and name.startswith(('Loopback', 'nve')):
+        if name in device.loopbacks:
+            device.remove_loopback(name)
+        elif device.bridging is not None and name in device.bridging.nves:
+            device.bridging.remove_nve(name)
+        _forget(session, name)
         return ''
     if device.kind == 'switch' and name.startswith('Vlan'):
         vlan = int(name[4:])

@@ -9,6 +9,7 @@ from __future__ import annotations
 from ...devices.dhcp_server import DEFAULT_LEASE
 from ...devices.switch import ALL_VLANS
 from .acl_words import config_lines as acl_lines
+from . import xe_config as xe
 from .system import DEFAULT_TIMEOUT
 from .vlans import format_vlans
 
@@ -32,21 +33,26 @@ def config_text(system) -> str:
         stamps.append(f'! NVRAM config last updated at {system.saved_at}')
     if stamps:
         lines += stamps + ['!']
-    encryption = '' if settings.password_encryption else 'no '
     lines += [f'version {system.version}', 'service timestamps debug datetime msec',
-              'service timestamps log datetime msec', f'{encryption}service password-encryption',
-              '!', f'hostname {device.hostname}', '!']
+              'service timestamps log datetime msec']
+    if settings.password_encryption:
+        lines.append('service password-encryption')
+    elif not system.xe:  # IOS XE does not write the default
+        lines.append('no service password-encryption')
+    lines += ['!', f'hostname {device.hostname}', '!']
     lines += _section(_enable(settings))
     lines += _dhcp(device)
     if not settings.domain_lookup:
         lines += ['no ip domain lookup', '!']
+    if system.xe:
+        lines += xe.bridge_domains(device)
     for block in _interfaces(system):
         lines += block + ['!']
     lines += _section(_nat(device) + _routes(device))
     lines += _section(acl_lines(device))
     if settings.banner_motd is not None:
         lines += [f'banner motd ^C{settings.banner_motd}^C', '!']
-    lines += _lines(settings) + ['!', 'end']
+    lines += _lines(settings, system.xe) + ['!', 'end']
     return '\n'.join(lines)
 
 
@@ -105,12 +111,14 @@ def _interfaces(system) -> list[list[str]]:
     device = system.device
     blocks = []
     if device.kind == 'router':
+        for name in sorted(device.loopbacks, key=lambda n: int(n[8:])):
+            blocks.append(_loopback(system, name))
         for name in device.ports:
             blocks.append(_router_port(system, name))
             subs = [s for s in device.subinterfaces.values() if s.port.name == name]
             for sub in sorted(subs, key=lambda s: int(s.name.rpartition('.')[2])):
                 blocks.append(_subinterface(system, sub))
-        return blocks
+        return blocks + (xe.nves(system) if system.xe else [])
     for name in device.ports:
         blocks.append(_switch_port(system, name))
     for vlan in sorted(device.svi_shutdown):
@@ -136,8 +144,18 @@ def _router_port(system, name: str) -> list[str]:
     lines += _nat_interface(system, name)
     if system.device.ports[name].shutdown:
         lines.append(' shutdown')
+    if system.xe:
+        return lines + xe.PORT_LINES + xe.services(system.device, name)
     lines.append(f' duplex {settings.duplex.get(name, "auto")}')
     lines.append(f' speed {settings.speed.get(name, "auto")}')
+    return lines
+
+
+def _loopback(system, name: str) -> list[str]:
+    lines = [f'interface {name}'] + _description(system, name) + [_address(system, name)]
+    lines += _nat_interface(system, name)
+    if system.device.loopbacks[name].shutdown:
+        lines.append(' shutdown')
     return lines
 
 
@@ -208,8 +226,10 @@ def _route_order(route):
             route.interface or '', int(route.next_hop or 0))
 
 
-def _lines(settings) -> list[str]:
+def _lines(settings, xe_router: bool = False) -> list[str]:
     lines = ['line con 0'] + _line_body(settings.lines[('con', 0)])
+    if xe_router:  # the console's serial settings, last (a CSR1000V's)
+        lines.append(' stopbits 1')
     vty = sorted(number for kind, number in settings.lines if kind == 'vty')
     groups: list[list[int]] = []
     for number in vty:

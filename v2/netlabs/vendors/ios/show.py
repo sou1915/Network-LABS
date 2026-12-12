@@ -20,6 +20,20 @@ IOS_CODES = '\n'.join([
     '       * - candidate default, U - per-user static route, o - ODR',
     '       P - periodic downloaded static route',
 ])
+XE_CODES = '\n'.join([  # IOS XE 17.3 (its second line ends with a space)
+    'Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP',
+    '       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area ',
+    '       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2',
+    '       E1 - OSPF external type 1, E2 - OSPF external type 2, m - OMP',
+    '       n - NAT, Ni - NAT inside, No - NAT outside, Nd - NAT DIA',
+    '       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2',
+    '       ia - IS-IS inter area, * - candidate default, U - per-user static route',
+    '       H - NHRP, G - NHRP registered, g - NHRP registration summary',
+    '       o - ODR, P - periodic downloaded static route, l - LISP',
+    '       a - application route',
+    '       + - replicated route, % - next hop override, p - overrides from PfR',
+    '       & - replicated local route overrides by connected',
+])
 CODES = {CONNECTED: 'C', LOCAL: 'L', STATIC: 'S'}
 # The addresses a Catalyst 2960 sends to its CPU: CDP, VTP and DTP, the IEEE reserved
 # block, broadcast.
@@ -57,12 +71,13 @@ def show_history(session, parsed):
 def show_ip_interface_brief(session, parsed):
     methods = session.settings.methods
     lines = [f'{"Interface":<23}{"IP-Address":<16}OK? Method {"Status":<22}Protocol']
+    width = 8 if session.system.xe else 0  # IOS XE pads the last column
     for name, status, protocol in _states(session.device):
         interface = session.device.stack.interfaces.get(name)  # a switch port has none
         address = None if interface is None else interface.address
         shown = 'unassigned' if address is None else str(address.ip)
         method = 'unset' if address is None else methods.get(name, 'manual')
-        lines.append(f'{name:<23}{shown:<16}YES {method:<6} {status:<22}{protocol}')
+        lines.append(f'{name:<23}{shown:<16}YES {method:<6} {status:<22}{protocol:<{width}}')
     return '\n'.join(lines)
 
 
@@ -78,6 +93,13 @@ def _states(device):
         for sub in sorted(getattr(device, 'subinterfaces', {}).values(), key=_sub_number):
             if sub.port is port:
                 yield sub.name, *_status(sub.shutdown, port.is_up)
+    loopbacks = getattr(device, 'loopbacks', {})
+    for name in sorted(loopbacks, key=lambda n: int(n[8:])):
+        yield name, *_status(loopbacks[name].shutdown, True)
+    bridging = getattr(device, 'bridging', None)
+    for name in sorted(bridging.nves if bridging else (), key=lambda n: int(n[3:])):
+        nve = bridging.nves[name]  # up with an address to send from, as in show nve interface
+        yield name, *_status(nve.shutdown, nve.address is not None)
 
 
 def _status(shutdown: bool, up: bool) -> tuple[str, str]:
@@ -112,7 +134,8 @@ def show_ip_route(session, parsed):
     for route in table:
         code = CODES[route.source] + ('*' if route.network == DEFAULT_NETWORK else '')
         entries.append((code, route.network, _route_text(route)))
-    return '\n'.join([IOS_CODES, '', last_resort, ''] + ios_table(entries))
+    codes = XE_CODES if session.system.xe else IOS_CODES
+    return '\n'.join([codes, '', last_resort, ''] + ios_table(entries))
 
 
 def _route_text(route) -> str:

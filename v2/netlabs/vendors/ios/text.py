@@ -29,6 +29,25 @@ LAB_TEXTS = {
     'nat_static_twice': 'ce labo ne prend qu’une règle statique par adresse ({local} ou '
                         '{outer} en a déjà une) ; la réponse du vrai routeur n’est pas '
                         'connue.',
+    'efp_clash': 'la service instance {other} de ce port prend déjà ces trames ; la réponse '
+                 'du vrai routeur n’est pas connue.',
+    'efp_rewrite': 'ce labo ne prend « rewrite ingress tag pop 1 symmetric » qu’après '
+                   '« encapsulation dot1q » ; la réponse du vrai routeur n’est pas connue.',
+    'efp_rewrite_first': 'ce labo ne change pas l’encapsulation tant que « rewrite ingress '
+                         'tag pop 1 symmetric » est là ; la réponse du vrai routeur n’est pas '
+                         'connue.',
+    'bd_member': 'ce labo ne met dans un bridge-domain que les service instances d’un port ; '
+                 'la réponse du vrai routeur n’est pas connue.',
+    'bd_service_taken': 'la service instance {number} de {port} est déjà dans le '
+                        'bridge-domain {domain} ; la réponse du vrai routeur n’est pas connue.',
+    'bd_vni_taken': 'le VNI {vni} est déjà dans le bridge-domain {domain} ; la réponse du '
+                    'vrai routeur n’est pas connue.',
+    'bd_one_vni': 'ce labo ne met qu’un VNI par bridge-domain ({vni} y est déjà) ; la '
+                  'réponse du vrai routeur n’est pas connue.',
+    'nve_vni_taken': 'le VNI {vni} est déjà membre de {nve} ; la réponse du vrai routeur '
+                     'n’est pas connue.',
+    'nve_peer': 'ce labo ne prend pas {peer} comme VTEP ; la réponse du vrai routeur n’est '
+                'pas connue.',
 }
 
 

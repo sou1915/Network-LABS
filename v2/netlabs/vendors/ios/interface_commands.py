@@ -42,8 +42,13 @@ def _shut(session, value: bool) -> None:
     if name in device.ports:
         device.ports[name].shutdown = value
         return
+    if session.mode == 'if-nve':
+        device.bridging.nves[name].shutdown = value
+        return
     if session.mode == 'subif':
         device.subinterfaces[name].shutdown = value
+    elif session.mode == 'if-loopback':
+        device.loopbacks[name].shutdown = value
     else:
         device.svi_shutdown[int(name[4:])] = value
     if value:

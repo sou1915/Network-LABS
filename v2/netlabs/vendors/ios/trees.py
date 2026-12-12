@@ -14,6 +14,7 @@ from . import acl_trees as acl
 from . import dhcp_trees as dhcp
 from . import nat_trees as nat
 from . import unsimulated as more
+from . import xe_trees as xe
 from .filters import add_modifiers
 
 USER_EXEC = '''
@@ -298,6 +299,9 @@ password             Set a password
   7                  Specifies a HIDDEN password will follow
     LINE=hidden      The HIDDEN line password string                 -> line_password
   LINE=password      The UNENCRYPTED (cleartext) line password       -> line_password
+stopbits             Set async line stop bits
+  1                  One stop bit                                    -> stopbits
+  ...                                                                -> not_simulated
 transport            Define transport protocols for line
   input              Define which protocols to use when connecting to the terminal server
     all              All protocols                                   -> transport_input
@@ -308,18 +312,20 @@ transport            Define transport protocols for line
 
 
 @lru_cache(maxsize=None)
-def trees(kind: str) -> dict[str, Node]:
-    """The tree of each mode, for a 'router' or a 'switch'."""
+def trees(kind: str, xe_router: bool = False) -> dict[str, Node]:
+    """The tree of each mode, for a 'router' (XE_ROUTER: an IOS XE one) or a 'switch'."""
     switch = kind == 'switch'
     user = (USER_EXEC, more.EXEC)
     user += ((SWITCH_EXEC, more.SWITCH_EXEC) if switch
              else (more.ROUTER_EXEC, dhcp.EXEC, acl.EXEC, nat.EXEC))
+    user += (xe.EXEC,) if xe_router else ()
     privileged = user + (PRIVILEGED_EXEC, more.PRIVILEGED)
     privileged += ((SWITCH_PRIVILEGED,) if switch
                    else (dhcp.PRIVILEGED, acl.PRIVILEGED, nat.PRIVILEGED))
     config = (CONFIG, more.CONFIG)
     config += ((SWITCH_CONFIG, more.SWITCH_CONFIG) if switch
                else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL, acl.CONFIG, nat.CONFIG))
+    config += (xe.CONFIG,) if xe_router else ()
     found = {
         'user': build(*user),
         'enable': build(*privileged),
@@ -332,11 +338,18 @@ def trees(kind: str) -> dict[str, Node]:
         found['if-switch'] = build(INTERFACE_COMMON, DUPLEX_SPEED, SWITCHPORT, more.SWITCHPORT)
         found['if-svi'] = build(INTERFACE_COMMON, IP_ADDRESS)
         found['vlan'] = build(VLAN)
-    else:
-        found['if-router'] = build(INTERFACE_COMMON, IP_ADDRESS, DUPLEX_SPEED, more.INTERFACE,
-                                   nat.INTERFACE)
-        found['subif'] = build(INTERFACE_COMMON, IP_ADDRESS, SUBINTERFACE, more.INTERFACE,
-                               nat.INTERFACE)
-        found['dhcp'] = build(dhcp.POOL, dhcp.POOL_MORE)
-    found['if-range'] = found['if-switch' if switch else 'if-router']
+        found['if-range'] = found['if-switch']
+        return found
+    routed = (INTERFACE_COMMON, IP_ADDRESS, more.INTERFACE, nat.INTERFACE)
+    port = routed + ((xe.PORT,) if xe_router else (DUPLEX_SPEED,))
+    found['if-range'] = build(*port)
+    found['if-router'] = build(*port, xe.SERVICE) if xe_router else found['if-range']
+    found['subif'] = build(*routed, SUBINTERFACE)
+    found['if-loopback'] = build(*routed)
+    found['dhcp'] = build(dhcp.POOL, dhcp.POOL_MORE)
+    if xe_router:
+        found['srv'] = build(xe.SERVICE_INSTANCE)
+        found['bdomain'] = build(xe.BRIDGE_DOMAIN)
+        found['if-nve'] = build(INTERFACE_COMMON, xe.NVE)
+        found['nve-vni'] = build(xe.NVE_VNI)
     return found

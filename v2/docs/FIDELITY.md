@@ -42,9 +42,17 @@ même commit que le code.
 | Messages du NAT : « Dynamic mapping in use, do you want to delete all entries? [no]: » (après une ligne vide), pour la règle de la liste d'accès quel que soit le pool tapé ; « Static entry in use, do you want to delete child entries? [no]: » ; « %Dynamic mapping in use, cannot change » ; « %Pool PUBLIC in use, cannot redefine », « %Pool PUBLIC in use, cannot destroy », « %Pool PUBLIC not found » ; « %Translation not found » ; une règle qui nomme un pool absent acceptée sans rien dire | [Sortie réelle d'IOS 15.4](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab12/13%20-%20Gateway), [genielibs : NAT](https://github.com/CiscoTestAutomation/genielibs/blob/HEAD/pkgs/sdk-pkg/src/genie/libs/sdk/apis/iosxe/nat/configure.py), [ahmedargoubi : NAT1](https://github.com/ahmedargoubi/CCNA/blob/HEAD/LABs/Network%20services/NAT1.md), [CarmineN00 : lab 8](https://github.com/CarmineN00/containerlab-net-labs/blob/HEAD/enarsi/rs-lab08-pbr-route-redistribution/README.md), [hikalium : notes IOS](https://github.com/hikalium/note/blob/HEAD/cisco_ios.md) |
 | NAT dans la `running-config` : ` ip nat inside` (ou `outside`) puis ` ip virtual-reassembly in` après l'adresse de l'interface, et ` ip virtual-reassembly in` qui reste après `no ip nat inside` ; `ip nat pool NOM début fin netmask M` (ou `prefix-length N`, comme tapé), puis `ip nat inside source list 1 pool NOM overload` ou `… interface GigabitEthernet0/1 overload`, puis `ip nat inside source static`, juste avant les routes ; un routeur répond à l'ARP pour l'adresse globale d'une règle statique (« no-alias » l'en empêche) | [2911](https://github.com/freebook/Network/blob/HEAD/Cisco/example/2911.txt), [c2911](https://github.com/tireland1985/cisco-config-examples/blob/HEAD/c2911-router.conf), [ZFCrow R1](https://github.com/ZFCrow/NetworkDesign/blob/HEAD/Config%20File/R1.txt), [IOS 15.4](https://github.com/demonxblaze/CCNA3/blob/HEAD/ZAGREB/RT-zg.txt), [ISP](https://github.com/MichalRozsival/configuration-agent/blob/HEAD/scenarios/acl/isp.txt), [R18](https://github.com/kononenko-yury/otus-network-practics/blob/HEAD/lab36/R18), [frog3](https://github.com/netgroup-polito/frog3/blob/HEAD/docs/Cisco%20UCS/Router-config-backups/router-config-final), [lab 92](https://github.com/emilgaripov/ccie_labs/blob/HEAD/_answer_configs/labs/lab092/task1/r2.txt), [Cisco IOS-XE : modèle YANG du NAT](https://github.com/janlindblad/bookzone/blob/HEAD/7-service/packages/cisco-iosxe/src/yang/Cisco-IOS-XE-nat.yang) |
 
+| Interfaces loopback : à la création, seul « %LINEPROTO-5-UPDOWN: Line protocol on Interface Loopback0, changed state to up » (IOS 15.2, IOS XE 17.3 et 17.7) ; `shutdown` : « %LINK-5-CHANGED: … administratively down » puis « %LINEPROTO-5-UPDOWN: … down », `no shutdown` : « %LINK-3-UPDOWN: … up » puis « %LINEPROTO-5-UPDOWN: … up » ; aide de `interface loopback ?` (« <0-2147483647>  Loopback interface number ») | [IOS 15.2](https://github.com/ar00k/kaleta_projekt_1/blob/HEAD/kaleta/R3/run.txt), [ipspace : script Tcl](https://blog.ipspace.net/2007/05/use-tcl-script-to-change-interface/), [CSR1000V 17.3.5](https://github.com/alexw216/Cisco-IOS-XE-Zero-Touch-Provisioning-ZTP-Lab/blob/HEAD/console-output/tftp/csr1-console-log.txt), [C9300 17.7.1](https://github.com/jeremycohoe/IOSXE-Zero-Touch-Provisioning/blob/HEAD/logs/pod08-xelab-vlan1.txt) |
+| Une loopback : dans la `running-config`, avant les ports ; dans `show ip interface brief`, après les ports ; ses routes `C` et `L` (une loopback /32 n'a que sa route `C`) | [IOS 15.2](https://github.com/ar00k/kaleta_projekt_1/blob/HEAD/kaleta/R3/run.txt), [IOS 15](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab5/5.2%20R2.txt), [CSR1000V 17.3.5](https://github.com/alexw216/Cisco-IOS-XE-Zero-Touch-Provisioning-ZTP-Lab/blob/HEAD/console-output/tftp/csr1-console-log.txt) |
+
 ### Pas encore vérifié
 
 - Les messages `%LINK` et `%LINEPROTO` des interfaces VLAN (SVI).
+- Loopbacks : le moment des messages (le labo écrit `%LINK` tout de suite et
+  `%LINEPROTO` une seconde après, comme pour un port) ; `no interface loopback 0`
+  n'écrit rien dans le labo ; un paquet routé vers une autre adresse du réseau
+  d'une loopback est jeté sans message ICMP ; `interface range loopback …` est
+  dit non simulé.
 - Serveur DHCP : les aides « Router's name or IP address » (`default-router`), de
   `domain-name WORD` et de `show ip dhcp pool WORD`, celles de `clear ip`
   (« IP »), des adresses de `clear ip dhcp binding` et `conflict`, « Clear all
@@ -118,6 +126,51 @@ même commit que le code.
   labo : masque refusé, pool dont la fin vient avant le début ou sort du réseau,
   `no` d'une règle qui n'existe pas, deux règles statiques pour une même adresse
   (IOS demande alors `extendable`).
+
+## Cisco IOS XE (routeur CSR1000V, 17.3)
+
+Le CSR1000V reprend tout le routeur IOS ci-dessus, avec ce qui change sur
+IOS XE, et VXLAN.
+
+### Vérifié
+
+| Ce qui est affiché | Source |
+| --- | --- |
+| Ports `GigabitEthernet1` à `4` (sans emplacement) ; dans la `running-config`, chaque port finit par ` negotiation auto`, ` no mop enabled`, ` no mop sysid` ; `line con 0` puis ` stopbits 1` ; pas de `no service password-encryption` | [CML : VXLAN unicast (CSR 16.6)](https://github.com/networklessons/labs/blob/HEAD/cml/VXLAN/vxlan-unicast-final.yaml), [CSR1000V](https://github.com/nickrusso42518/racc/blob/HEAD/samples_nohash/csr1_20210629T142431/show_running-config.txt) |
+| `show ip interface brief` : la colonne Protocol complétée à 8 caractères (« up      ») | [CSR1000V 17.3.5](https://github.com/alexw216/Cisco-IOS-XE-Zero-Touch-Provisioning-ZTP-Lab/blob/HEAD/console-output/tftp/csr1-console-log.txt) |
+| `show ip route` : la légende d'IOS XE (« m - OMP », « n - NAT, Ni - NAT inside, No - NAT outside, Nd - NAT DIA »…) | [CSR1000V 17.3.1a](https://github.com/muhammad-rafi/pyats-aetest/blob/HEAD/pyats_test_project/logs/csr1000v-1-2022-12-05-03:21:32.log), [CSR1000V 17.3.5](https://github.com/alexw216/Cisco-IOS-XE-Zero-Touch-Provisioning-ZTP-Lab/blob/HEAD/console-output/tftp/csr1-console-log.txt) |
+| VXLAN dans la `running-config` : `bridge-domain 10 ` (avec une espace), ` member vni 6001`, ` member GigabitEthernet2 service-instance 1`, avant les interfaces ; ` service instance 1 ethernet` et `  encapsulation untagged` à la fin du port ; `interface nve1` : ` no ip address`, ` source-interface Loopback0`, ` member vni 6001`, `  ingress-replication 2.2.2.2`, ` !`, ` no mop enabled`, ` no mop sysid` | [Notes ENCOR : VXLAN (CSR 17.3.8a)](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENCOR/Overlay-Tunnels-VXLAN.md), [CML : VXLAN unicast](https://github.com/networklessons/labs/blob/HEAD/cml/VXLAN/vxlan-unicast-final.yaml), [netlab : VXLAN sur IOS](https://github.com/ipspace/netlab/blob/HEAD/netsim/ansible/templates/vxlan/ios.j2) |
+| `show nve vni` (colonnes, « N/A », « L2DP », « CLI ») ; l'état « BD Down/Re » | [Notes ENCOR : VXLAN (CSR 17.3.8a)](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENCOR/Overlay-Tunnels-VXLAN.md), [genieparser : show nve](https://github.com/CiscoTestAutomation/genieparser/blob/HEAD/src/genie/libs/parser/iosxe/show_nve.py) |
+| `show nve peers` (en-tête, « L2DP », « ---- », « -/- ») et `show nve interface nve1` (quatre lignes, « (primary:1.1.1.1 vrf:0) ») ; « (primary: UNKNOWN vrf: 0) » | [DEVWKS-2601 (CSR 16.8.1a)](https://github.com/RunSi/DEVWKS-2601/blob/HEAD/scripts/first_yaml/iosxe/iosxe.yaml), [genieparser : show nve](https://github.com/CiscoTestAutomation/genieparser/blob/HEAD/src/genie/libs/parser/iosxe/show_nve.py) |
+| `show bridge-domain 10` : en-tête, membres, table des adresses (MAC en majuscules, « forward dynamic », âge qui descend depuis 300), pseudo-port « nve1.VNI6001, VxLAN » et sa ligne « src: … dst: … » | [Notes ENCOR : VXLAN (CSR 17.3.8a)](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENCOR/Overlay-Tunnels-VXLAN.md) |
+| Sur le câble : UDP vers le port 4789, port source tiré d'un hachage de la trame (49152 à 65535), en-tête VXLAN de 8 octets avec le VNI | [RFC 7348](https://datatracker.ietf.org/doc/html/rfc7348) |
+
+### Pas encore vérifié
+
+- Les invites `(config-if-srv)#`, `(config-bdomain)#` et `(config-if-nve-vni)#`,
+  et `(config-if)#` pour l'interface nve.
+- Les textes d'aide des nouvelles commandes (`service instance`,
+  `encapsulation`, `rewrite`, `bridge-domain`, `member`, `source-interface`,
+  `ingress-replication`, `show nve ?`, `negotiation`, `mop`, `stopbits`) et
+  leurs plages (`<1-8000>`, `<1-16000>`, `<4096-16777215>`, `<1-4096>`).
+- Les lignes du labo qui refusent : deux VNI dans un bridge-domain, un VNI ou
+  une service instance déjà pris, une encapsulation déjà prise sur le port,
+  `rewrite` avant `encapsulation dot1q`, une adresse de VTEP impossible.
+- La place de ` shutdown` et de ` description` dans le bloc `interface nve1` ;
+  le ` !` après ` member vni` seulement quand il a des VTEP ; ` member vni`
+  avant ` member GigabitEthernet2 …` ; une service instance sans
+  `encapsulation`.
+- L'interface nve dans `show ip interface brief` (« unassigned », « unset », et
+  « down down » sans source) ; l'état « Down » de `show nve vni` pour une nve
+  arrêtée ou sans source ; `show nve interface` d'une nve absente (rien).
+- `show bridge-domain` : « State: UP » toujours, une table vide, l'ordre des
+  adresses (celui de l'apprentissage).
+- La `running-config` d'un CSR neuf : `line vty 0 4` et ` login` (le CML
+  montre d'autres lignes vty), et les nombreuses lignes que le labo ne simule
+  pas (licence, `platform`, `crypto pki`…) ; `version 17.3`.
+- `stopbits ?` ne montre que `1` ; `speed` et `duplex` sont dits non simulés.
+- Le premier paquet VXLAN vers un VTEP est perdu pendant la résolution ARP du
+  routeur suivant, comme tout paquet routé par IOS.
 
 ## Windows 11 (invite de commandes)
 
@@ -219,6 +272,11 @@ Le labo le dit quand l'élève le demande :
 - Le relais DHCP (`ip helper-address`) et les commandes d'un pool DHCP autres que
   `network`, `default-router`, `dns-server`, `domain-name` et `lease`.
 - Spanning tree : une trame qui revient sur un switch y est arrêtée par le labo.
+- VXLAN : seul le mode unicast statique (*ingress replication*) entre interfaces
+  nve est simulé ; le multicast (`mcast-group`), BGP EVPN
+  (`host-reachability protocol bgp`), `rewrite` autre que `pop 1 symmetric`,
+  `encapsulation dot1q` de plusieurs VLAN, les interfaces BDI et
+  `show nve peers detail` ne le sont pas.
 - Telnet, SSH, TCP, routage dynamique (OSPF, EIGRP, RIP).
 - NAT : seule la traduction des sources inside est simulée (`ip nat inside source
   list … pool|interface … [overload]` et `static` d'une adresse), pour ICMP et
