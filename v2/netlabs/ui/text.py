@@ -193,7 +193,8 @@ ABOUT = ('Network LABS 2 – version {version}\n\n'
 TOOLS = {'select': 'Sélection', 'cable': 'Câble', 'realtime': 'Temps réel',
          'simulation': 'Simulation'}
 PALETTE = 'Équipements'
-MODEL_LABELS = {'cisco-2911': 'Routeur\nCisco 2911', 'cisco-2960': 'Switch\nCatalyst 2960',
+MODEL_LABELS = {'cisco-2911': 'Routeur\nCisco 2911', 'cisco-csr1000v': 'Routeur\nCisco CSR1000V',
+                'cisco-2960': 'Switch\nCatalyst 2960',
                 'pc': 'PC', 'server': 'Serveur', 'internet': 'Internet'}
 NOTES_TAB = 'Consignes'
 SIMULATION_TAB = 'Simulation'

@@ -63,6 +63,8 @@ class SampleTest(unittest.TestCase):
         lab = load(str(ROOT / 'labs/06-internet.netlab'))
         lab.devices['Internet'].world = World(FakeInternet(), threads=False)
         self.assertIn('reçus = 3, perdus = 1', ping(lab, 'PC1', '8.8.8.8'))
+        lab = load(str(ROOT / 'labs/07-vxlan.netlab'))
+        self.assertIn('reçus = 4, perdus = 0', ping(lab, 'PC1', '192.168.10.12'))
 
 
 if __name__ == '__main__':

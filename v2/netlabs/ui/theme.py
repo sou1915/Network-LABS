@@ -20,7 +20,8 @@ UP = '#22a447'
 DOWN = '#d64545'
 ERROR = '#c62828'
 SUCCESS = '#2e7d32'
-PROTOCOLS = {'ARP': '#e0a100', 'DHCP': '#c2185b', 'ICMP': '#7c4dff', 'UDP': '#00897b'}
+PROTOCOLS = {'ARP': '#e0a100', 'DHCP': '#c2185b', 'ICMP': '#7c4dff', 'UDP': '#00897b',
+             'VXLAN': '#1565c0'}
 DROPPED = '#d64545'
 
 # A console: white on black, as PuTTY or Windows Terminal show it.
@@ -67,6 +68,7 @@ class Theme:
         style = ttk.Style(root)
         if 'clam' in style.theme_names() and sys.platform.startswith('linux'):
             style.theme_use('clam')  # the default Linux theme looks dated
+            self._clam_sizes(style)
         root.configure(background=BACKGROUND)
         style.configure('.', font=self.font)
         style.configure('TFrame', background=BACKGROUND)
@@ -84,3 +86,12 @@ class Theme:
         style.configure('TCheckbutton', background=BACKGROUND)
         style.configure('TRadiobutton', background=BACKGROUND)
         style.configure('Palette.TButton', padding=(4, 4))
+
+    def _clam_sizes(self, style: ttk.Style) -> None:
+        """clam draws its check boxes, radio dots and arrows at a size in pixels: on a denser
+        screen, they grow with the text instead of shrinking beside it."""
+        margin = tuple(self.px(side) for side in (1, 1, 4, 1))  # clam's own, at 96 dpi
+        for name in ('TCheckbutton', 'TRadiobutton'):
+            style.configure(name, indicatorsize=self.px(10), indicatormargin=margin)
+        for name in ('TCombobox', 'TScrollbar'):
+            style.configure(name, arrowsize=self.px(14))

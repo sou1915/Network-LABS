@@ -35,6 +35,7 @@ UNREACHABLE_PORT = 3
 UNREACHABLE_ADMIN = 13
 
 ETHERNET_MIN_FRAME = 64
+VXLAN_PORT = 4789  # IANA's UDP port for VXLAN (RFC 7348)
 
 
 @dataclass(frozen=True)
@@ -128,8 +129,21 @@ class Frame:
         return max(ETHERNET_MIN_FRAME, 14 + tag + self.payload.size + 4)
 
 
+@dataclass(frozen=True)
+class Vxlan:
+    """A VXLAN header (RFC 7348) and the Ethernet frame it carries, without its FCS."""
+
+    vni: int
+    frame: Frame
+
+    @property
+    def size(self) -> int:
+        tag = 4 if self.frame.vlan is not None else 0
+        return 8 + 14 + tag + self.frame.payload.size
+
+
 def protocol_name(frame: Frame) -> str:
-    """ARP, ICMP, DHCP or UDP: what a capture's protocol column would say."""
+    """ARP, ICMP, DHCP, VXLAN or UDP: what a capture's protocol column would say."""
     packet = frame.payload
     if isinstance(packet, Arp):
         return 'ARP'
@@ -137,4 +151,6 @@ def protocol_name(frame: Frame) -> str:
         return 'ICMP'
     if isinstance(packet.payload.payload, Dhcp):
         return 'DHCP'
+    if isinstance(packet.payload.payload, Vxlan):
+        return 'VXLAN'
     return 'UDP'

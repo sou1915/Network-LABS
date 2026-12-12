@@ -10,7 +10,7 @@ from ..engine.events import Hop, Note
 from ..engine.scheduler import MILLISECOND
 from ..net import packets as p
 from ..net.dhcp import INFINITE, NO_ADDRESS, Dhcp
-from ..net.packets import Arp, Icmp, Ipv4, Udp
+from ..net.packets import Arp, Icmp, Ipv4, Udp, Vxlan
 from ..vendors.ios.names import SHORT
 
 NOTES = {
@@ -28,6 +28,8 @@ NOTES = {
     'ip.not-mine': '{device} ignore un paquet pour {dst} : il n’est pas pour lui.',
     'ip.no-address': '{device} ignore un paquet pour {dst} : {interface} n’a pas d’adresse IP.',
     'ip.ttl-expired': '{device} jette le paquet pour {dst} : son TTL est épuisé.',
+    'ip.loopback': '{device} jette le paquet pour {dst} : sa route passe par {interface}, une '
+                   'interface loopback, qui ne mène nulle part.',
     'icmp.echo-reply': '{device} répond à la demande d’écho de {to}.',
     'icmp.error': '{device} prévient {to} : {error}.',
     'icmp.rate-limited': '{device} n’envoie pas d’erreur ICMP à {dst} : au plus une '
@@ -81,6 +83,30 @@ NOTES = {
     'nat.no-pool': '{device} jette le paquet : le pool NAT {pool} n’existe pas.',
     'nat.no-address': '{device} jette le paquet : {interface}, dont la règle NAT prend '
                       'l’adresse, n’en a pas.',
+    # bridge domains and VXLAN on an IOS XE router
+    'bridge.learn': '{device} apprend que {mac} est derrière {where} (bridge-domain {domain}).',
+    'bridge.forward': '{device} connaît {dst} : il envoie la trame vers {where} seulement.',
+    'bridge.flood': '{device} ne connaît pas {dst} : il envoie la trame partout dans le '
+                    'bridge-domain {domain} ({ports}).',
+    'bridge.broadcast': '{device} diffuse la trame dans le bridge-domain {domain} ({ports}).',
+    'bridge.filter': '{device} garde la trame : sa destination est derrière {where}, d’où '
+                     'elle vient.',
+    'bridge.split-horizon': '{device} garde la trame venue d’un VTEP : sa destination est '
+                            'derrière {where}, et ce qui vient d’un VTEP ne repart jamais '
+                            'vers un VTEP.',
+    'bridge.no-domain': '{device} jette la trame reçue sur {port} : sa service instance '
+                        '{number} n’est dans aucun bridge-domain.',
+    'vxlan.out': '{device} met la trame dans un paquet VXLAN (VNI {vni}) pour le VTEP {peer}, '
+                 'depuis {src} (UDP 4789).',
+    'vxlan.in': '{device} reçoit un paquet VXLAN du VTEP {peer} (VNI {vni}) : il en sort la '
+                'trame, pour le bridge-domain {domain}.',
+    'vxlan.down': '{device} jette la trame : son interface {nve} est arrêtée (shutdown).',
+    'vxlan.no-source': '{device} jette la trame : {nve} n’a pas d’adresse de VTEP '
+                       '(source-interface {interface} absente, arrêtée ou sans adresse IP).',
+    'vxlan.not-source': '{device} ignore le paquet VXLAN pour {dst} : aucune de ses interfaces '
+                        'nve n’a cette adresse.',
+    'vxlan.unknown-vni': '{device} jette le paquet VXLAN de {src} : le VNI {vni} n’est ni '
+                         'dans son interface nve ni dans un bridge-domain.',
     # the Internet node
     'internet.out': '{device} envoie le paquet pour {dst} sur le vrai Internet, depuis cet '
                     'ordinateur (TTL {ttl}).',
@@ -115,7 +141,9 @@ DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.n
                    'dhcp.exhausted', 'nat.exhausted', 'nat.no-pool', 'nat.no-address',
                    'internet.private-source', 'internet.no-way-back', 'internet.not-public',
                    'internet.not-relayed', 'internet.offline', 'internet.busy',
-                   'internet.silent', 'internet.failed'})
+                   'internet.silent', 'internet.failed', 'ip.loopback', 'bridge.filter',
+                   'bridge.no-domain', 'vxlan.down', 'vxlan.no-source', 'vxlan.not-source',
+                   'vxlan.unknown-vni'})
 
 UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'hôte injoignable',
                p.UNREACHABLE_PROTOCOL: 'protocole injoignable',
@@ -144,15 +172,17 @@ def note_text(note: Note) -> str:
     code = note.code
     if code == 'arp.reply' and data.get('proxy'):
         code = 'arp.proxy'
-    if code == 'switch.flood' and data['dst'].is_broadcast:
-        code = 'switch.broadcast'
+    if code in ('switch.flood', 'bridge.flood') and data['dst'].is_broadcast:
+        code = code.replace('flood', 'broadcast')
+    if code == 'bridge.filter' and data.get('vtep'):
+        code = 'bridge.split-horizon'
     if code == 'ip.forward':
         data['via'] = f' via {data["next_hop"]}' if data.get('next_hop') else ''
     if code == 'icmp.error':
         data['error'] = error_name(data['kind'], data['code'])
     if code == 'dhcp.sent':
         data['ip'] = f' (adresse {data["ip"]})' if data.get('ip') else ''
-    for key in ('port', 'interface'):
+    for key in ('port', 'interface', 'where'):
         if key in data:
             data[key] = short(data[key])
     if 'ports' in data:
@@ -194,11 +224,17 @@ def summary(frame: p.Frame) -> str:
         message = body.payload
         offered = f', adresse {message.yiaddr}' if message.yiaddr != NO_ADDRESS else ''
         return f'{tag}{message.name} {route}{offered}, transaction 0x{message.xid:08x}'
+    if isinstance(body.payload, Vxlan):
+        return f'{tag}VXLAN {route}, VNI {body.payload.vni} : {summary(body.payload.frame)}'
     return f'{tag}UDP {packet.src}:{body.sport} → {packet.dst}:{body.dport}, TTL {packet.ttl}'
 
 
 def details(frame: p.Frame) -> str:
     """FRAME's headers, one field per line, as a capture lists them."""
+    return '\n'.join(_frame(frame) + [f'Taille sur le câble : {frame.size} octets'])
+
+
+def _frame(frame: p.Frame) -> list[str]:
     dst = frame.dst.colon() + (' (diffusion)' if frame.dst.is_broadcast else '')
     lines = ['Ethernet II', f'  Destination : {dst}', f'  Source : {frame.src.colon()}']
     if frame.vlan is not None:
@@ -206,12 +242,7 @@ def details(frame: p.Frame) -> str:
     name = 'ARP' if frame.ethertype == p.ETHERTYPE_ARP else 'IPv4'
     lines.append(f'  Type : 0x{frame.ethertype:04x} ({name})')
     packet = frame.payload
-    if isinstance(packet, Arp):
-        lines += _arp(packet)
-    else:
-        lines += _ipv4(packet)
-    lines.append(f'Taille sur le câble : {frame.size} octets')
-    return '\n'.join(lines)
+    return lines + (_arp(packet) if isinstance(packet, Arp) else _ipv4(packet))
 
 
 def _arp(arp: Arp) -> list[str]:
@@ -242,6 +273,8 @@ def _ipv4(packet: Ipv4) -> list[str]:
                   f'  Données : {body.data} octets']
         if isinstance(body.payload, Dhcp):
             lines += _dhcp(body.payload)
+        elif isinstance(body.payload, Vxlan):  # then the frame it carries, headers and all
+            lines += ['VXLAN', f'  VNI : {body.payload.vni}'] + _frame(body.payload.frame)
     return lines
 
 
@@ -267,8 +300,8 @@ def _dhcp(message: Dhcp) -> list[str]:
 
 
 def protocol_of(event) -> str | None:
-    """ARP, ICMP, DHCP or UDP for a frame or a decision about one; None otherwise."""
+    """ARP, ICMP, DHCP, VXLAN or UDP for a frame or a decision about one; None otherwise."""
     if isinstance(event, Hop):
         return p.protocol_name(event.frame)
     family = event.code.split('.')[0]
-    return {'arp': 'ARP', 'icmp': 'ICMP', 'dhcp': 'DHCP'}.get(family)
+    return {'arp': 'ARP', 'icmp': 'ICMP', 'dhcp': 'DHCP', 'vxlan': 'VXLAN'}.get(family)

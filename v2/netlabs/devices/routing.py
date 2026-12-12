@@ -78,7 +78,7 @@ def install(interfaces, statics: list[StaticRoute], with_local: bool) -> Routing
             continue
         network = interface.address.network
         routes.append(Route(network, CONNECTED, 0, interface.name))
-        if with_local:
+        if with_local and network.prefixlen < 32:  # a /32 is its own connected route
             host = IPv4Network(f'{interface.address.ip}/32')
             routes.append(Route(host, LOCAL, 0, interface.name))
     up = {interface.name for interface in interfaces if interface.is_up}

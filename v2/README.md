@@ -1,8 +1,8 @@
 # Network LABS 2
 
 Un simulateur de réseau pour apprendre : on pose des routeurs, des switches et
-des PC, on les relie, on les configure comme les vrais (CLI Cisco IOS, invite de
-commandes Windows) et on regarde les trames passer, une par une.
+des PC, on les relie, on les configure comme les vrais (CLI Cisco IOS et IOS XE,
+invite de commandes Windows) et on regarde les trames passer, une par une.
 
 - **Fidèle** : les appareils répondent avec les mots des vrais. Ce que le labo
   ne simule pas (OSPF, `show version`…), c'est lui qui le dit, en français :
@@ -53,6 +53,32 @@ macOS le permettent sans droits d'administrateur ; sous Linux, il faut les
 « ping sockets », ouverts sur la plupart des distributions (sinon :
 `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"`).
 
+## VXLAN
+
+Le routeur **Cisco CSR1000V** de la palette parle IOS XE 17.3. En plus de ce
+que fait le 2911, il étend un réseau de niveau 2 au-dessus d'un réseau routé,
+par VXLAN (unicast, *ingress replication*), comme sur un vrai CSR :
+
+```
+interface GigabitEthernet2
+ no shutdown
+ service instance 1 ethernet
+  encapsulation untagged
+bridge-domain 10
+ member vni 6001
+ member GigabitEthernet2 service-instance 1
+interface nve1
+ no shutdown
+ source-interface Loopback0
+ member vni 6001
+  ingress-replication 2.2.2.2
+```
+
+`show nve vni`, `show nve peers`, `show nve interface nve1` et
+`show bridge-domain` montrent l'état ; en mode simulation, on voit chaque trame
+entrer dans son paquet VXLAN (UDP 4789) et en sortir de l'autre côté. Les
+interfaces `Loopback` existent aussi sur le 2911.
+
 ## Les labs d'exemple
 
 Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
@@ -65,6 +91,7 @@ Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
 | `04-exercice-routeur.netlab` | Exercice : configurer le routeur pour que les deux PC se joignent |
 | `05-dhcp.netlab` | Le routeur donne les adresses par DHCP : `ipconfig /all`, `/release`, `/renew`, `show ip dhcp binding` |
 | `06-internet.netlab` | Le labo relié au vrai Internet par du NAT : `ping 8.8.8.8`, `tracert 8.8.8.8`, `show ip nat translations` |
+| `07-vxlan.netlab` | Un même réseau sur deux sites, par VXLAN entre deux CSR1000V : `show nve peers`, `show bridge-domain` |
 
 Ils sont produits par `python tools/make_samples.py`, comme un élève les ferait :
 équipements, câbles, puis commandes tapées dans les consoles.

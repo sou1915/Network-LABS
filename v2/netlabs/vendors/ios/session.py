@@ -15,7 +15,8 @@ PROMPTS = {
     'user': '>', 'enable': '#', 'config': '(config)#', 'if-router': '(config-if)#',
     'if-switch': '(config-if)#', 'if-svi': '(config-if)#', 'subif': '(config-subif)#',
     'if-range': '(config-if-range)#', 'vlan': '(config-vlan)#', 'line': '(config-line)#',
-    'dhcp': '(dhcp-config)#',
+    'dhcp': '(dhcp-config)#', 'if-loopback': '(config-if)#', 'if-nve': '(config-if)#',
+    'srv': '(config-if-srv)#', 'nve-vni': '(config-if-nve-vni)#', 'bdomain': '(config-bdomain)#',
 }
 INVALID = "% Invalid input detected at '^' marker."
 PRIVILEGED_ONLY = ('clear', 'clock', 'configure', 'copy', 'debug', 'erase', 'reload', 'undebug',
@@ -34,12 +35,13 @@ class IosSession:
         self.quiet = quiet
         self.mode = 'user'
         self.target: Any = None
+        self.parent: tuple[str, Any] | None = None  # the mode a sub-mode is in: (mode, target)
         self.method = 'manual'  # how `ip address` shows in show ip interface brief
         self.history: list[str] = []
         self.pending_log: list[str] = []
         self.question: Question | None = None
         self.length: int | None = None  # `terminal length`, for this session only
-        self.trees = trees(self.device.kind)
+        self.trees = trees(self.device.kind, system.xe)
         system.sessions.append(self)
 
     @property
@@ -72,7 +74,8 @@ class IosSession:
     def start(self) -> Reply:
         """The console after Return: user EXEC again, the banner, then the login if asked."""
         from .exec_commands import greeting
-        self.mode, self.target, self.question, self.length = 'user', None, None, None
+        self.mode, self.target, self.parent = 'user', None, None
+        self.question, self.length = None, None
         return greeting(self)
 
     def ctrl_z(self) -> Reply:
@@ -110,13 +113,24 @@ class IosSession:
         except CliError as error:
             if self.mode == 'config':
                 return Reply(self.error(error, line), failed=True)
-            try:
-                parsed = parse(self.trees['config'], line, self.system.names)
-            except CliError as other:
-                return Reply(self.error(_furthest(error, other), line), failed=True)
-            if parsed.node.action != 'do':
-                self.enter('config')  # a global command leaves the sub-mode; `do` does not
+            return self._run_above(line, error)
         return self._call(parsed, configuring=True)
+
+    def _run_above(self, line: str, error: CliError) -> Reply:
+        """A line the sub-mode does not know: the mode it is in reads it (config-if around
+        config-if-srv), else the global one. A command it takes leaves the sub-mode; `do`
+        does not."""
+        above = ([self.parent] if self.parent is not None else []) + [('config', None)]
+        for mode, target in above:
+            try:
+                parsed = parse(self.trees[mode], line, self.system.names)
+            except CliError as other:
+                error = _furthest(error, other)
+                continue
+            if parsed.node.action != 'do':
+                self.enter(mode, target)
+            return self._call(parsed, configuring=True)
+        return Reply(self.error(error, line), failed=True)
 
     def _call(self, parsed, configuring: bool) -> Reply:
         action = parsed.node.action
@@ -216,14 +230,16 @@ class IosSession:
 
     # ---- what handlers use ----
 
-    def enter(self, mode: str, target: Any = None) -> None:
-        """Go to MODE. What the mode being left holds (config-vlan) is applied first."""
+    def enter(self, mode: str, target: Any = None, parent: tuple[str, Any] | None = None) -> None:
+        """Go to MODE, a sub-mode of PARENT (mode, target) when given. What the mode being
+        left holds (config-vlan) is applied first."""
         commit = getattr(self.target, 'commit', None)
         if commit is not None and target is not self.target:
             self.target = None
             commit(self)
         self.mode = mode
         self.target = target
+        self.parent = parent
 
     def ask(self, prompt: str, answer: Callable[[str], Any], hidden: bool = False) -> Reply:
         self.question = Question(prompt, answer, hidden)

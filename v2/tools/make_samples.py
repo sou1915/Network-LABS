@@ -164,6 +164,52 @@ def internet() -> Project:
     return project
 
 
+def vxlan() -> Project:
+    project = Project()
+    project.notes = ('Deux sites reliés par un réseau routé (WAN), et un seul réseau '
+                     '192.168.10.0/24 étendu entre eux par VXLAN.\n'
+                     'R1 et R2 (CSR1000V, IOS XE) prennent les trames de leur '
+                     'GigabitEthernet2 (service instance 1, bridge-domain 10) et les '
+                     'envoient dans des paquets VXLAN (VNI 6001), de la loopback de l’un à '
+                     'celle de l’autre.\n'
+                     'Depuis PC1 : ping 192.168.10.12. En mode simulation, suivez la trame '
+                     'dans son paquet VXLAN.\n'
+                     'Sur R1 : show nve peers, show nve vni, show bridge-domain 10, '
+                     'show running-config.')
+    project.add('cisco-2911', 'WAN', (380, 70))
+    for name, x in (('R1', 200), ('R2', 560)):
+        project.add('cisco-csr1000v', name, (x, 180))
+    for name, x in (('SW1', 200), ('SW2', 560)):
+        project.add('cisco-2960', name, (x, 300))
+    pc(project, 'PC1', (200, 420), '192.168.10.11/24', None)
+    pc(project, 'PC2', (560, 420), '192.168.10.12/24', None)
+    cable(project, 'R1', 'GigabitEthernet1', 'WAN', 'GigabitEthernet0/0')
+    cable(project, 'R2', 'GigabitEthernet1', 'WAN', 'GigabitEthernet0/1')
+    cable(project, 'R1', 'GigabitEthernet2', 'SW1', 'GigabitEthernet0/1')
+    cable(project, 'R2', 'GigabitEthernet2', 'SW2', 'GigabitEthernet0/1')
+    cable(project, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+    cable(project, 'PC2', 'Ethernet', 'SW2', 'FastEthernet0/1')
+    typed(project, 'SW1', 'hostname SW1')
+    typed(project, 'SW2', 'hostname SW2')
+    typed(project, 'WAN', 'hostname WAN', 'interface GigabitEthernet0/0',
+          'ip address 10.0.1.1 255.255.255.252', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 10.0.2.1 255.255.255.252',
+          'no shutdown', 'exit', 'ip route 1.1.1.1 255.255.255.255 10.0.1.2',
+          'ip route 2.2.2.2 255.255.255.255 10.0.2.2')
+    for name, me, peer, wan in (('R1', '1.1.1.1', '2.2.2.2', '10.0.1'),
+                                ('R2', '2.2.2.2', '1.1.1.1', '10.0.2')):
+        typed(project, name, f'hostname {name}', 'interface Loopback0',
+              f'ip address {me} 255.255.255.255', 'interface GigabitEthernet1',
+              f'ip address {wan}.2 255.255.255.252', 'no shutdown',
+              'interface GigabitEthernet2', 'no shutdown', 'service instance 1 ethernet',
+              'encapsulation untagged', 'exit', 'exit', 'bridge-domain 10',
+              'member vni 6001', 'member GigabitEthernet2 service-instance 1', 'exit',
+              'interface nve1', 'no shutdown', 'source-interface Loopback0',
+              'member vni 6001', f'ingress-replication {peer}', 'exit', 'exit',
+              f'ip route {peer} 255.255.255.255 {wan}.1')
+    return project
+
+
 SAMPLES = {
     '01-deux-pc.netlab': two_pcs,
     '02-deux-reseaux.netlab': two_networks,
@@ -171,6 +217,7 @@ SAMPLES = {
     '04-exercice-routeur.netlab': to_configure,
     '05-dhcp.netlab': dhcp,
     '06-internet.netlab': internet,
+    '07-vxlan.netlab': vxlan,
 }
 
 

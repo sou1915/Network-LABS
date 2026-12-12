@@ -65,6 +65,14 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   destination traduite avant le routage. Une erreur ICMP est traduite avec le
   paquet qu'elle cite : c'est ce qui fait marcher `tracert` derrière un NAT. Le
   routeur répond à l'ARP pour ses adresses globales, comme le vrai.
+- VXLAN (routeur CSR1000V, IOS XE) : une service instance (`devices/bridging.py`)
+  prend les trames d'un port (sans étiquette, ou d'un VLAN dont elle peut ôter
+  l'étiquette) ; son bridge-domain apprend les adresses MAC (300 secondes) et
+  inonde ce qu'il ne connaît pas vers ses autres service instances et, une copie
+  par VTEP (*ingress replication*), vers les VTEP de son VNI. L'interface nve
+  (`devices/vxlan.py`) met la trame dans un datagramme UDP vers le port 4789,
+  depuis l'adresse de sa loopback ; le paquet est routé comme les autres. Ce qui
+  vient d'un VTEP ne repart jamais vers un VTEP.
 - Le nuage Internet (`devices/internet.py`) est le routeur du fournisseur
   d'accès. Ce qu'il reçoit pour une adresse publique part sur le vrai Internet
   depuis cet ordinateur (`world/` : socket ping sous Linux, socket ICMP sous
@@ -85,6 +93,10 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
 - L'état d'un équipement est sa configuration (comme sur un vrai appareil).
 - `show running-config` est produit à partir de cet état, et le relire avec la
   CLI redonne le même état. Les tests vérifient cet aller-retour.
+- Les modes imbriqués d'IOS XE (`service instance` dans une interface,
+  `member vni` dans l'interface nve) gardent le mode qui les entoure : une ligne
+  que le sous-mode ne connaît pas est lue par ce mode, puis par la
+  configuration globale, comme sur le vrai routeur (`vendors/ios/session.py`).
 - Le fichier du projet garde la `running-config` et la `startup-config` de
   chaque équipement, comme un vrai appareil. Pour un PC en DHCP, il garde ce
   choix et pas l'adresse : à l'ouverture, le PC la redemande (les baux du

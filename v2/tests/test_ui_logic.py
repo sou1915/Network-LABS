@@ -66,6 +66,20 @@ SAMPLE_DATA = {
     'nat.exhausted': {'local': IPv4Address('192.168.1.12'), 'pool': 'PUBLIC'},
     'nat.no-pool': {'pool': 'PUBLIC'},
     'nat.no-address': {'interface': 'GigabitEthernet0/1'},
+    'ip.loopback': {'dst': IPv4Address('172.16.1.5'), 'interface': 'Loopback1'},
+    'bridge.learn': {'mac': Mac(0xE04C000001), 'domain': 10, 'where': 'GigabitEthernet2.EFP1'},
+    'bridge.forward': {'dst': Mac(0xE04C000002), 'where': 'VTEP 2.2.2.2 (VNI 6001)'},
+    'bridge.flood': {'dst': Mac(0xE04C000002), 'domain': 10, 'ports': ['VTEP 2.2.2.2']},
+    'bridge.broadcast': None,
+    'bridge.filter': {'where': 'GigabitEthernet2.EFP1', 'vtep': False},
+    'bridge.split-horizon': None,
+    'bridge.no-domain': {'port': 'GigabitEthernet2', 'number': 1},
+    'vxlan.out': {'vni': 6001, 'peer': IPv4Address('2.2.2.2'), 'src': IPv4Address('1.1.1.1')},
+    'vxlan.in': {'vni': 6001, 'peer': IPv4Address('1.1.1.1'), 'domain': 10},
+    'vxlan.down': {'nve': 'nve1'},
+    'vxlan.no-source': {'nve': 'nve1', 'interface': 'Loopback0'},
+    'vxlan.not-source': {'dst': IPv4Address('9.9.9.9')},
+    'vxlan.unknown-vni': {'vni': 7001, 'src': IPv4Address('1.1.1.1')},
     'internet.out': {'dst': IPv4Address('8.8.8.8'), 'ttl': 126},
     'internet.out-as-echo': {'dst': IPv4Address('8.8.8.8'), 'ttl': 3},
     'internet.back': {'source': IPv4Address('8.8.8.8'), 'dst': IPv4Address('203.0.113.2'),
@@ -136,6 +150,16 @@ class WordingTest(unittest.TestCase):
         self.assertIn('(aucun)', explain.note_text(Note(0, Device(), 'switch.flood', no_port)))
         via = {**SAMPLE_DATA['ip.forward'], 'next_hop': IPv4Address('10.0.1.254')}
         self.assertIn('via 10.0.1.254', explain.note_text(Note(0, Device(), 'ip.forward', via)))
+        broadcast = {**SAMPLE_DATA['bridge.flood'], 'dst': Mac.parse('ffff.ffff.ffff')}
+        self.assertEqual(explain.note_text(Note(0, Device(), 'bridge.flood', broadcast)),
+                         'R1 diffuse la trame dans le bridge-domain 10 (VTEP 2.2.2.2).')
+        split = {'where': 'VTEP 3.3.3.3 (VNI 6001)', 'vtep': True}
+        self.assertIn('ne repart jamais vers un VTEP',
+                      explain.note_text(Note(0, Device(), 'bridge.filter', split)))
+        learned = explain.note_text(Note(0, Device(), 'bridge.learn',
+                                         SAMPLE_DATA['bridge.learn']))
+        self.assertEqual(learned, 'R1 apprend que 00:e0:4c:00:00:01 est derrière Gi2.EFP1 '
+                                  '(bridge-domain 10).')
 
     def test_what_a_real_lab_says(self):
         """A ping, a traceroute and a host that does not answer, worded without a gap."""

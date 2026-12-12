@@ -87,3 +87,8 @@ def no_logging_synchronous(session, parsed):
 def transport_input(session, parsed):
     for line in _lines(session):
         line.transport_input = parsed.keywords[-1]
+
+
+@command
+def stopbits(session, parsed):
+    """One stop bit, the default: an IOS XE router writes it under `line con 0`."""

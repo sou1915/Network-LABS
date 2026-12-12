@@ -12,6 +12,7 @@ from ...engine.scheduler import MILLISECOND, SECOND
 from .names import IosNames
 
 LINEPROTO_DELAY = SECOND  # IOS reports the line protocol about a second after the link
+LINEPROTO = '%LINEPROTO-5-UPDOWN: Line protocol on Interface '
 DEFAULT_TIMEOUT = (10, 0)  # exec-timeout 10 0, which IOS does not write in the configuration
 CLOCK_START = datetime(1993, 3, 1)  # an IOS clock that was never set starts here
 _DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
@@ -54,7 +55,8 @@ class IosSystem:
     def __init__(self, device) -> None:
         self.device = device
         self.names = IosNames(device)
-        self.version = '15.0' if device.kind == 'switch' else '15.1'
+        self.version = device.model.version  # 15.1, 15.0, 17.3
+        self.xe = device.model.xe  # IOS XE: its own commands and layouts
         self.settings = new_settings(device.kind)
         self.startup: str | None = None
         self.sessions: list = []
@@ -111,11 +113,13 @@ class IosSystem:
                 self.log(f'%DHCPD-4-PING_CONFLICT: DHCP address conflict:  server pinged {ip}.')
 
     def _interface_states(self) -> dict[str, str]:
-        """'admin', 'down' or 'up' for each port and VLAN interface."""
+        """'admin', 'down' or 'up' for each port, loopback and VLAN interface."""
         device = self.device
         states = {}
         for name, port in device.ports.items():
             states[name] = 'admin' if port.shutdown else 'up' if port.is_up else 'down'
+        for name, loopback in getattr(device, 'loopbacks', {}).items():
+            states[name] = 'admin' if loopback.shutdown else 'up'
         for vlan, shut in getattr(device, 'svi_shutdown', {}).items():
             name = f'Vlan{vlan}'
             up = device.stack.interfaces[name].is_up
@@ -128,7 +132,12 @@ class IosSystem:
             return  # booting
         states = self._interface_states()
         for name, state in states.items():
-            before = self._states.get(name, 'down')  # a new VLAN interface starts down
+            before = self._states.get(name)
+            if before is None and name.startswith('Loopback'):  # a new loopback
+                if state == 'up':
+                    self.log(f'{LINEPROTO}{name}, changed state to up')
+                continue
+            before = before or 'down'  # a new VLAN interface starts down
             if before != state:
                 self._report(name, before, state)
         self._states = states
@@ -140,7 +149,7 @@ class IosSystem:
             self.log(f'%LINK-3-UPDOWN: Interface {name}, changed state to {state}')
         if 'up' in (before, state):
             protocol = 'up' if state == 'up' else 'down'
-            message = f'%LINEPROTO-5-UPDOWN: Line protocol on Interface {name}, changed state to '
+            message = f'{LINEPROTO}{name}, changed state to '
             self.device.clock.call_later(LINEPROTO_DELAY, self.log, message + protocol)
 
     # ---- sessions and configuration ----

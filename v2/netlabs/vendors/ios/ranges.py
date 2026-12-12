@@ -13,9 +13,10 @@ from ...cli.reply import fail
 from .handlers import command
 from .text import lab_line
 
+VIRTUAL = ('Vlan', 'Loopback', 'nve')  # interfaces that are no port
 _TOKEN = re.compile(r'[^\s,-]+|[-,]')
 _PORT = re.compile(r'([A-Za-z]+)(.*)')
-_NUMBER = re.compile(r'(\d+)/(\d+)')
+_NUMBER = re.compile(r'(\d+/)?(\d+)')  # 0/1 on a 2911 or a 2960, 1 on a CSR1000V
 
 
 @command
@@ -26,21 +27,22 @@ def interface_range(session, parsed):
     except CliError as error:
         error.position += start
         return fail(session.error(error, parsed.line))
-    if ports is None:  # VLAN interfaces
+    if ports is None:  # VLAN, loopback or nve interfaces
         return fail(lab_line('not_simulated_rest', command=' '.join(parsed.words)))
     session.enter('if-range', tuple(ports))
 
 
 def read_range(names, text: str) -> list[str] | None:
-    """The ports TEXT names, in order; None for a range of VLAN interfaces. Raises CliError
-    with the position of the faulty word in TEXT."""
+    """The ports TEXT names, in order; None for a range of VLAN, loopback or nve interfaces,
+    which the lab does not simulate. Raises CliError with the position of the faulty word in
+    TEXT."""
     tokens = [(match.group(), match.start()) for match in _TOKEN.finditer(text)]
     ports, index = [], 0
     while True:
         kind, slot, first, index = _first_port(names, tokens, index)
-        if kind == 'Vlan':
+        if kind in VIRTUAL:
             return None
-        if names.resolve(kind, f'{slot}/{first}') is None:
+        if names.resolve(kind, f'{slot}{first}') is None:
             raise CliError('invalid', tokens[index - 1][1])
         last = first
         if index < len(tokens) and tokens[index][0] == '-':
@@ -49,7 +51,7 @@ def read_range(names, text: str) -> list[str] | None:
                 raise CliError('invalid', at)
             last, index = int(word), index + 2
         for number in range(first, last + 1):
-            name = names.resolve(kind, f'{slot}/{number}')
+            name = names.resolve(kind, f'{slot}{number}')
             if name is None:
                 raise CliError('invalid', tokens[index - 1][1])
             if name not in ports:
@@ -62,7 +64,7 @@ def read_range(names, text: str) -> list[str] | None:
 
 
 def _first_port(names, tokens, index: int):
-    """(type, slot, port, next index) for `fa0/1` or `fa 0/1`."""
+    """(type, slot, port, next index) for `fa0/1`, `fa 0/1` or `g1` (slot '')."""
     word, at = _next(tokens, index)
     match = _PORT.fullmatch(word)
     if match is None:
@@ -78,12 +80,12 @@ def _first_port(names, tokens, index: int):
     if not number:
         index += 1
         number, at = _next(tokens, index)
-    if kind == 'Vlan':
+    if kind in VIRTUAL:
         return kind, '', 0, index + 1
     found = _NUMBER.fullmatch(number)
     if found is None:
         raise CliError('invalid', at)
-    return kind, found[1], int(found[2]), index + 1
+    return kind, found[1] or '', int(found[2]), index + 1
 
 
 def _next(tokens, index: int):

@@ -1,4 +1,5 @@
-"""A router: routed ports, 802.1Q subinterfaces, and an IPv4 stack that forwards."""
+"""A router: routed ports, 802.1Q subinterfaces, loopbacks, and an IPv4 stack that forwards.
+An IOS XE router also bridges: service instances, bridge domains and VXLAN (bridging.py)."""
 
 from __future__ import annotations
 
@@ -6,9 +7,10 @@ from dataclasses import replace
 from ipaddress import IPv4Interface
 
 from ..engine.port import Port
-from ..net.mac import MacPool
+from ..net.mac import Mac, MacPool
 from .acl import StandardAcl
 from .base import Device
+from .bridging import Bridging
 from .catalogue import Model
 from .dhcp_server import DhcpServer
 from .host import AddressError, check_host_address
@@ -36,6 +38,25 @@ class Subinterface:
         return self.port.send(replace(frame, vlan=tag))
 
 
+class Loopback:
+    """Loopback0: an interface of the router alone, up unless shut down. Nothing leaves by it."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.shutdown = False
+        self.interface = Interface(name, NO_MAC, self.is_up, self.transmit)
+        self.interface.sink = True
+
+    def is_up(self) -> bool:
+        return not self.shutdown
+
+    def transmit(self, frame) -> bool:
+        return False
+
+
+NO_MAC = Mac(0)
+
+
 class Router(Device):
     """A router. Its ports leave the factory shut down, as on a real Cisco router."""
 
@@ -45,6 +66,8 @@ class Router(Device):
         super().__init__(fabric, name, model, macs)
         self.stack = IpStack(self, IOS_ROUTER)
         self.subinterfaces: dict[str, Subinterface] = {}
+        self.loopbacks: dict[str, Loopback] = {}
+        self.bridging = Bridging(self) if model.xe else None
         for port in self.ports.values():
             port.shutdown = True
             self.stack.add_interface(Interface(port.name, port.mac, _up(port), port.send))
@@ -87,6 +110,19 @@ class Router(Device):
         self.stack.arp.forget_interface(sub.name)
         self.stack.changed()
 
+    def add_loopback(self, name: str) -> Loopback:
+        if name not in self.loopbacks:
+            loopback = Loopback(name)
+            self.loopbacks[name] = loopback
+            self.stack.add_interface(loopback.interface)
+        return self.loopbacks[name]
+
+    def remove_loopback(self, name: str) -> None:
+        self.loopbacks.pop(name)
+        del self.stack.interfaces[name]
+        self.nat.roles.pop(name, None)
+        self.stack.changed()
+
     def set_encapsulation(self, name: str, vlan: int, native: bool = False) -> None:
         sub = self.subinterfaces[name]
         for other in self.subinterfaces.values():
@@ -101,6 +137,10 @@ class Router(Device):
         read (SHUT), its ports stay shut down."""
         for name in list(self.subinterfaces):
             self.remove_subinterface(name)
+        for name in list(self.loopbacks):
+            self.remove_loopback(name)
+        if self.bridging is not None:
+            self.bridging.reset()
         for port in self.ports.values():
             self.interface(port.name).address = None
             port.shutdown = shut
@@ -113,6 +153,8 @@ class Router(Device):
         self.hostname = self.model.hostname
 
     def receive(self, frame, port: Port) -> None:
+        if self.bridging is not None and self.bridging.take(frame, port):
+            return
         interface = self._ingress(frame, port)
         if interface is None:
             self.note('router.no-interface', port=port.name, vlan=frame.vlan)
@@ -136,6 +178,8 @@ class Router(Device):
             for sub in self.subinterfaces.values():
                 if sub.port is port:
                     self.stack.interface_down(sub.name)
+            if self.bridging is not None:
+                self.bridging.port_down(port.name)
         self.stack.changed()
         super().port_changed(port)
 
