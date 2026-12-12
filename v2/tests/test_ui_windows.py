@@ -14,10 +14,11 @@ if importlib.util.find_spec('tkinter') is None:
 
 import tkinter
 
-from helpers import tk_root
+from helpers import FakeInternet, tk_root
 
 from netlabs.ui.app import App
-from netlabs.ui.text import PC, PC_ERRORS
+from netlabs.ui.text import INTERNET, PC, PC_ERRORS
+from netlabs.world.probes import Nowhere, World
 
 SAMPLES = Path(__file__).resolve().parent.parent / 'labs'
 
@@ -230,6 +231,53 @@ class PcWindowTest(WindowCase):
         window.console.reopen()
         self.assertEqual(window.terminal.winfo_manager(), 'pack')
         self.assertTrue(window.terminal.contents().endswith('C:\\Users\\Student>'))
+
+
+class InternetWindowTest(WindowCase):
+    sample = '06-internet.netlab'
+
+    def setUp(self):
+        super().setUp()
+        self.node = self.app.project.devices['Internet']
+        self.node.world = World(FakeInternet(), threads=False)
+
+    def test_address_status_and_router_commands(self):
+        form, _ = self.form_of('Internet')
+        self.assertEqual((form.values['address'].get(), form.values['mask'].get()),
+                         ('203.0.113.1', '255.255.255.0'))
+        self.assertEqual(form.status.cget('text'),
+                         INTERNET['online'].format(prober=FakeInternet.name))
+        self.node.world = World(FakeInternet(udp=False), threads=False)
+        form.refresh()
+        self.assertEqual(form.status.cget('text').splitlines()[1], INTERNET['udp-as-echo'])
+        commands = form.commands.get('1.0', 'end')
+        self.assertIn(' ip address 203.0.113.2 255.255.255.0\n', commands)
+        self.assertIn('ip route 0.0.0.0 0.0.0.0 203.0.113.1\n', commands)
+        form.values['address'].set('100.64.0.1')
+        form.values['mask'].set('255.255.255.252')
+        self.assertTrue(form.apply())
+        self.assertEqual(self.node.address, IPv4Interface('100.64.0.1/30'))
+        self.assertIn(' ip address 100.64.0.2 255.255.255.252\n',
+                      form.commands.get('1.0', 'end'))
+        self.assertTrue(self.app.modified)
+        form.values['address'].set('100.64.0.3')
+        self.assertFalse(form.apply())
+        self.assertEqual(form.message.cget('text'), INTERNET['network-or-broadcast'].format(
+            address='100.64.0.3/30', network='100.64.0.0/30'))
+        form.values['mask'].set('')
+        self.assertFalse(form.apply())
+        self.assertEqual(form.message.cget('text'), PC_ERRORS['mask-missing'])
+
+    def test_without_real_probes_it_says_why(self):
+        self.node.world = World(Nowhere(['socket ping (Linux) : Permission denied']),
+                                threads=False)
+        form, _ = self.form_of('Internet')
+        self.assertTrue(form.status.cget('text').startswith(INTERNET['offline'].format(
+            reason='socket ping (Linux) : Permission denied')))
+        window = self.app.windows['Internet']
+        self.assertIsNone(window.terminal)
+        window.poll()
+        window.destroy()
 
 
 if __name__ == '__main__':

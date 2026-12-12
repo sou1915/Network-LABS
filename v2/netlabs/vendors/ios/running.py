@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from ...devices.dhcp_server import DEFAULT_LEASE
 from ...devices.switch import ALL_VLANS
-from .acl_commands import config_lines as acl_lines
-from .nat_commands import global_lines as nat_lines
-from .nat_commands import interface_lines as nat_interface
+from .acl_words import config_lines as acl_lines
 from .system import DEFAULT_TIMEOUT
 from .vlans import format_vlans
 
@@ -44,7 +42,7 @@ def config_text(system) -> str:
         lines += ['no ip domain lookup', '!']
     for block in _interfaces(system):
         lines += block + ['!']
-    lines += _section(nat_lines(device) + _routes(device))
+    lines += _section(_nat(device) + _routes(device))
     lines += _section(acl_lines(device))
     if settings.banner_motd is not None:
         lines += [f'banner motd ^C{settings.banner_motd}^C', '!']
@@ -135,7 +133,7 @@ def _description(system, name: str) -> list[str]:
 def _router_port(system, name: str) -> list[str]:
     settings = system.settings
     lines = [f'interface {name}'] + _description(system, name) + [_address(system, name)]
-    lines += nat_interface(system, name)
+    lines += _nat_interface(system, name)
     if system.device.ports[name].shutdown:
         lines.append(' shutdown')
     lines.append(f' duplex {settings.duplex.get(name, "auto")}')
@@ -149,7 +147,7 @@ def _subinterface(system, sub) -> list[str]:
         native = ' native' if sub.native else ''
         lines.append(f' encapsulation dot1Q {sub.vlan}{native}')
     lines.append(_address(system, sub.name))
-    lines += nat_interface(system, sub.name)
+    lines += _nat_interface(system, sub.name)
     if sub.shutdown:
         lines.append(' shutdown')
     return lines
@@ -242,3 +240,33 @@ def _line_body(line) -> list[str]:
     if line.transport_input is not None:
         body.append(f' transport input {line.transport_input}')
     return body
+
+
+def _nat(device) -> list[str]:
+    """`ip nat pool`, then the dynamic rules, then the static ones."""
+    nat = getattr(device, 'nat', None)
+    if nat is None:
+        return []
+    lines = []
+    for pool in nat.pools.values():
+        size = (f'prefix-length {pool.network.prefixlen}' if pool.prefix_typed
+                else f'netmask {pool.network.netmask}')
+        lines.append(f'ip nat pool {pool.name} {pool.start} {pool.end} {size}')
+    for rule in nat.rules:
+        target = f'interface {rule.interface}' if rule.interface else f'pool {rule.pool}'
+        overload = ' overload' if rule.overload else ''
+        lines.append(f'ip nat inside source list {rule.acl} {target}{overload}')
+    for rule in nat.statics:
+        lines.append(f'ip nat inside source static {rule.local} {rule.outer}')
+    return lines
+
+
+def _nat_interface(system, name: str) -> list[str]:
+    """` ip nat inside|outside` and ` ip virtual-reassembly in`, after the address."""
+    lines = []
+    role = system.device.nat.roles.get(name)
+    if role is not None:
+        lines.append(f' ip nat {role}')
+    if name in system.settings.reassembly:
+        lines.append(' ip virtual-reassembly in')
+    return lines

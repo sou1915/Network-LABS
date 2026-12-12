@@ -178,35 +178,3 @@ def _row(entry) -> str:
 @command
 def clear_ip_nat_translation(session, parsed):
     session.device.nat.clear()
-
-
-# ---- the running-config ----
-
-def global_lines(device) -> list[str]:
-    """`ip nat pool`, then the dynamic rules, then the static ones."""
-    nat = getattr(device, 'nat', None)
-    if nat is None:
-        return []
-    lines = []
-    for pool in nat.pools.values():
-        size = (f'prefix-length {pool.network.prefixlen}' if pool.prefix_typed
-                else f'netmask {pool.network.netmask}')
-        lines.append(f'ip nat pool {pool.name} {pool.start} {pool.end} {size}')
-    for rule in nat.rules:
-        target = f'interface {rule.interface}' if rule.interface else f'pool {rule.pool}'
-        overload = ' overload' if rule.overload else ''
-        lines.append(f'ip nat inside source list {rule.acl} {target}{overload}')
-    for rule in nat.statics:
-        lines.append(f'ip nat inside source static {rule.local} {rule.outer}')
-    return lines
-
-
-def interface_lines(system, name: str) -> list[str]:
-    """` ip nat inside|outside` and ` ip virtual-reassembly in`, after the address."""
-    lines = []
-    role = system.device.nat.roles.get(name)
-    if role is not None:
-        lines.append(f' ip nat {role}')
-    if name in system.settings.reassembly:
-        lines.append(' ip virtual-reassembly in')
-    return lines

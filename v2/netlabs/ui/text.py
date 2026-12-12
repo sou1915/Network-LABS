@@ -26,6 +26,7 @@ ERRORS = {
     'bad-language': '« {name} » : langue de Windows inconnue (« {language} »).',
     'bad-vlans': '« {name} » : liste de VLAN illisible.',
     'bad-pc-address': '« {name} » : adresse IPv4, passerelle ou serveur DNS impossible.',
+    'bad-internet-address': '« {name} » : adresse IPv4 impossible.',
     'bad-link': 'Câble n° {number} : il faut un équipement et un port à chaque bout.',
     'link-device': 'Câble n° {number} : l’équipement « {name} » n’existe pas.',
     'link-port': 'Câble n° {number} : « {name} » n’a pas de port « {port} ».',
@@ -44,7 +45,7 @@ def error_text(error) -> str:
 
 WINDOW_TITLE = '{name} – {model}'
 TABS = {'cli': 'CLI', 'config': 'Configuration', 'ip': 'Configuration IP',
-        'cmd': 'Invite de commandes'}
+        'cmd': 'Invite de commandes', 'internet': 'Internet'}
 CMD_CLOSED = 'L’invite de commandes est fermée (commande exit).'
 CMD_OPEN = 'Ouvrir l’invite de commandes'
 ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6, puis X\n'
@@ -85,6 +86,45 @@ PC_ERRORS = {
     'gateway-is-self': 'Network LABS : la passerelle ne peut pas être l’adresse du PC lui-même.',
     'gateway-outside': 'Paramètres appliqués. Attention : la passerelle {gateway} n’est pas '
                        'dans le réseau {network} ; le PC ne pourra pas la joindre.',
+}
+
+INTERNET = {
+    'heading': '{name} : le vrai Internet',
+    'note': 'Ce nuage est le routeur du fournisseur d’accès. Un ping ou un traceroute qu’il '
+            'reçoit pour une adresse publique part vraiment sur Internet depuis cet ordinateur, '
+            'avec le TTL qui lui reste, et la réponse revient dans le labo après le temps réel '
+            'qu’elle a mis. Les adresses privées ne passent pas : le routeur relié au nuage '
+            'doit les traduire (NAT).',
+    'address': 'Adresse IP :',
+    'mask': 'Masque de sous-réseau :',
+    'apply': 'Appliquer',
+    'applied': 'Adresse appliquée.',
+    'not-unicast': 'Network LABS : {address} ne peut pas être l’adresse d’un routeur.',
+    'network-or-broadcast': 'Network LABS : {address} est l’adresse du réseau ou de diffusion '
+                            'de {network}.',
+    'real': 'Connexion réelle',
+    'online': 'Cet ordinateur peut envoyer de vrais pings ({prober}). Ils sortent sur Internet '
+              's’il y est connecté.',
+    'udp-as-echo': 'Les sondes UDP de traceroute (routeurs IOS) partent comme des pings, avec '
+                   'le même TTL.',
+    'offline': 'Cet ordinateur ne peut pas envoyer de vrais pings : {reason}',
+    'linux': 'Sous Linux, les « ping sockets » le permettent sans droits d’administrateur : '
+             'sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"',
+    'router': 'Sur le routeur relié au nuage (exemple : le nuage sur GigabitEthernet0/1, le '
+              'LAN 192.168.1.0/24 sur GigabitEthernet0/0)',
+    'commands': 'enable\n'
+                'configure terminal\n'
+                'interface GigabitEthernet0/1\n'
+                ' ip address {router} {mask}\n'
+                ' ip nat outside\n'
+                ' no shutdown\n'
+                'interface GigabitEthernet0/0\n'
+                ' ip nat inside\n'
+                'exit\n'
+                'ip route 0.0.0.0 0.0.0.0 {node}\n'
+                'access-list 1 permit 192.168.1.0 0.0.0.255\n'
+                'ip nat inside source list 1 interface GigabitEthernet0/1 overload\n'
+                'end',
 }
 
 IOS = {
@@ -154,7 +194,7 @@ TOOLS = {'select': 'Sélection', 'cable': 'Câble', 'realtime': 'Temps réel',
          'simulation': 'Simulation'}
 PALETTE = 'Équipements'
 MODEL_LABELS = {'cisco-2911': 'Routeur\nCisco 2911', 'cisco-2960': 'Switch\nCatalyst 2960',
-                'pc': 'PC', 'server': 'Serveur'}
+                'pc': 'PC', 'server': 'Serveur', 'internet': 'Internet'}
 NOTES_TAB = 'Consignes'
 SIMULATION_TAB = 'Simulation'
 
@@ -205,4 +245,5 @@ SIMULATION = {
            'suivre les trames une par une.',
     'idle': 'Rien à simuler pour l’instant : lancez un ping depuis un PC ou un routeur.',
     'done': 'Plus rien ne circule : toutes les trames sont arrivées.',
+    'internet': 'En attente de la réponse du vrai Internet…',
 }

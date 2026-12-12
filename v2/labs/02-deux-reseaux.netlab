@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 2,
+ "version": 3,
  "notes": [
   "Un routeur relie deux réseaux : 192.168.1.0/24 et 192.168.2.0/24.",
   "Depuis PC1 : ping 192.168.2.10 puis tracert 192.168.2.10.",

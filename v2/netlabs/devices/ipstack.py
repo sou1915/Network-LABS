@@ -80,6 +80,7 @@ class IpStack:
         self.listeners: list[Listener] = []
         self.udp: dict[int, Callable[[Ipv4, Interface], None]] = {}
         self.translator = None  # a router's NAT (devices/nat.py)
+        self.beyond: Callable[[Ipv4], None] | None = None  # where unrouted packets go (Internet)
         self._table: routing.RoutingTable | None = None
         self._ident = 0
         self._last_unreachable: int | None = None
@@ -154,6 +155,15 @@ class IpStack:
         source = src or interface.address.ip
         packet = Ipv4(source, dst, proto, payload, ttl or self.profile.ttl, self.next_ident())
         return self._output(packet, route, interface)
+
+    def emit(self, packet: Ipv4) -> str:
+        """Send PACKET as it is, whoever its source: what came back from the real Internet,
+        passed on by the Internet node."""
+        route = self.table.lookup(packet.dst)
+        if route is None:
+            self.note('ip.no-route', dst=packet.dst)
+            return 'no-route'
+        return self._output(packet, route, self.interfaces[route.interface])
 
     def _output(self, packet: Ipv4, route: routing.Route, interface: Interface) -> str:
         target = route.next_hop or packet.dst
@@ -278,6 +288,9 @@ class IpStack:
             self._icmp_error(packet, ICMP_TIME_EXCEEDED, 0)
             return
         route = self.table.lookup(packet.dst)
+        if route is None and self.beyond is not None:
+            self.beyond(replace(packet, ttl=packet.ttl - 1))
+            return
         if route is None:
             self.note('ip.no-route', dst=packet.dst)
             self._icmp_error(packet, ICMP_UNREACHABLE, UNREACHABLE_NET)

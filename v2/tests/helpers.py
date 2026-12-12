@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import time
 import unittest
 from ipaddress import IPv4Address, IPv4Interface
 
 from netlabs.devices.apps import Ping, Traceroute
 from netlabs.lab import Lab
+from netlabs.world.probes import (EXCEEDED, REPLY, TIMEOUT, UNREACHABLE, Answer, Prober,
+                                  Unsupported, World)
 
 
 def ip(text: str) -> IPv4Address:
@@ -130,3 +133,58 @@ def tk_root():
         raise unittest.SkipTest(f'no screen for Tk: {error}') from None
     root.withdraw()
     return root
+
+
+class FakeInternet(Prober):
+    """The real Internet as the tests see it, for an Internet node: to each destination, the
+    routers on the way and their (address, round-trip time, TTL of their answer); None
+    where a router does not answer. The destination answers echo requests, and UDP probes
+    (when this computer sends them: UDP) with a port unreachable."""
+
+    name = 'faux Internet'
+    PATHS = {'8.8.8.8': [('192.168.0.1', 0.002, 64), ('10.10.0.1', 0.008, 253),
+                         ('72.14.215.85', 0.011, 61), ('8.8.8.8', 0.012, 117)]}
+
+    def __init__(self, paths: dict | None = None, delay: float = 0.0, udp: bool = True) -> None:
+        self.paths = self.PATHS if paths is None else paths
+        self.delay = delay  # real seconds each probe takes to come back
+        self.udp_probes = udp
+        self.sent: list[tuple] = []  # (kind, destination, TTL, size)
+
+    def missing(self):
+        return None
+
+    def echo(self, dst, ttl, size, timeout):
+        self.sent.append(('echo', str(dst), ttl, size))
+        return self._walk(dst, ttl, REPLY, 0)
+
+    def udp(self, dst, port, ttl, size, timeout):
+        if not self.udp_probes:
+            raise Unsupported(self.name)
+        self.sent.append(('udp', str(dst), ttl, size))
+        return self._walk(dst, ttl, UNREACHABLE, 3)
+
+    def _walk(self, dst, ttl, final, code):
+        time.sleep(self.delay)
+        path = self.paths.get(str(dst))
+        if not path or path[min(ttl, len(path)) - 1] is None:
+            return Answer(TIMEOUT)
+        source, rtt, back = path[min(ttl, len(path)) - 1]
+        kind = EXCEEDED if ttl < len(path) else final
+        return Answer(kind, ip(source), rtt, back, 0 if kind == EXCEEDED else code)
+
+
+def provider(lab: Lab, fake=None, threads: bool = False):
+    """PC1 - SW1 - R1 - Internet: R1's LAN is 192.168.1.0/24, its g0/1 203.0.113.2/24 and its
+    default route the Internet node, 203.0.113.1, whose real Internet is FAKE."""
+    pc(lab, 'PC1', '192.168.1.10/24', '192.168.1.1')
+    lab.add('cisco-2960', 'SW1')
+    router = lab.add('cisco-2911', 'R1')
+    node = lab.add('internet', 'Internet')
+    node.world = World(FakeInternet() if fake is None else fake, threads=threads)
+    cable(lab, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
+    cable(lab, 'R1', 'GigabitEthernet0/0', 'SW1', 'GigabitEthernet0/1')
+    cable(lab, 'R1', 'GigabitEthernet0/1', 'Internet', 'Ethernet')
+    router_port(router, 'GigabitEthernet0/0', '192.168.1.1/24')
+    router_port(router, 'GigabitEthernet0/1', '203.0.113.2/24')
+    return node

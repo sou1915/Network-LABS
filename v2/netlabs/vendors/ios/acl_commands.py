@@ -10,7 +10,8 @@ from __future__ import annotations
 from ipaddress import IPv4Address
 
 from ...cli.reply import fail
-from ...devices.acl import ANY, HOST, AclEntry, StandardAcl
+from ...devices.acl import ANY, HOST, StandardAcl
+from .acl_words import action, source
 from .handlers import command
 from .text import lab_line
 
@@ -63,7 +64,7 @@ def show_access_lists(session, parsed):
     for acl in _chosen(session, parsed):
         lines.append(f'Standard IP access list {acl.name}')
         for entry in acl.entries:
-            lines.append(f'    {entry.sequence} {_action(entry)} {_source(entry, True)}'
+            lines.append(f'    {entry.sequence} {action(entry)} {source(entry, True)}'
                          + _matches(entry.matches))
     return '\n'.join(lines)
 
@@ -85,34 +86,3 @@ def _matches(count: int) -> str:
     if count == 0:
         return ''
     return f' ({count} match)' if count == 1 else f' ({count} matches)'
-
-
-# ---- the words of an entry ----
-
-def _action(entry: AclEntry) -> str:
-    return f'{"permit" if entry.permit else "deny":<6}'
-
-
-def _source(entry: AclEntry, shown: bool) -> str:
-    """`any`, a host's address alone, or the address and its wildcard (SHOWN: as `show
-    access-lists` writes them, else as the running-config does)."""
-    if entry.wildcard == ANY:
-        return 'any'
-    if entry.wildcard == HOST:
-        return str(entry.address)
-    between = ', wildcard bits ' if shown else ' '
-    return f'{entry.address}{between}{entry.wildcard}'
-
-
-def config_lines(device) -> list[str]:
-    """The `access-list` lines of the running-config, list after list."""
-    lines = []
-    for acl in sorted(getattr(device, 'acls', {}).values(), key=lambda acl: int(acl.name)):
-        start = f'access-list {acl.name}'
-        for entry in acl.entries:
-            if entry.remark is not None:
-                lines.append(f'{start} remark {entry.remark}')
-            lines.append(f'{start} {_action(entry)} {_source(entry, False)}')
-        if acl.remark is not None:
-            lines.append(f'{start} remark {acl.remark}')
-    return lines

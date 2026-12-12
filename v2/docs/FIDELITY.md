@@ -180,12 +180,40 @@ Le PC parle français par défaut (un Windows français) ou anglais.
   redemande une adresse (DHCPDISCOVER) au lieu de redemander l'ancienne comme un
   Windows qui redémarre.
 
+## Le nuage Internet
+
+Ce qui vient du vrai Internet est réel : la sonde part de cet ordinateur avec
+le TTL qui reste au paquet et sa taille de données, et ce qui revient (qui
+répond, écho, TTL dépassé ou injoignable et son code, le temps mesuré par le
+système) entre dans le labo tel quel. Le reste est un choix du labo, écrit ici :
+
+- Le nuage a l'adresse 203.0.113.1/24 (TEST-NET-3, réservée aux exemples par la
+  RFC 5737) tant que l'élève ne la change pas. Il se comporte comme un routeur
+  IOS (TTL 255 pour ses propres paquets) sans proxy ARP, et retire 1 au TTL de
+  ce qui revient. Quand le système ne donne pas le TTL d'une réponse (la
+  commande `ping` pour une erreur), le labo part de 255.
+- Il ne transporte que ce dont la réponse peut revenir : une source dans son
+  réseau (une adresse privée doit être traduite par le NAT du routeur, comme
+  chez un vrai fournisseur) et une destination publique. Seuls les échos ICMP
+  et les sondes UDP de traceroute (ports 33434 à 33534) sortent ; le reste est
+  jeté, avec une note du labo en simulation.
+- Là où cet ordinateur n'envoie que des échos (Windows, macOS, Linux sans
+  socket ping), une sonde UDP de traceroute part comme un écho avec le même
+  TTL : les routeurs du chemin y répondent de même, et l'écho de la
+  destination revient comme le « port injoignable » qui termine un traceroute.
+- Une réponse attendue plus de 4 s est perdue (le délai de `ping` sous
+  Windows) ; au plus 32 sondes sont en route en même temps.
+- Avec la commande `ping` du système, le temps d'une erreur est celui que la
+  commande a pris, faute de mieux.
+
 ## Ce qui n'est pas simulé
 
 Le labo le dit quand l'élève le demande :
 
 - IPv6 (les lignes IPv6 de `ipconfig` sont absentes), DNS et la résolution de
-  noms (`ping PC2`).
+  noms (`ping PC2`, `ping google.com`).
+- Par le nuage Internet : TCP (le web), DNS et tout UDP autre que les sondes de
+  traceroute.
 - L'adresse 169.254.x.x (APIPA) qu'un Windows se donne quand aucun serveur DHCP
   ne répond : `ipconfig` affiche une ligne du labo à la place.
 - Le relais DHCP (`ip helper-address`) et les commandes d'un pool DHCP autres que

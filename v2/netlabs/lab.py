@@ -6,6 +6,7 @@ from typing import Callable
 
 from .devices.catalogue import MODELS, Model
 from .devices.host import Host
+from .devices.internet import Internet
 from .devices.router import Router
 from .devices.switch import Switch
 from .engine.events import Hop
@@ -14,7 +15,7 @@ from .engine.port import Link, Port, connect, disconnect
 from .engine.scheduler import SECOND
 from .net.mac import MacPool
 
-KINDS = {'router': Router, 'switch': Switch, 'pc': Host}
+KINDS = {'router': Router, 'switch': Switch, 'pc': Host, 'internet': Internet}
 
 
 class LabError(ValueError):
@@ -78,6 +79,8 @@ class Lab:
         for port in device.ports.values():
             if port.link is not None:
                 self.unplug(port.link)
+        if hasattr(device, 'retire'):
+            device.retire()
         del self.devices[name]
         del self.positions[name]
 
@@ -119,16 +122,19 @@ class Lab:
     def run_while(self, busy: Callable[[], bool], seconds: float = 600) -> bool:
         return self.clock.run_while(busy, round(seconds * SECOND))
 
-    def step_frames(self, horizon: float = 120) -> bool:
+    def step_frames(self, horizon: float = 120, wait: bool = True) -> bool | None:
         """Simulation mode's step: run the lab until a frame goes on a cable, then the other
         events due at that same instant. False when nothing happened within HORIZON
-        seconds."""
+        seconds. With WAIT False, it stops where the real Internet may still answer first,
+        and says None when nothing happened before that."""
         heard: list = []
         self.fabric.listeners.append(heard.append)
         try:
             deadline = self.clock.now + round(horizon * SECOND)
             while True:
-                upcoming = self.clock.next_time()
+                if not wait and self.clock.waiting(deadline):
+                    return True if heard else None
+                upcoming = self.clock.due(deadline)
                 if upcoming is None or upcoming > deadline:
                     return bool(heard)
                 sent = any(isinstance(event, Hop) for event in heard)

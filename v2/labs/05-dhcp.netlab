@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 2,
+ "version": 3,
  "notes": [
   "R1 donne par DHCP les adresses du réseau 192.168.1.0/24 (pool LAN) ; PC1 et PC2 les demandent :",
   "« Obtenir une adresse IP automatiquement » dans leur configuration IP.",
