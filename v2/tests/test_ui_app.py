@@ -16,6 +16,7 @@ if importlib.util.find_spec('tkinter') is None:
     raise unittest.SkipTest('this Python has no tkinter')
 
 import tkinter
+from tkinter import ttk
 
 from helpers import FakeInternet, tk_root
 
@@ -240,6 +241,21 @@ class ClockTest(WorkbenchCase):
         self.assertEqual(waits, 1)
         self.assertIn('Réponse de 8.8.8.8 : octets=32 temps=12 ms TTL=115',
                       window.terminal.contents())
+
+
+class ThemeTest(unittest.TestCase):
+
+    def test_boxes_and_arrows_grow_with_the_screen(self):
+        root = tk_root()
+        self.addCleanup(root.destroy)
+        look = theme.Theme(root)
+        look.scale = 2.0  # a screen at 192 dpi
+        style = ttk.Style(root)
+        look._clam_sizes(style)
+        self.assertEqual(str(style.lookup('TRadiobutton', 'indicatorsize')), '20')
+        self.assertEqual(str(style.lookup('TCheckbutton', 'indicatormargin')), '2 2 8 2')
+        self.assertEqual(str(style.lookup('TCombobox', 'arrowsize')), '28')
+        self.assertEqual(str(style.lookup('Vertical.TScrollbar', 'arrowsize')), '28')
 
 
 if __name__ == '__main__':
