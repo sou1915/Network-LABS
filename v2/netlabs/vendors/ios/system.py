@@ -105,6 +105,9 @@ class IosSystem:
         if isinstance(event, Note) and event.device is self.device:
             if event.code in ('port.up', 'port.down'):
                 self.refresh()
+            elif event.code == 'dhcp.conflict':
+                ip = event.data['ip']
+                self.log(f'%DHCPD-4-PING_CONFLICT: DHCP address conflict:  server pinged {ip}.')
 
     def _interface_states(self) -> dict[str, str]:
         """'admin', 'down' or 'up' for each port and VLAN interface."""

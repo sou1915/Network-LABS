@@ -8,7 +8,9 @@ A tree is text, one token per line, indented by two spaces per level:
 
 A line is: the token, two or more spaces, the help text, and `-> handler` when
 the command can end there. Tokens are keywords (lower case) or values:
-A.B.C.D, WORD, LINE (the rest of the line), <lo-hi> (a number), INTERFACE.
+A.B.C.D, WORD, LINE (the rest of the line), <lo-hi> (a number), INTERFACE,
+HOST (a host name or an address: `?` shows it as "Hostname or A.B.C.D") and
+MASK (a dotted mask or /nn: "/nn or A.B.C.D").
 A value can be named for its handler: A.B.C.D=mask. A long line may put its
 `-> handler` alone on the next line.
 
@@ -52,11 +54,19 @@ class Node:
                 return node
         return None
 
+    @property
+    def shown(self) -> str:
+        """The token as `?` lists it."""
+        return SHOWN.get(self.token, self.token)
+
     def accepts(self, word: str) -> bool:
         """Whether WORD is a value this (non-keyword) node takes."""
         if self.token == 'A.B.C.D':
             return is_ipv4(word)
-        if self.token in ('WORD', 'LINE', MORE):
+        if self.token == 'MASK':
+            return is_ipv4(word) or (word[:1] == '/' and word[1:].isdigit()
+                                     and int(word[1:]) <= 32)
+        if self.token in ('WORD', 'LINE', 'HOST', MORE):
             return True
         bounds = _RANGE.fullmatch(self.token)
         if bounds:
@@ -65,7 +75,8 @@ class Node:
 
 
 MORE = '...'  # what a real device takes there, not simulated (see the module's text)
-VALUES = ('A.B.C.D', 'WORD', 'LINE', 'INTERFACE', MORE)
+VALUES = ('A.B.C.D', 'WORD', 'LINE', 'INTERFACE', 'HOST', 'MASK', MORE)
+SHOWN = {'HOST': 'Hostname or A.B.C.D', 'MASK': '/nn or A.B.C.D'}
 
 
 def is_ipv4(word: str) -> bool:

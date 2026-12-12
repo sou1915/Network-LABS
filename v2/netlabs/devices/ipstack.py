@@ -10,6 +10,7 @@ from ipaddress import IPv4Address, IPv4Interface
 from typing import Callable
 
 from ..engine.scheduler import MILLISECOND, SECOND
+from ..net.dhcp import CLIENT_PORT
 from ..net.mac import BROADCAST, Mac
 from ..net.packets import (
     ARP_REPLY, ARP_REQUEST, ETHERTYPE_ARP, ETHERTYPE_IPV4, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST,
@@ -241,8 +242,16 @@ class IpStack:
     def receive(self, frame: Frame, interface: Interface) -> None:
         if frame.ethertype == ETHERTYPE_ARP:
             self._arp_in(frame.payload, interface)
-        elif frame.ethertype == ETHERTYPE_IPV4 and interface.address is not None:
+        elif frame.ethertype != ETHERTYPE_IPV4:
+            return
+        elif interface.address is not None:
             self._ip_in(frame.payload, interface)
+        elif self._for_client(frame.payload):
+            self._deliver(frame.payload, interface)  # a DHCP answer, before the card has an address
+
+    def _for_client(self, packet: Ipv4) -> bool:
+        udp = packet.payload
+        return isinstance(udp, Udp) and udp.dport == CLIENT_PORT and CLIENT_PORT in self.udp
 
     def _ip_in(self, packet: Ipv4, interface: Interface) -> None:
         if self.owner(packet.dst) is not None:

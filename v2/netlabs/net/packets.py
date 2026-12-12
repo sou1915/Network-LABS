@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address
 from typing import Union
 
+from .dhcp import Dhcp
 from .mac import Mac
 
 ETHERTYPE_IPV4 = 0x0800
@@ -128,10 +129,12 @@ class Frame:
 
 
 def protocol_name(frame: Frame) -> str:
-    """ARP, ICMP or UDP: what a capture's protocol column would say."""
+    """ARP, ICMP, DHCP or UDP: what a capture's protocol column would say."""
     packet = frame.payload
     if isinstance(packet, Arp):
         return 'ARP'
     if isinstance(packet.payload, Icmp):
         return 'ICMP'
+    if isinstance(packet.payload.payload, Dhcp):
+        return 'DHCP'
     return 'UDP'

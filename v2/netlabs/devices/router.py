@@ -9,6 +9,7 @@ from ..engine.port import Port
 from ..net.mac import MacPool
 from .base import Device
 from .catalogue import Model
+from .dhcp_server import DhcpServer
 from .host import AddressError, check_host_address
 from .ipstack import IOS_ROUTER, Interface, IpStack
 
@@ -45,6 +46,7 @@ class Router(Device):
         for port in self.ports.values():
             port.shutdown = True
             self.stack.add_interface(Interface(port.name, port.mac, _up(port), port.send))
+        self.dhcp = DhcpServer(self)
 
     def interface(self, name: str) -> Interface:
         return self.stack.interfaces[name]
@@ -99,6 +101,7 @@ class Router(Device):
         self.stack.statics.clear()
         self.stack.arp.clear()
         self.stack.changed()
+        self.dhcp.reset()
         self.hostname = self.model.hostname
 
     def receive(self, frame, port: Port) -> None:
