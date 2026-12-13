@@ -99,6 +99,7 @@ def bd_member_vni(session, parsed):
 @command
 def no_bd_member_vni(session, parsed):
     if session.target.vni == parsed.args['vni']:
+        session.device.bridging.forget_vni(session.target.vni)
         session.target.vni = None
 
 
@@ -120,8 +121,7 @@ def bd_member_service(session, parsed):
 @command
 def no_bd_member_service(session, parsed):
     key = (parsed.args['port'], parsed.args['number'])
-    if key in session.target.members:
-        session.target.members.remove(key)
+    session.device.bridging.detach_service(session.target, key)
 
 
 # ---- nve interfaces ----
@@ -157,7 +157,9 @@ def nve_member_vni(session, parsed):
 
 @command
 def no_nve_member_vni(session, parsed):
-    _nve(session).members.pop(parsed.args['vni'], None)
+    vni = parsed.args['vni']
+    if _nve(session).members.pop(vni, None) is not None:
+        session.device.bridging.forget_vni(vni)
 
 
 @command

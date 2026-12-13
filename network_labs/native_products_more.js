@@ -1477,7 +1477,15 @@
     const d = D();
     main.innerHTML = `<h2>Dashboard</h2><table class="dm-t"><tbody>${[['Host Name', N().name], ['Product ID', 'WS-C2960 · ' + d.model], ['Version ID', 'IOS (sous-ensemble Network LABS)'],
       ['Serial Number', '—'], ['Uptime', running() ? 'en marche' : 'lab arrêté'], ['IP Address', '—'], ['VLANs', vlans().join(', ')]].map(([k, v]) => `<tr><th>${k}</th><td>${h(v)}</td></tr>`).join('')}</tbody></table>
-      <h2 style="margin-top:14px">Switch Health</h2><table class="dm-t"><tbody><tr><th>Bandwidth Used</th><td>0%</td></tr><tr><th>Packet Error</th><td>0%</td></tr><tr><th>Fan</th><td>OK</td></tr><tr><th>Temperature</th><td>OK</td></tr></tbody></table>`;
+      ${'linux_fdb' in d ? dmLearned(d) : '<h2 style="margin-top:14px">Switch Health</h2><p>Telemetry unavailable</p>'}`;
+  }
+  function dmLearned(d) {
+    const heading = '<h2 style="margin-top:14px">MAC Address Table</h2>';
+    if (!d.linux_fdb) return heading + '<p>Run the Campus Linux test to learn MAC addresses.</p>';
+    return heading + '<p>Last Linux measurement · SW1 / br0</p>' + table('dm-t', ['VLAN', 'MAC Address', 'Type', 'Port', 'Linux'], d.linux_fdb.map(r => {
+      const port = d.ports.find(p => p.port === r.ifname);
+      return tr([h(String(r.vlan)), h(r.mac), 'DYNAMIC', h(port ? dmIos(port.name) : r.ifname), h(r.ifname)]);
+    }));
   }
   function dmPorts(main) {
     const d = D();
@@ -1497,7 +1505,7 @@
     const tabs = `<div class="dm-tabs">${['Configure VLANs', 'Port Membership'].map(t => `<a data-t="${t}" class="${t === tab ? 'on' : ''}">${t}</a>`).join('')}</div>`;
     if (tab === 'Configure VLANs') {
       main.innerHTML = `<h2>VLANs</h2>${tabs}<table class="dm-t"><thead><tr><th></th><th>VLAN ID</th><th>VLAN Name</th></tr></thead><tbody>${vlans().map(x => `<tr><td>${x === 1 ? '' : `<input type="checkbox" data-v="${x}">`}</td>
-        <td>${x}</td><td>${x === 1 ? 'default' : `VLAN${String(x).padStart(4, '0')}`}</td></tr>`).join('')}</tbody></table><p>VLAN ID ${input('dmVid', '', 'size="6"')} Name ${input('dmVn', '', 'size="14"')}
+        <td>${x}</td><td>${x === 1 ? 'default' : h(d.vlan_names?.[x] || `VLAN${String(x).padStart(4, '0')}`)}</td></tr>`).join('')}</tbody></table><p>VLAN ID ${input('dmVid', '', 'size="6"')} Name ${input('dmVn', '', 'size="14"')}
         <button class="create">Create</button> <button class="delete">Delete</button></p>`;
       main.querySelector('.create').onclick = () => {
         const vid = Number(val(main, '#dmVid'));

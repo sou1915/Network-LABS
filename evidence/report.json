@@ -1,0 +1,1428 @@
+{
+  "info": {
+    "source": "PC1",
+    "target": "PC2",
+    "router": "R1",
+    "src": "192.168.1.10",
+    "dst": "192.168.2.10",
+    "ports": [
+      {
+        "name": "GigabitEthernet0/0",
+        "address": "192.168.1.1/24",
+        "mac": "00:00:0c:ec:0e:65"
+      },
+      {
+        "name": "GigabitEthernet0/1",
+        "address": "192.168.2.1/24",
+        "mac": "00:00:0c:8a:45:de"
+      }
+    ],
+    "hybrid": true,
+    "engine": "QEMU/TCG",
+    "kernel": "6.12.121-0-virt",
+    "memory_mib": 352,
+    "vcpus": 1,
+    "ignored": 0
+  },
+  "runs": [
+    {
+      "mode": "simulation",
+      "cold_replies": 3,
+      "replies": 4,
+      "sent": 4,
+      "delivered": 4,
+      "events": [
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6150450,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6150458,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 6150490,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 6150492,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 6150550,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6150558,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6150590,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 6150592,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6200600,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6200608,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 6200640,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 6200642,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 6200700,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6200708,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6200740,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 6200742,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6250750,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6250758,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 6250790,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 6250792,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 6250850,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6250858,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6250890,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 6250892,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6300900,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6300908,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 6300940,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 6300942,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 6301000,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6301008,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6301040,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 6301042,
+          "echo": 0
+        }
+      ],
+      "ok": true
+    },
+    {
+      "mode": "allow",
+      "decision": "permit",
+      "rules": [
+        "-P FORWARD ACCEPT",
+        "-A FORWARD -m conntrack --ctstate INVALID -j DROP",
+        "-A FORWARD -s 192.168.1.10/32 -d 192.168.2.10/32 -i eth0 -p icmp -j ACCEPT",
+        "-A FORWARD -i eth0 -j ACCEPT",
+        "-A FORWARD -i eth0 -j DROP"
+      ],
+      "hits": 4,
+      "reference": {
+        "mode": "allow",
+        "decision": "permit",
+        "hits": 4,
+        "replies": 4,
+        "sent": 4,
+        "delivered": 4,
+        "events": [
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6301050,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6301058,
+            "echo": 8
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 6301090,
+            "echo": 8
+          },
+          {
+            "sender": "SW2",
+            "receiver": "PC2",
+            "protocol": "ICMP",
+            "time_us": 6301092,
+            "echo": 8
+          },
+          {
+            "sender": "PC2",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 6301150,
+            "echo": 0
+          },
+          {
+            "sender": "SW2",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6301158,
+            "echo": 0
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6301190,
+            "echo": 0
+          },
+          {
+            "sender": "SW1",
+            "receiver": "PC1",
+            "protocol": "ICMP",
+            "time_us": 6301192,
+            "echo": 0
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6351200,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6351208,
+            "echo": 8
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 6351240,
+            "echo": 8
+          },
+          {
+            "sender": "SW2",
+            "receiver": "PC2",
+            "protocol": "ICMP",
+            "time_us": 6351242,
+            "echo": 8
+          },
+          {
+            "sender": "PC2",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 6351300,
+            "echo": 0
+          },
+          {
+            "sender": "SW2",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6351308,
+            "echo": 0
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6351340,
+            "echo": 0
+          },
+          {
+            "sender": "SW1",
+            "receiver": "PC1",
+            "protocol": "ICMP",
+            "time_us": 6351342,
+            "echo": 0
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6401350,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6401358,
+            "echo": 8
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 6401390,
+            "echo": 8
+          },
+          {
+            "sender": "SW2",
+            "receiver": "PC2",
+            "protocol": "ICMP",
+            "time_us": 6401392,
+            "echo": 8
+          },
+          {
+            "sender": "PC2",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 6401450,
+            "echo": 0
+          },
+          {
+            "sender": "SW2",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6401458,
+            "echo": 0
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6401490,
+            "echo": 0
+          },
+          {
+            "sender": "SW1",
+            "receiver": "PC1",
+            "protocol": "ICMP",
+            "time_us": 6401492,
+            "echo": 0
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6451500,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6451508,
+            "echo": 8
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 6451540,
+            "echo": 8
+          },
+          {
+            "sender": "SW2",
+            "receiver": "PC2",
+            "protocol": "ICMP",
+            "time_us": 6451542,
+            "echo": 8
+          },
+          {
+            "sender": "PC2",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 6451600,
+            "echo": 0
+          },
+          {
+            "sender": "SW2",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6451608,
+            "echo": 0
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6451640,
+            "echo": 0
+          },
+          {
+            "sender": "SW1",
+            "receiver": "PC1",
+            "protocol": "ICMP",
+            "time_us": 6451642,
+            "echo": 0
+          }
+        ],
+        "ok": true
+      },
+      "frame_range": [
+        0,
+        20
+      ],
+      "replies": 4,
+      "sent": 4,
+      "delivered": 4,
+      "events": [
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ARP",
+          "time_us": 5000000,
+          "echo": null
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ARP",
+          "time_us": 5000007,
+          "echo": null
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ARP",
+          "time_us": 5008754,
+          "echo": null
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ARP",
+          "time_us": 5008756,
+          "echo": null
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5008763,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5008771,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ARP",
+          "time_us": 5017075,
+          "echo": null
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ARP",
+          "time_us": 5017077,
+          "echo": null
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ARP",
+          "time_us": 5017084,
+          "echo": null
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ARP",
+          "time_us": 5017091,
+          "echo": null
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 5017424,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 5017426,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 5017484,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5017492,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5019113,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 5019115,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5069123,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5069131,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 5071080,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 5071082,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 5071140,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5071148,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5072513,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 5072515,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5122523,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5122531,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 5123876,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 5123878,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 5123936,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5123944,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5124774,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 5124776,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5174784,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5174792,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 5175498,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 5175500,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 5175558,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5175566,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5176212,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 5176214,
+          "echo": 0
+        }
+      ],
+      "ok": true
+    },
+    {
+      "mode": "block",
+      "decision": "deny",
+      "rules": [
+        "-P FORWARD ACCEPT",
+        "-A FORWARD -m conntrack --ctstate INVALID -j DROP",
+        "-A FORWARD -s 192.168.1.10/32 -d 192.168.2.10/32 -i eth0 -p icmp -j DROP",
+        "-A FORWARD -i eth0 -j ACCEPT",
+        "-A FORWARD -i eth0 -j DROP"
+      ],
+      "hits": 4,
+      "reference": {
+        "mode": "block",
+        "decision": "deny",
+        "hits": 4,
+        "replies": 0,
+        "sent": 4,
+        "delivered": 0,
+        "events": [
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 6451650,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 6451658,
+            "echo": 8
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 7501650,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 7501658,
+            "echo": 8
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 8551650,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 8551658,
+            "echo": 8
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 9601650,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 9601658,
+            "echo": 8
+          }
+        ],
+        "ok": true
+      },
+      "frame_range": [
+        20,
+        24
+      ],
+      "replies": 0,
+      "sent": 4,
+      "delivered": 0,
+      "events": [
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 5176880,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 5176888,
+          "echo": 8
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 6226880,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 6226888,
+          "echo": 8
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 7276880,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 7276888,
+          "echo": 8
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 8326880,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 8326888,
+          "echo": 8
+        }
+      ],
+      "ok": true
+    },
+    {
+      "mode": "restore",
+      "decision": "permit",
+      "rules": [
+        "-P FORWARD ACCEPT",
+        "-A FORWARD -m conntrack --ctstate INVALID -j DROP",
+        "-A FORWARD -s 192.168.1.10/32 -d 192.168.2.10/32 -i eth0 -p icmp -j ACCEPT",
+        "-A FORWARD -i eth0 -j ACCEPT",
+        "-A FORWARD -i eth0 -j DROP"
+      ],
+      "hits": 4,
+      "reference": {
+        "mode": "restore",
+        "decision": "permit",
+        "hits": 4,
+        "replies": 4,
+        "sent": 4,
+        "delivered": 4,
+        "events": [
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 10601650,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 10601658,
+            "echo": 8
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 10601690,
+            "echo": 8
+          },
+          {
+            "sender": "SW2",
+            "receiver": "PC2",
+            "protocol": "ICMP",
+            "time_us": 10601692,
+            "echo": 8
+          },
+          {
+            "sender": "PC2",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 10601750,
+            "echo": 0
+          },
+          {
+            "sender": "SW2",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 10601758,
+            "echo": 0
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 10601790,
+            "echo": 0
+          },
+          {
+            "sender": "SW1",
+            "receiver": "PC1",
+            "protocol": "ICMP",
+            "time_us": 10601792,
+            "echo": 0
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 10651800,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 10651808,
+            "echo": 8
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 10651840,
+            "echo": 8
+          },
+          {
+            "sender": "SW2",
+            "receiver": "PC2",
+            "protocol": "ICMP",
+            "time_us": 10651842,
+            "echo": 8
+          },
+          {
+            "sender": "PC2",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 10651900,
+            "echo": 0
+          },
+          {
+            "sender": "SW2",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 10651908,
+            "echo": 0
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 10651940,
+            "echo": 0
+          },
+          {
+            "sender": "SW1",
+            "receiver": "PC1",
+            "protocol": "ICMP",
+            "time_us": 10651942,
+            "echo": 0
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 10701950,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 10701958,
+            "echo": 8
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 10701990,
+            "echo": 8
+          },
+          {
+            "sender": "SW2",
+            "receiver": "PC2",
+            "protocol": "ICMP",
+            "time_us": 10701992,
+            "echo": 8
+          },
+          {
+            "sender": "PC2",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 10702050,
+            "echo": 0
+          },
+          {
+            "sender": "SW2",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 10702058,
+            "echo": 0
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 10702090,
+            "echo": 0
+          },
+          {
+            "sender": "SW1",
+            "receiver": "PC1",
+            "protocol": "ICMP",
+            "time_us": 10702092,
+            "echo": 0
+          },
+          {
+            "sender": "PC1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 10752100,
+            "echo": 8
+          },
+          {
+            "sender": "SW1",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 10752108,
+            "echo": 8
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 10752140,
+            "echo": 8
+          },
+          {
+            "sender": "SW2",
+            "receiver": "PC2",
+            "protocol": "ICMP",
+            "time_us": 10752142,
+            "echo": 8
+          },
+          {
+            "sender": "PC2",
+            "receiver": "SW2",
+            "protocol": "ICMP",
+            "time_us": 10752200,
+            "echo": 0
+          },
+          {
+            "sender": "SW2",
+            "receiver": "R1",
+            "protocol": "ICMP",
+            "time_us": 10752208,
+            "echo": 0
+          },
+          {
+            "sender": "R1",
+            "receiver": "SW1",
+            "protocol": "ICMP",
+            "time_us": 10752240,
+            "echo": 0
+          },
+          {
+            "sender": "SW1",
+            "receiver": "PC1",
+            "protocol": "ICMP",
+            "time_us": 10752242,
+            "echo": 0
+          }
+        ],
+        "ok": true
+      },
+      "frame_range": [
+        24,
+        40
+      ],
+      "replies": 4,
+      "sent": 4,
+      "delivered": 4,
+      "events": [
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 9327128,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 9327136,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 9329218,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 9329220,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 9329278,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 9329286,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 9330308,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 9330310,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 9380318,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 9380326,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 9382019,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 9382021,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 9382079,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 9382087,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 9382699,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 9382701,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 9432709,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 9432717,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 9433317,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 9433319,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 9433377,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 9433385,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 9434816,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 9434818,
+          "echo": 0
+        },
+        {
+          "sender": "PC1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 9484826,
+          "echo": 8
+        },
+        {
+          "sender": "SW1",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 9484834,
+          "echo": 8
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 9486395,
+          "echo": 8
+        },
+        {
+          "sender": "SW2",
+          "receiver": "PC2",
+          "protocol": "ICMP",
+          "time_us": 9486397,
+          "echo": 8
+        },
+        {
+          "sender": "PC2",
+          "receiver": "SW2",
+          "protocol": "ICMP",
+          "time_us": 9486455,
+          "echo": 0
+        },
+        {
+          "sender": "SW2",
+          "receiver": "R1",
+          "protocol": "ICMP",
+          "time_us": 9486463,
+          "echo": 0
+        },
+        {
+          "sender": "R1",
+          "receiver": "SW1",
+          "protocol": "ICMP",
+          "time_us": 9487018,
+          "echo": 0
+        },
+        {
+          "sender": "SW1",
+          "receiver": "PC1",
+          "protocol": "ICMP",
+          "time_us": 9487020,
+          "echo": 0
+        }
+      ],
+      "ok": true
+    }
+  ],
+  "ok": true,
+  "frames": 40
+}

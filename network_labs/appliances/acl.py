@@ -25,6 +25,12 @@ def validate(node):
         raise ValueError('acls and acl_ports must be objects.')
     if (lists or ports) and (node.get('role') != 'router' or node.get('runtime') != 'firecracker'):
         raise ValueError('Access lists apply to micro-VM routers.')
+    validate_lists(node)
+
+
+def validate_lists(node):
+    """Check the common ACL schema independently of the native runtime."""
+    lists, ports = node['acls'], node['acl_ports']
     for name, entries in lists.items():
         if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,31}|[1-9]\d{0,3}', name):
             raise ValueError('Access list name: a letter, then up to 31 letters, digits, _ or -; or an IOS number.')

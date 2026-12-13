@@ -106,6 +106,9 @@ def _add_extra(models):
 
 
 MODELS = _add_extra(_build())
+# The four Campus NICs mirror the three access links and the gigabit uplink in V2.
+MODELS['cisco-2960-campus'] = dict(MODELS['cisco-2960'], id='cisco-2960-campus',
+                                  model='Catalyst 2960 · Campus', ports=['fa0/1', 'fa0/2', 'fa0/3', 'gi0/1'])
 
 
 def model_info(model_id):

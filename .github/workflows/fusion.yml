@@ -1,0 +1,36 @@
+name: Fusion
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth python3-tk
+      - run: bash fusion.sh setup
+      - run: node fusion/test_vendors.mjs
+      - run: node fusion/test_terminal.mjs
+      - run: node fusion/test_switch.mjs
+      - run: cd v2 && xvfb-run -a /usr/bin/python3 -m unittest discover -s tests -q
+      - run: /usr/bin/python3 -m unittest tests.test_acl tests.test_guest_firewall -q
+      - run: PYTHONPATH=.:v2 FUSION_NATIVE=1 /usr/bin/python3 -m unittest fusion.test_fusion fusion.test_wan fusion.test_web fusion.test_firewall fusion.test_services fusion.test_rules fusion.test_campus fusion.test_terminal fusion.test_protocols fusion.test_equipment fusion.test_node_access fusion.test_addressing -v
+      - run: bash fusion.sh compare --output "$RUNNER_TEMP/fusion-results/routed"
+      - run: bash fusion.sh compare --trunk --output "$RUNNER_TEMP/fusion-results/trunk"
+      - run: bash fusion.sh compare --campus --output "$RUNNER_TEMP/fusion-results/campus"
+      - run: bash fusion.sh compare --campus --access fusion/example-access.json --output "$RUNNER_TEMP/fusion-results/vendors"
+      - run: bash fusion.sh compare --wan --output "$RUNNER_TEMP/fusion-results/wan"
+      - run: bash fusion.sh compare --wan --ospf-plan fusion/example-ospf.json --output "$RUNNER_TEMP/fusion-results/terminal"
+      - run: |
+          for protocol in bgp rip isis eigrp; do
+            bash fusion.sh compare --wan --routing "$protocol" --output "$RUNNER_TEMP/fusion-results/$protocol"
+          done
+      - run: bash fusion.sh compare --firewall --output "$RUNNER_TEMP/fusion-results/firewall"
+      - run: bash fusion.sh compare --firewall --policy fusion/example-policy.json --output "$RUNNER_TEMP/fusion-results/rules"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fusion-results
+          path: ${{ runner.temp }}/fusion-results
