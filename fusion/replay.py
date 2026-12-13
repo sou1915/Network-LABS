@@ -104,7 +104,8 @@ def standalone(
     )
     html = html.replace(
         '<meta name="session" content="__TOKEN__" />',
-        """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' data:; img-src data:; font-src data:">""",
+        """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; """
+        """script-src 'unsafe-inline' data:; img-src data:; font-src data:">""",
     )
     html = html.replace(
         '<link rel="stylesheet" href="/studio.css" />', f"<style>{css}</style>"

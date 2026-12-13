@@ -632,7 +632,8 @@ class Dashboard:
             text(
                 53,
                 727,
-                f"Flux témoin  ·  {info['source'][:14]} → {target[:14]}  ·  VLAN {vlan}      {control['replies']}/4 réponses pendant le blocage de {info['target'][:14]}",
+                f"Flux témoin  ·  {info['source'][:14]} → {target[:14]}  ·  VLAN {vlan}      "
+                f"{control['replies']}/4 réponses pendant le blocage de {info['target'][:14]}",
                 15,
                 color,
                 True,

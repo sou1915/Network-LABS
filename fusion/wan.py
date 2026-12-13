@@ -256,7 +256,8 @@ class RouterPair:
                 local, remote = vm.ports[1].address, other.ports[1].address
                 site = 1 if local.ip < remote.ip else 2
                 vm.write(
-                    f"{self.protocol}\n{site} {local.ip} {remote.ip} {65000 + site} {65003 - site} {vm.ports[0].address.network} {local.network} {other.ports[0].address.network}"
+                    f"{self.protocol}\n{site} {local.ip} {remote.ip} {65000 + site} {65003 - site} "
+                    f"{vm.ports[0].address.network} {local.network} {other.ports[0].address.network}"
                 )
                 vm.read_until("STARTED", startup, pump=self.pump)
             elif self.protocol == "ospf":
