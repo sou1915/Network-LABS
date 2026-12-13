@@ -99,7 +99,8 @@ class Link:
         if receiver.link is not self or not receiver.is_up:
             hop.lost = True  # the cable was pulled or the port shut down on the way
             return
-        receiver.device.receive(hop.frame, receiver)
+        destination = self.fabric.external_ports.get(receiver, receiver.device.receive)
+        destination(hop.frame, receiver)
 
 
 def connect(fabric: Fabric, a: Port, b: Port) -> Link:

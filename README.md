@@ -12,7 +12,22 @@ micro-VM Firecracker (routeurs, switches, firewalls, postes) avec la CLI et les
 et les scénarios générés. `python3 -m network_labs` ouvre directement l'atelier
 (l'ancien simulateur « Switching Studio » a été retiré).
 
-## Installation et lancement
+## Fusion Studio · WAN et pare-feu en direct
+
+Sous Ubuntu x86_64 avec Git, installez les images puis lancez Studio depuis le dépôt.
+
+```bash
+git clone --depth 1 https://github.com/sou1915/Network-LABS.git Network-LABS-Fusion
+cd Network-LABS-Fusion
+bash fusion.sh setup
+bash fusion.sh studio --firewall
+```
+
+Dans **Topologie**, cliquez sur **Démarrer** pour lancer les trois VM Linux
+R1, FW1 et R2. Les postes et les commutateurs du WAN restent simulés dans V2.
+Le [guide Fusion](FUSION.md) détaille les scénarios, les ressources et les mesures.
+
+## Installation et lancement de V1
 
 Python **3.12 ou plus récent**, Tkinter et un environnement graphique Linux.
 Sous Ubuntu/Debian/Mint :

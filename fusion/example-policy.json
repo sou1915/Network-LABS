@@ -1,0 +1,8 @@
+{
+  "default": "drop",
+  "rules": [
+    {"enabled": true, "service": "dns", "action": "accept"},
+    {"enabled": true, "service": "both", "action": "drop"},
+    {"enabled": true, "service": "http", "action": "accept"}
+  ]
+}

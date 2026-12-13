@@ -151,6 +151,25 @@ class VxlanTest(unittest.TestCase):
         self.assertEqual(ping(self.lab, self.pc1, '192.168.10.2', count=1), 'H')
         self.assertIn(('R1', 'bridge.no-domain'), self.notes)
 
+    def test_detach_after_learning_blocks_the_request_itself(self):
+        for node, mode, remove in [
+            ('R2', 'bridge-domain 10', 'no member GigabitEthernet2 service-instance 1'),
+            ('R1', 'interface nve1', 'no member vni 6001'),
+            ('R1', 'bridge-domain 10', 'no member vni 6001'),
+            ('R1', 'no interface nve1', 'end'),
+        ]:
+            with self.subTest(node=node, mode=mode):
+                lab = Lab()
+                consoles = fabric(lab)
+                pc = lab.devices['PC1']
+                self.assertEqual(ping(lab, pc, '192.168.10.2', count=1), '!')
+                consoles[node].type('configure terminal', mode, remove, 'end')
+                seen = []
+                lab.fabric.listeners.append(seen.append)
+                self.assertNotEqual(ping(lab, pc, '192.168.10.2', count=1), '!')
+                self.assertFalse(any(isinstance(h, Hop) and h.receiver.device.name == 'PC2'
+                                     for h in seen))
+
     def test_the_simulation_words_each_step(self):
         heard = []
         self.lab.fabric.listeners.append(heard.append)

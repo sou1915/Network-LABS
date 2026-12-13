@@ -15,6 +15,7 @@ class Fabric:
 
     def __init__(self) -> None:
         self.clock = Scheduler()
+        self.external_ports: dict = {}  # optional Ethernet endpoints, local to this lab
         self.listeners: list[Listener] = []
 
     def publish(self, event: Hop | Note) -> None:

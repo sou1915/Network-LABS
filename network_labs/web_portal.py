@@ -1,4 +1,4 @@
-"""Loopback-only management pages. HTTP threads queue all model access to Tk's thread."""
+"""Loopback-only management pages. A supplied dispatcher must serialize access without Tk."""
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs,urlencode
@@ -6,7 +6,7 @@ import json,re,secrets,threading,queue,webbrowser
 from .web_api import DeviceAPI,Conflict
 
 class WebPortal:
-    def __init__(self,app,*,api=None,native=False):
+    def __init__(self,app,*,api=None,native=False,dispatch=None):
         self.app=app;self.api=api if api is not None else DeviceAPI(app);self.token=secrets.token_urlsafe(32)
         self.jobs=queue.Queue();self.closed=False;self.job=None
         portal=self
@@ -66,7 +66,7 @@ class WebPortal:
                 if parsed.path!='/api/state':return self.respond(404,{'error':'Page absente.'})
                 if not self.authenticated():return self.respond(401,{'error':'Session locale absente ou expirée.'})
                 node=parse_qs(parsed.query).get('node',[''])[0]
-                status,data=portal.submit('state',{'node':node});self.respond(status,data)
+                status,data=(dispatch or portal.submit)('state',{'node':node});self.respond(status,data)
             def do_POST(self):
                 if not self.allowed_host() or self.headers.get('Origin',portal.origin)!=portal.origin:
                     return self.respond(403,{'error':'Origine refusée.'})
@@ -89,11 +89,11 @@ class WebPortal:
                     return self.respond(400,{'error':str(error)})
                 except RecursionError:  # (JSON nested too deep for the parser)
                     return self.respond(400,{'error':'JSON trop imbriqué.'})
-                status,data=portal.submit(parsed.path.rsplit('/',1)[1],data);self.respond(status,data)
+                status,data=(dispatch or portal.submit)(parsed.path.rsplit('/',1)[1],data);self.respond(status,data)
         self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler);self.server.daemon_threads=True
         self.host='127.0.0.1:'+str(self.server.server_port);self.origin='http://'+self.host
         self.thread=threading.Thread(target=self.server.serve_forever,kwargs={'poll_interval':.1},daemon=True);self.thread.start()
-        self.job=app.root.after(20,self.poll)
+        if dispatch is None:self.job=app.root.after(20,self.poll)
 
     def url(self,node,page='overview'):return self.origin+'/#'+urlencode({'node':node,'token':self.token,'page':page})
     def open(self,node,page='overview'):

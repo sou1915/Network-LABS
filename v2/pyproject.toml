@@ -24,5 +24,9 @@ classifiers = [
 [project.gui-scripts]
 network-labs-2 = "netlabs.__main__:main"
 
-[tool.setuptools.packages.find]
-include = ["netlabs*"]
+[tool.setuptools]
+packages = ["netlabs.samples", "netlabs", "netlabs.cli", "netlabs.devices", "netlabs.engine", "netlabs.net", "netlabs.ui", "netlabs.vendors", "netlabs.vendors.ios", "netlabs.vendors.windows", "netlabs.world"]
+package-dir = {"netlabs.samples" = "labs"}
+
+[tool.setuptools.package-data]
+"netlabs.samples" = ["*.netlab"]

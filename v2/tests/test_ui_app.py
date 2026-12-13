@@ -119,6 +119,16 @@ class DiagramTest(WorkbenchCase):
 
 
 class ProjectFileTest(WorkbenchCase):
+    def test_save_before_title_refresh(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / 'quick.netlab')
+            self.app.path = path
+            self.app.notes.insert('1.0', 'Dernière consigne')
+            self.assertTrue(self.app.save())
+            self.assertFalse(self.app.modified)
+            self.app.open(path)
+            self.assertEqual(self.app.project.notes, 'Dernière consigne')
+
 
     def test_save_open_and_changes(self):
         self.app.add_device('pc', (100, 100))

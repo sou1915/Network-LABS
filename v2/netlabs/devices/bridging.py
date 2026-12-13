@@ -137,6 +137,7 @@ class Bridging:
 
     def remove_nve(self, name: str) -> None:
         self.nves.pop(name, None)
+        self._forget(lambda where: isinstance(where, Remote) and where.nve == name)
         if not self.nves:
             self.router.stack.udp.pop(VXLAN_PORT, None)
 
@@ -145,6 +146,14 @@ class Bridging:
             if vni in nve.members:
                 return nve
         return None
+
+    def detach_service(self, domain: BridgeDomain, key: tuple[str, int]) -> None:
+        if key in domain.members:
+            domain.members.remove(key)
+            self._forget(lambda where: getattr(where, 'key', None) == key)
+
+    def forget_vni(self, vni: int) -> None:
+        self._forget(lambda where: isinstance(where, Remote) and where.vni == vni)
 
     def port_down(self, port: str) -> None:
         """A port went down: what was learned through it is forgotten."""

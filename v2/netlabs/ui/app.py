@@ -28,7 +28,9 @@ from .text import (ABOUT, APP, CLOCK, DIALOGS, FILE_TYPE, HINTS, MENUS, MODEL_LA
 
 TICK = 20  # ms between two looks at the lab
 LONGEST_TICK = 0.25  # seconds: a window that froze for longer does not make the lab jump
-SAMPLES = Path(__file__).resolve().parents[2] / 'labs'
+SAMPLES = Path(__file__).resolve().parents[1] / 'samples'
+if not SAMPLES.is_dir():  # running from the source tree
+    SAMPLES = Path(__file__).resolve().parents[2] / 'labs'
 
 
 class App:
@@ -87,7 +89,7 @@ class App:
         self.root.configure(menu=bar)
 
     def _toolbar(self) -> None:
-        bar = ttk.Frame(self.root, padding=(8, 6))
+        self.toolbar = bar = ttk.Frame(self.root, padding=(8, 6))
         bar.grid(row=0, column=0, sticky='we')
         for tool in ('select', 'cable'):
             ttk.Radiobutton(bar, text=TOOLS[tool], value=tool, variable=self.tool,
@@ -172,6 +174,7 @@ class App:
     def _opened(self) -> None:
         self.notes.delete('1.0', 'end')
         self.notes.insert('1.0', self.project.notes)
+        self.notes.edit_reset()
         self.schema.selected = None
         self.schema.set_tool('select')
         self.mode.set('realtime')
@@ -221,12 +224,13 @@ class App:
     def save(self) -> bool:
         if self.path is None:
             return self.save_as()
+        snapshot = self._snapshot()
         try:
             self.project.save(self.path)
         except OSError as error:
             self.error(DIALOGS['save_failed'].format(path=self.path, reason=error.strerror))
             return False
-        self.saved = self._snapshot()
+        self.saved = snapshot
         self.update_title()
         return True
 
