@@ -2855,3 +2855,156 @@ dialog.host-report {
     gap: 8px;
   }
 }
+
+/* First visit: keep the map, the selected device and ping outcomes together. */
+.guided nav {
+  background: var(--dim);
+  padding: 4px;
+  border-radius: 15px;
+}
+.guided nav button.active {
+  background: var(--panel);
+  color: var(--b);
+  box-shadow: 0 2px 6px var(--shadow);
+}
+.guided nav button { height: 35px; }
+.guided .map { min-height: 0; }
+.guide-bar, .guide-play, .ping-results p, .scenarios button, .peer,
+.online-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.guide-bar, .guide-play {
+  justify-content: space-between;
+  padding: 16px 22px;
+  background: var(--panel);
+}
+.guide-bar { border-bottom: 1px solid var(--line); }
+.guide-bar p { font-size: 13px; }
+.guide-bar .title { height: 32px; }
+.guide-start { text-align: right; }
+.guide-start .flex { justify-content: flex-end; }
+.guide-start small {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.online-label { color: var(--a); justify-content: end; gap: 5px; }
+.guide-play {
+  border-top: 1px solid var(--line);
+  padding-block: 11px;
+}
+.guide-play .readout {
+  color: var(--muted);
+  font: 14px Studio, sans-serif;
+}
+.guide-play .play {
+  background: var(--glow);
+  color: var(--b);
+  border: none;
+}
+.guide-play .flex { gap: 2px; }
+.guided .graph { min-height: 264px; }
+.guided .label { font-size: 17px; }
+.guided aside { padding: 22px; gap: 18px; }
+.guided .device { padding-top: 6px; }
+.guided .device > svg { width: 78px; height: 68px; }
+.guided .section {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.guided .node-actions > * {
+  font-size: 13px;
+  padding: 0 6px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.guided .node-menu { width: min(268px, calc(100% - 10px)); }
+.peer {
+  justify-content: start;
+  background: none;
+  border: 0;
+  padding-inline: 6px;
+  width: 100%;
+}
+.peer:hover { background: var(--dim); }
+.peer span { margin-left: auto; font-size: 13px; color: var(--muted); }
+.ping-results { padding: 17px 22px; }
+.scenarios {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 14px;
+}
+.scenarios button {
+  height: 48px;
+  justify-content: start;
+  background: var(--panel);
+  gap: 7px;
+}
+.scenarios b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.scenarios button[aria-pressed=true] {
+  color: var(--b);
+  background: var(--glow);
+  border-color: var(--blue);
+}
+.ping-results p svg { color: var(--a); flex-shrink: 0; }
+.ping-results .danger svg { color: var(--red); }
+.guide-help { width: min(540px, 94vw); }
+.guide-help ol { padding-left: 20px; }
+.guide-help li { padding: 8px 0 8px 6px; }
+.guide-help li::marker { font-weight: bold; color: var(--b); }
+.guide-help li p { margin-top: 4px; }
+.guide-help > p { background: var(--glow); padding: 12px; border-radius: 12px; }
+@media (max-width: 1340px) {
+  body:not(.guided) nav button { padding-inline: 8px; }
+  body:not(.guided) header { padding-inline: 14px; }
+}
+@media (max-width: 1190px) {
+  .guided aside { padding: 16px; gap: 15px; }
+  .scenarios button { padding-inline: 9px; }
+  .scenarios button svg { display: none; }
+}
+@media (max-width: 1250px) {
+  .back-simple svg { display: none; }
+}
+@media (max-width: 1060px) {
+  body:not(.guided) header { height: auto; flex-wrap: wrap; padding: 10px 14px; }
+  body:not(.guided) nav { order: 3; flex-basis: 100%; justify-content: center; }
+}
+@media (max-width: 940px) {
+  .guided aside { gap: 12px; }
+  .guided .graph { min-height: 285px; }
+}
+@media (max-width: 710px) {
+  .scenarios { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .scenarios button { height: 40px; }
+  .guide-bar, .guide-play, .ping-results { padding: 12px; }
+  .guide-play { flex-wrap: wrap; }
+  .guide-play .readout { flex-basis: 100%; order: 3; text-align: center; font-size: 13px; }
+  .guided .graph { margin: 0; min-height: 258px; }
+  .guide-start small { max-width: 166px; margin-left: auto; }
+  .guide-bar { flex-wrap: wrap; }
+  .guide-bar p { font-size: 12px; }
+  .guide-bar button { padding-inline: 9px; font-size: 13px; }
+  .guide-bar .title { font-size: 17px; }
+  .guided .guide-start { margin-left: auto; }
+  .guide-start .flex { gap: 5px; }
+  .guided header { padding: 9px; }
+  .guided nav button { font-size: 13px; padding-inline: 5px; }
+  .back-simple { font-size: 12px; }
+  body:not(.guided) nav { flex-wrap: wrap; }
+  body:not(.guided) .tools { flex-wrap: wrap; }
+  .ping-results h2 { font-size: 15px; }
+}
+@media (max-width: 400px) {
+  .guided .brand { font-size: 16px; }
+  .guided .tools { gap: 0; }
+  .guided .guide-start { flex-basis: 100%; text-align: left; }
+  .guided .guide-start .flex { justify-content: start; }
+  .guide-start small { max-width: none; }
+  .online-label { justify-content: start; }
+}

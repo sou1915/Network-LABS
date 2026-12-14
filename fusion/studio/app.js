@@ -1684,7 +1684,131 @@ async function equipmentPage() {
     ?.scrollIntoView({ block: "nearest" });
 }
 
+// Both views use the same topology, measurements and live session.
+let simple = !replay && localStorage.getItem("studio.view") !== "advanced";
+const guided = () => simple && tab === "map" && state.lab !== "custom";
+
+function changeView(useSimple) {
+  pause();
+  simple = useSimple;
+  localStorage.setItem("studio.view", simple ? "simple" : "advanced");
+  if (simple) {
+    tab = "map";
+    if (control) resetTrace();
+  }
+  render();
+}
+
+function guideHelp() {
+  const dialog = document.createElement("dialog");
+  dialog.className = "guide-help";
+  dialog.setAttribute("aria-labelledby", "guide-title");
+  dialog.innerHTML = `<div class="spread"><h2 id="guide-title">Prendre en main le labo</h2>
+    <form method="dialog"><button aria-label="Fermer">${icon("close")}</button></form></div>
+    <ol>
+      <li><b>Suivre un ping</b><p>Un ping vérifie si un autre poste répond. Cliquez sur « Voir le trajet » pour suivre un paquet entre ${esc(info.source)} et ${esc(info.target)}.</p></li>
+      <li><b>Comparer les résultats</b><p>Choisissez un scénario sous la carte. Lors du blocage, aucune réponse n’est attendue. La carte indique où le paquet s’arrête.</p></li>
+      <li><b>Ouvrir un appareil</b><p>Cliquez sur son icône. CLI ouvre le terminal. GUI ouvre l’interface web dans un autre onglet quand elle est disponible.</p></li>
+      <li><b>Tester sous Linux</b><p>La simulation fonctionne sans machine virtuelle (VM). Le bouton en haut de la carte lance les tests sous Linux. Si les VM restent en ligne, cliquez sur « Arrêter » pour libérer la mémoire.</p></li>
+    </ol><p>La vue avancée donne accès aux protocoles, aux paquets et aux exports. Changer de vue conserve vos résultats.</p>`;
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+}
+
+function simpleResults() {
+  const r = runs[sel];
+  const blocked = r.mode === "block";
+  const names = {
+    simulation: "Référence",
+    allow: "Autorisé",
+    block: "Bloqué",
+    restore: "Rétabli",
+  };
+  const explanation = !r.ok
+    ? "Résultat inattendu. Vérifiez les règles et les liens dans la vue avancée."
+    : blocked
+      ? `Aucune réponse attendue. ${esc(policyNode())} bloque le ping avant ${esc(info.target)}.`
+      : r.mode === "simulation"
+        ? "La simulation sert de point de comparaison avant le filtrage."
+        : r.mode === "restore"
+        ? `Après le rétablissement, ${esc(info.target)} répond de nouveau à ${esc(info.source)}.`
+        : `${esc(info.target)} a répondu à ${r.replies} pings sur ${r.sent} envoyés par ${esc(info.source)}.`;
+  return `<div class="card ping-results">
+    <div class="spread"><h2>Résultats du ping</h2>${tag(native() ? origin() : "Simulation", native() && !data.archived ? "" : "blue")}</div>
+    <div class="scenarios" role="group" aria-label="Comparer les scénarios">${runs.map((test,i) =>
+      `<button data-act="run:${i}" aria-pressed="${sel === i}" class="${test.ok ? "" : "danger"}">
+        ${icon(test.mode === "simulation" ? "layers" : test.mode === "restore" ? "reset" : "shield", 16)}
+        ${names[test.mode]}<b>${test.replies}/${test.sent}</b></button>`).join("")}</div>
+    <p role="status" class="${r.ok ? "" : "danger"}">${icon(r.ok ? "ok" : "close", 18)}${explanation}</p>
+  </div>`;
+}
+
+function simpleMap() {
+  const persist = hasLive() && state.routing in basic;
+  const count = {campus: 5, firewall: 3, wan: 2}[state.lab];
+  const start = live ? "Retester" : persist ? `Démarrer les ${count} VM` : "Tester sous Linux";
+  const path = hops();
+  const playback = timer ? "Pause" : step >= 0 && step < path.length - 1 ? "Continuer" : "Voir le trajet";
+  const status = live
+    ? `<span class="online-label"><i class="dot"></i>${Object.keys(live.boot_ids).length} VM en ligne · <span data-uptime>${timeLive()}</span></span>`
+    : persist ? "Lance les tests et garde les VM en ligne" : "Arrêt automatique après le test";
+  $("nav").innerHTML = btn("simple", "Vue simple", "map", "active") + btn("advanced", "Vue avancée", "rules");
+  $("nav .active").setAttribute("aria-pressed", "true");
+  $(".tools").innerHTML = btn("help", "Aide") + tool("theme", "Changer de thème",
+    document.documentElement.classList.contains("light") ? "moon" : "sun");
+  $("main").innerHTML = `<div class="workspace"><div class="map card">
+    <div class="guide-bar">
+      <div>${picker("lab", labs, state.lab, labs[state.lab], "title", busy || !!live)}
+        <p>${esc(info.source)} → ${esc(info.target)} · ${data.nodes.length} équipements</p></div>
+      <div class="guide-start"><div class="flex">
+        ${live ? btn("live-stop", "Arrêter", "stop", "stop-vm", busy) : ""}
+        ${btn(!live && persist ? "live-start" : "linux", busy ? "En cours…" : start, live ? "reset" : "play", "primary", busy)}
+      </div><small>${busy ? "Test en cours" : status}</small></div>
+    </div>
+    <div class="graph"></div>
+    <div class="guide-play">
+      ${btn("play", playback, timer ? "pause" : "play", "play", busy || !path.length)}
+      <span class="readout"></span>
+      <div class="flex">${tool("prev", "Étape précédente", "prev")}${tool("next", "Étape suivante", "next")}</div>
+    </div>
+  </div>${simpleResults()}</div><aside></aside>`;
+  $("#lab").setAttribute("aria-label", "Choisir un labo");
+  draw();
+  inspector();
+}
+
+function simpleDevice(d, links, vm) {
+  const descriptions = {
+    firewall: "Filtre les paquets entre les deux réseaux selon les règles du pare-feu.",
+    router: "Choisit le chemin des paquets pour les envoyer vers un autre réseau.",
+    switch: "Relie les appareils du réseau local et transmet les trames au bon port.",
+    pc: d.name === info.source ? "Envoie les pings dans ce test."
+      : d.name === info.target ? "Répond aux pings qui lui parviennent." : "Poste du réseau local.",
+  };
+  const access = accessButtons(d);
+  const mode = data.archived
+    ? "Capture"
+    : vm ? (live ? "VM en ligne" : "Mesure Linux") : "Simulé";
+  $("aside").innerHTML = `<div class="spread"><h2>Appareil sélectionné</h2>${tag(mode, vm && !data.archived ? "" : "blue")}</div>
+    <div class="device"><svg viewBox="0 0 110 90"><use href="#${d.kind}" width="110" height="90"/></svg>
+      <div><strong>${esc(node)}</strong><div class="subtitle">${types[d.kind]}</div></div></div>
+    <p>${descriptions[d.kind]}</p>
+    ${access ? `<section>${title("Accès à " + node, "terminal")}${access}</section>` : ""}
+    <section>${title("Connexions directes", "port")}
+      ${links.map(([a,,b]) => {
+        const peer = a === node ? b : a;
+        const index = data.nodes.findIndex((x) => x.name === peer);
+        return `<button class="peer" data-act="peer:${index}">${esc(peer)}<span>${types[data.nodes[index].kind]}</span>${icon("right",16)}</button>`;
+      }).join("")}
+    </section>
+    ${d.address ? row("Adresse IP", d.address, true) : ""}
+    ${btn("advanced", "Détails techniques", "layers", "foot")}`;
+}
+
 function render() {
+  document.body.classList.toggle("guided", guided());
+  if (guided()) return simpleMap();
   $("nav").innerHTML = Object.entries(
     info.firewall
       ? { ...tabs, services: "Services", rules: "Règles" }
@@ -1697,6 +1821,7 @@ function render() {
     .map(([k, v]) => btn("tab:" + k, v, k, k === tab ? "active" : ""))
     .join("");
   $(".tools").innerHTML =
+    (!replay && state.lab !== "custom" ? btn("simple", "Vue simple", "map", "back-simple") : "") +
     (replay
       ? ""
       : '<button class="eq-launch" data-act="equipment" title="Équipements V1" aria-label="Équipements V1">' +
@@ -1778,7 +1903,9 @@ function bridgePanel() {
   const routes =
     r.mode === "block"
       ? info.firewall.routes_during_block
-      : r.mode === "restore"
+      : r.mode === "simulation"
+        ? "La simulation sert de point de comparaison avant le filtrage."
+        : r.mode === "restore"
         ? info.outage?.recovered_routes || info.routes
         : info.routes;
   const neighbor = routes?.[info.router]?.neighbor;
@@ -1805,12 +1932,12 @@ function labConsole(d) {
 }
 function guiLink(d, access) {
   if (!access?.url) return "";
-  return `<a href="${esc(access.url)}" target="_blank" rel="noopener noreferrer" title="${esc(access.gui)} · ${esc(d.name)}" aria-label="GUI · ${esc(d.name)}">${icon("web", 17)}GUI</a>`;
+  return `<a href="${esc(access.url)}" target="_blank" rel="noopener noreferrer" title="${esc(access.gui)} · ${esc(d.name)}" aria-label="GUI · ${esc(d.name)}">${icon("web", 17)}${guided() ? "Web GUI" : "GUI"}</a>`;
 }
 function accessButtons(d) {
   const access = data.management?.[d.name];
   if (!access && !labConsole(d)) return "";
-  return `<div class="node-actions" role="group" aria-label="Accès à ${esc(d.name)}"><button data-act="node-cli" aria-label="CLI · ${esc(d.name)}">${icon("terminal", 18)}CLI</button>${guiLink(d, access)}</div>`;
+  return `<div class="node-actions" role="group" aria-label="Accès à ${esc(d.name)}"><button data-act="node-cli" aria-label="CLI · ${esc(d.name)}">${icon("terminal", 18)}${guided() ? "Terminal CLI" : "CLI"}</button>${guiLink(d, access)}</div>`;
 }
 function dismissAccess() {
   $(".node-menu")?.remove();
@@ -1840,7 +1967,7 @@ function chooseAccess(keyboard = false) {
   const next = top + rect.height + 8,
     above = top - h - 8,
     side = top + (rect.height - h) / 2;
-  const others = Array.from(graph.querySelectorAll("[data-node]"), (g) =>
+  const others = Array.from(graph.querySelectorAll("[data-node], svg > g[pointer-events=none]"), (g) =>
     g.getBoundingClientRect(),
   );
   const placements = [
@@ -1850,6 +1977,7 @@ function chooseAccess(keyboard = false) {
     [left - w - 8, side],
     [mid - w / 3, next],
     [mid + w / 3, next],
+    [(area.width - w) / 2, area.height - h - 12],
   ];
   let least = Infinity;
   for (const [x, y] of placements) {
@@ -2071,6 +2199,7 @@ function inspector() {
         info.switch?.name === node ||
         !!host);
   const links = data.links.filter(([a, , b]) => a === node || b === node);
+  if (guided()) return simpleDevice(d, links, live ? Object.hasOwn(live.boot_ids, node) : vm);
   const dev = `<div class="device"><svg viewBox="0 0 110 90"><use href="#${d.kind}" width="110" height="90"/></svg>
  <div><strong>${esc(node)}</strong><div class="subtitle">${types[d.kind]} · ${vm ? "VM Linux" : "Simulation V2"}</div></div></div>`;
   const resources = vm
@@ -2278,7 +2407,8 @@ function draw() {
   let annotation = "";
   if (info.firewall) {
     const [x, y] = coords.get(info.firewall.name);
-    const text = blocked ? "ICMP bloqué" : sel ? "ICMP autorisé" : "Référence";
+    const protocol = guided() ? "Ping" : "ICMP";
+    const text = blocked ? protocol + " bloqué" : sel ? protocol + " autorisé" : "Référence";
     annotation = `<g transform="translate(${x} ${y + 65})" pointer-events="none"><rect x="-65" y="-13" width="130" height="26" rx="13" fill="${blocked ? "var(--pink)" : "var(--tint)"}"/><text text-anchor="middle" fill="${blocked ? "var(--red)" : "var(--a)"}" y="5" font-weight="500" font-size="14">${text}</text></g>`;
   } else if (info.wan) {
     const [x, y] = coords.get(info.routers[0]),
@@ -2299,11 +2429,20 @@ function draw() {
   }
   $(".graph").innerHTML =
     `<svg viewBox="${(w - w / zoom) / 2} ${(h - h / zoom) / 2} ${w / zoom} ${h / zoom}">${defs}${links}${annotation}${devices}${pulse}</svg>`;
+  if (guided()) {
+    $(".readout").textContent = now
+      ? `${step + 1}/${path.length} · ${now.sender} → ${now.receiver}${blocked && step === path.length - 1 ? " · Bloqué" : ""}`
+      : "Cliquez sur un appareil pour l’ouvrir.";
+    return;
+  }
   $(".readout").textContent = now
     ? `${now.sender} → ${now.receiver} · TTL ${now.ttl}${blocked && step === path.length - 1 ? " · Bloqué" : ""}`
     : "";
 }
 function pause() {
+  if (timer && guided() && $(".guide-play .play")) {
+    $(".guide-play .play").innerHTML = icon("play") + "Continuer";
+  }
   clearInterval(timer);
   timer = null;
 }
@@ -2630,6 +2769,19 @@ function showRule() {
 }
 function action(key) {
   const [a, v] = key.split(":");
+  if (a === "simple" || a === "advanced") return changeView(a === "simple");
+  if (a === "help") {
+    pause();
+    render();
+    return guideHelp();
+  }
+  if (a === "peer") {
+    pause();
+    node = data.nodes[Number(v)].name;
+    draw();
+    inspector();
+    return;
+  }
   if (a === "live-routes") return liveRoutes();
   if (
     a === "live-start" ||
@@ -2759,7 +2911,7 @@ function action(key) {
   }
   if (a === "run") {
     sel = +v;
-    node = policyNode();
+    if (!guided()) node = policyNode();
     resetTrace();
   }
   if (a === "control") {
@@ -2915,7 +3067,7 @@ window.addEventListener("resize", () => {
   positions = Object.create(null);
   if ($(".graph")) draw();
 });
-if (!replay && localStorage.getItem("studio.theme") === "light")
+if (!replay && localStorage.getItem("studio.theme") !== "dark")
   document.documentElement.classList.add("light");
 try {
   if (replay) {
