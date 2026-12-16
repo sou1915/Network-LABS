@@ -15,7 +15,7 @@ from netlabs.project import from_dict
 
 from network_labs.appliances import acl
 
-from . import services, trace
+from . import services, trace, v2_ospf
 from .advertisements import routing_packets
 from .guest import Guest
 from .policy import model
@@ -37,6 +37,7 @@ class Report:
     info: dict
     runs: list = field(default_factory=list)
     frames: list = field(default_factory=list)
+    console: object = field(default=None, repr=False)  # V2's routers after an OSPF measurement
 
     @property
     def ok(self):
@@ -44,6 +45,7 @@ class Report:
             bool(self.runs)
             and all(row["ok"] for row in self.runs)
             and self.info.get("services", {}).get("ok", True)
+            and self.info.get("v2", {}).get("agrees", True)
         )
 
     def data(self):
@@ -488,6 +490,12 @@ def run(
                 for router, transit, member in zip(routers, ports[2:], bridge)
             ],
         }
+    if wan and routing == "ospf":
+        # V2 runs its own OSPF, configured as FRRouting is, instead of the static reference.
+        notify("OSPF dans V2")
+        plan = v2_ospf.configure(p, ports, ospf_plan)
+        report.info["v2"] = v2_ospf.converge(p, ports, plan)
+        report.console = v2_ospf.Console(p, routers)
     notify("Simulation V2")
     p.lab.run(5)
     row = probe(p, src, dst)
@@ -570,6 +578,10 @@ def run(
         }
         if wan:
             report.info.update(routes=guest.routes, convergence_ms=guest.convergence_ms)
+            if "v2" in report.info:
+                report.info["v2"]["agrees"] = v2_ospf.agrees(
+                    report.info["v2"], guest.routes
+                )
         if campus:
             report.info["vm_memory"] = {
                 next(iter(vm.links)).device.name: vm.memory_mib for vm in guest.machines

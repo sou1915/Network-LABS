@@ -17,7 +17,7 @@ jobs:
       - run: node fusion/test_switch.mjs
       - run: cd v2 && xvfb-run -a /usr/bin/python3 -m unittest discover -s tests -q
       - run: /usr/bin/python3 -m unittest tests.test_acl tests.test_guest_firewall -q
-      - run: PYTHONPATH=.:v2 FUSION_NATIVE=1 /usr/bin/python3 -m unittest fusion.test_fusion fusion.test_wan fusion.test_web fusion.test_firewall fusion.test_services fusion.test_rules fusion.test_campus fusion.test_terminal fusion.test_protocols fusion.test_equipment fusion.test_node_access fusion.test_addressing -v
+      - run: PYTHONPATH=.:v2 FUSION_NATIVE=1 /usr/bin/python3 -m unittest fusion.test_fusion fusion.test_wan fusion.test_web fusion.test_firewall fusion.test_services fusion.test_rules fusion.test_campus fusion.test_terminal fusion.test_protocols fusion.test_equipment fusion.test_node_access fusion.test_addressing fusion.test_v2_ospf -v
       - run: bash fusion.sh compare --output "$RUNNER_TEMP/fusion-results/routed"
       - run: bash fusion.sh compare --trunk --output "$RUNNER_TEMP/fusion-results/trunk"
       - run: bash fusion.sh compare --campus --output "$RUNNER_TEMP/fusion-results/campus"
