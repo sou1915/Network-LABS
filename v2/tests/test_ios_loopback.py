@@ -56,7 +56,7 @@ class LoopbackTest(unittest.TestCase):
     def test_a_host_route_has_no_local_route(self):
         self.r1.type('ip address 10.1.1.1 255.255.255.255', 'end')
         routes = self.r1.type('show ip route | include Loopback0').splitlines()
-        self.assertEqual(routes, ['C        10.1.1.1/32 is directly connected, Loopback0'])
+        self.assertEqual(routes, ['C        10.1.1.1 is directly connected, Loopback0'])
 
     def test_a_subnet_has_its_connected_and_local_routes(self):
         self.r1.type('ip address 172.16.1.1 255.255.255.0', 'end')

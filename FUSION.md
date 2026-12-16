@@ -37,6 +37,15 @@ Pour examiner le deuxième cycle sans lancer de VM, générez une page autonome 
 PYTHONPATH=.:v2 python3 -m fusion.replay --live-wan Pare-feu.html
 ```
 
+## WAN · OSPF dans V2
+
+En OSPF, la simulation V2 n’utilise plus les routes statiques du WAN. R1 et R2 reçoivent sur leur CLI IOS la configuration que FRRouting reçoit dans les VM : même identifiant, même zone, transit en point-to-point avec Hello 1 s et Dead 4 s, LAN passif. Le lien affiche **V2 · OSPF**.
+
+- Le rapport contient `info.v2` : la route apprise par chaque routeur, son voisin, le temps de convergence simulé et les sorties `show ip ospf neighbor`, `show ip ospf interface brief` et `show ip route ospf`.
+- Sous Linux, `info.v2.agrees` indique si V2 et FRRouting ont appris le même préfixe par le même next hop. Une différence rend la mesure non conforme.
+- Hors mode direct, dans **R1 → CLI** ou **R2 → CLI**, `show ip ospf …`, `show ip route …` et `show ip protocols` sont lues dans les routeurs V2 de la dernière mesure, avec les textes d’IOS. Le temps de V2 avance avec l’horloge, comme sur un routeur resté allumé. La configuration reste dans le brouillon V1.
+- V2 garde les minuteurs SPF d’IOS 15 (5 s puis 10 s) : la route arrive après 15 s simulées. FRRouting démarre son calcul SPF après 50 ms (`timers throttle spf 50 100 500`).
+
 ## Campus · Cinq VM Linux
 
 ![Résultat du ping de PC1 et compteur des requêtes reçues par PC2](evidence/endpoints/hosts.png)

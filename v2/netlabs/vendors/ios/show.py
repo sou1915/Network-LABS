@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from ipaddress import IPv4Address, IPv4Network
 
-from ...devices.routing import CONNECTED, DEFAULT_NETWORK, LOCAL, STATIC
+from ...devices.routing import CONNECTED, DEFAULT_NETWORK, LOCAL, OSPF, STATIC
 from ...devices.switch import RESERVED_VLANS
 from ...engine.scheduler import SECOND
+from .ages import age
 from .handlers import command
 from .names import short
 from .running import running_config
+from .states import interface_states
 
 IOS_CODES = '\n'.join([
     'Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP',
@@ -72,44 +74,13 @@ def show_ip_interface_brief(session, parsed):
     methods = session.settings.methods
     lines = [f'{"Interface":<23}{"IP-Address":<16}OK? Method {"Status":<22}Protocol']
     width = 8 if session.system.xe else 0  # IOS XE pads the last column
-    for name, status, protocol in _states(session.device):
+    for name, status, protocol in interface_states(session.device):
         interface = session.device.stack.interfaces.get(name)  # a switch port has none
         address = None if interface is None else interface.address
         shown = 'unassigned' if address is None else str(address.ip)
         method = 'unset' if address is None else methods.get(name, 'manual')
         lines.append(f'{name:<23}{shown:<16}YES {method:<6} {status:<22}{protocol:<{width}}')
     return '\n'.join(lines)
-
-
-def _states(device):
-    """(interface, status, protocol) in the order IOS lists them."""
-    if device.kind == 'switch':
-        for vlan in sorted(device.svi_shutdown):
-            name = f'Vlan{vlan}'
-            up = device.stack.interfaces[name].is_up
-            yield name, *_status(device.svi_shutdown[vlan], up)
-    for name, port in device.ports.items():
-        yield name, *_status(port.shutdown, port.is_up)
-        for sub in sorted(getattr(device, 'subinterfaces', {}).values(), key=_sub_number):
-            if sub.port is port:
-                yield sub.name, *_status(sub.shutdown, port.is_up)
-    loopbacks = getattr(device, 'loopbacks', {})
-    for name in sorted(loopbacks, key=lambda n: int(n[8:])):
-        yield name, *_status(loopbacks[name].shutdown, True)
-    bridging = getattr(device, 'bridging', None)
-    for name in sorted(bridging.nves if bridging else (), key=lambda n: int(n[3:])):
-        nve = bridging.nves[name]  # up with an address to send from, as in show nve interface
-        yield name, *_status(nve.shutdown, nve.address is not None)
-
-
-def _status(shutdown: bool, up: bool) -> tuple[str, str]:
-    if shutdown:
-        return 'administratively down', 'down'
-    return ('up', 'up') if up else ('down', 'down')
-
-
-def _sub_number(sub) -> int:
-    return int(sub.name.rpartition('.')[2])
 
 
 # ---- routes ----
@@ -126,19 +97,37 @@ def show_ip_route(session, parsed):
     table = device.stack.table
     default = table.exact(DEFAULT_NETWORK)
     if default:
-        via = default[0].configured.next_hop if default[0].configured else None
+        via = _gateway(default[0])
         last_resort = f'Gateway of last resort is {via or IPv4Address(0)} to network 0.0.0.0'
     else:
         last_resort = 'Gateway of last resort is not set'
+    only_ospf, pid = 'ospf' in parsed.keywords, parsed.args.get('pid')
     entries = []
     for route in table:
-        code = CODES[route.source] + ('*' if route.network == DEFAULT_NETWORK else '')
-        entries.append((code, route.network, _route_text(route)))
+        shown = not only_ospf or (route.source == OSPF and pid in (None, route.detail.pid))
+        entries.append((_code(route), route.network, _route_text(route, device), shown))
     codes = XE_CODES if session.system.xe else IOS_CODES
     return '\n'.join([codes, '', last_resort, ''] + ios_table(entries))
 
 
-def _route_text(route) -> str:
+def _code(route) -> str:
+    """C, L, S, O, O IA, O E2...; the default route gets a star: S*, O*E2."""
+    code = route.detail.code if route.source == OSPF else CODES[route.source]
+    return code[0] + '*' + code[2:] if route.network == DEFAULT_NETWORK else code
+
+
+def _gateway(route):
+    """The next hop the default route names (a static one: as configured)."""
+    if route.source == OSPF:
+        return route.next_hop
+    return route.configured.next_hop if route.configured else None
+
+
+def _route_text(route, device) -> str:
+    if route.source == OSPF:
+        since = age((device.clock.now - route.detail.since) // SECOND)
+        return (f'[{route.distance}/{route.metric}] via {route.next_hop}, {since}, '
+                f'{route.interface}')
     static = route.configured
     if static is None or static.next_hop is None:
         return f'is directly connected, {route.interface}'
@@ -157,37 +146,45 @@ def _classful(network: IPv4Network) -> IPv4Network | None:
 
 def ios_table(entries) -> list[str]:
     """Routes as IOS lays them out: the subnets of one class A, B or C network under its
-    `is subnetted` (one mask) or `is variably subnetted` line; a lone classful network, the
-    default route or a supernet on a line of its own; a second path under the first."""
+    `is subnetted` (one mask: each by its address alone) or `is variably subnetted` line; a
+    lone classful network, the default route or a supernet on a line of its own; a second
+    path under the first. ENTRIES are (code, network, text, shown): a heading counts every
+    route of its network, but only those SHOWN are printed (`show ip route ospf`)."""
     blocks: dict[IPv4Network, list] = {}
-    for code, network, rest in entries:
-        blocks.setdefault(_classful(network) or network, []).append((network, code, rest))
+    for code, network, rest, shown in entries:
+        blocks.setdefault(_classful(network) or network, []).append((network, code, rest, shown))
     lines = []
     for major in sorted(blocks, key=lambda n: (int(n.network_address), n.prefixlen)):
         routes = sorted(blocks[major], key=lambda r: (int(r[0].network_address), r[0].prefixlen))
-        networks = list(dict.fromkeys(network for network, _, _ in routes))
+        if not any(route[3] for route in routes):
+            continue
+        networks = list(dict.fromkeys(route[0] for route in routes))
         if networks == [major]:
-            lines += _entries(routes, 6)
+            lines += _entries(routes, 6, str)
             continue
         masks = sorted({network.prefixlen for network in networks})
         if len(masks) == 1:
             lines.append(f'      {major.network_address}/{masks[0]} is subnetted, '
                          f'{len(networks)} subnets')
+            lines += _entries(routes, 9, lambda network: str(network.network_address))
         else:
             lines.append(f'      {major} is variably subnetted, {len(networks)} subnets, '
                          f'{len(masks)} masks')
-        lines += _entries(routes, 9)
+            lines += _entries(routes, 9, str)
     return lines
 
 
-def _entries(routes, width: int) -> list[str]:
+def _entries(routes, width: int, name) -> list[str]:
     lines = []
     previous = None
-    for network, code, rest in routes:
+    for network, code, rest, shown in routes:
+        if not shown:
+            continue
+        text = name(network)
         if network == previous:
-            lines.append(' ' * (width + len(str(network)) + 1) + rest)
+            lines.append(' ' * (width + len(text) + 1) + rest)
         else:
-            lines.append(f'{code:<{width}}{network} {rest}')
+            lines.append(f'{code:<{width}}{text} {rest}')
         previous = network
     return lines
 

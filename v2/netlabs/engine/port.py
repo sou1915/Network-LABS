@@ -76,6 +76,7 @@ class Link:
         self.fabric = fabric
         self.a = a
         self.b = b
+        self._free = {a: 0, b: 0}  # when each end's last frame is all on the wire
 
     def __repr__(self) -> str:
         return f'<Link {self.a!r} - {self.b!r}>'
@@ -88,9 +89,13 @@ class Link:
         return min(self.a.speed, self.b.speed)
 
     def carry(self, sender: Port, frame: Frame) -> None:
+        """Put FRAME on the wire. One end's frames leave one after the other, so they
+        arrive in the order they were sent."""
         clock = self.fabric.clock
         wire = math.ceil(frame.size * 8 / self.speed)  # bits at Mbit/s: microseconds
-        hop = Hop(frame, sender, self.other(sender), clock.now, clock.now + wire + PROPAGATION)
+        start = max(clock.now, self._free[sender])
+        self._free[sender] = start + wire
+        hop = Hop(frame, sender, self.other(sender), start, start + wire + PROPAGATION)
         self.fabric.publish(hop)
         clock.call_later(hop.arrives - clock.now, self._arrive, hop)
 

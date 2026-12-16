@@ -84,9 +84,9 @@ class NotSimulatedTest(unittest.TestCase):
         self.assertEqual(self.r1.type('show run | section interface'),
                          LAB + 'ce labo ne simule pas « show running-config | section interface ».')
         self.r1.type('configure terminal')
-        self.assertEqual(self.r1.type('router ospf 1'),
-                         LAB + 'ce labo ne simule pas « router ospf 1 ».')
-        self.assertEqual(self.r1.type('router ospf'), '% Incomplete command.')
+        self.assertEqual(self.r1.type('router eigrp 10'),
+                         LAB + 'ce labo ne simule pas « router eigrp 10 ».')
+        self.assertEqual(self.r1.type('router eigrp'), '% Incomplete command.')
 
     def test_the_simulated_commands_still_run(self):
         self.assertTrue(self.r1.type('show ip route').startswith('Codes: '))
@@ -98,7 +98,7 @@ class NotSimulatedTest(unittest.TestCase):
     def test_nothing_changes(self):
         self.r1.type('enable')
         before = self.r1.system.running_config()
-        self.r1.type('configure terminal', 'router ospf 1', 'ntp server 10.0.0.1', 'end')
+        self.r1.type('configure terminal', 'router eigrp 10', 'ntp server 10.0.0.1', 'end')
         self.assertEqual(self.r1.system.running_config(), before)  # not even its time stamp
         self.r1.type('configure terminal', 'interface g0/0')
         body = _body(self.r1)
@@ -120,9 +120,9 @@ class NotSimulatedTest(unittest.TestCase):
                          '  |     Output modifiers\n  <cr>\n' + MORE_CHOICES)
         self.assertEqual(ask('show ip interface b'), 'brief  \n' + MORE_CHOICES)
         self.r1.type('enable', 'configure terminal')
-        self.assertEqual(ask('router ospf '), UNKNOWN)
-        self.assertEqual(ask('router ospf 1 a'), UNKNOWN)
-        self.assertEqual(self.r1.session.complete('router o'), 'router ospf ')
+        self.assertEqual(ask('router eigrp '), UNKNOWN)
+        self.assertEqual(ask('router eigrp 10 a'), UNKNOWN)
+        self.assertEqual(self.r1.session.complete('router e'), 'router eigrp ')
 
     def test_privileged_ones_are_refused_in_user_exec(self):
         invalid = "% Invalid input detected at '^' marker."

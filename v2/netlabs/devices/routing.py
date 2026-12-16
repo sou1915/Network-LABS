@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Network
 
 CONNECTED = 'connected'
 LOCAL = 'local'
 STATIC = 'static'
+OSPF = 'ospf'
 
-DISTANCE = {CONNECTED: 0, LOCAL: 0, STATIC: 1}
+DISTANCE = {CONNECTED: 0, LOCAL: 0, STATIC: 1, OSPF: 110}
 
 DEFAULT_NETWORK = IPv4Network('0.0.0.0/0')
 
@@ -35,6 +36,7 @@ class Route:
     next_hop: IPv4Address | None = None
     metric: int = 0
     configured: StaticRoute | None = None
+    detail: object = field(default=None, compare=False)  # what the protocol knows of it
 
 
 class RoutingTable:
@@ -69,9 +71,11 @@ def _order(network: IPv4Network) -> tuple[int, int]:
     return int(network.network_address), network.prefixlen
 
 
-def install(interfaces, statics: list[StaticRoute], with_local: bool) -> RoutingTable:
-    """The routing table: connected (and local) routes of up interfaces, then the static routes
-    whose next hop or interface is usable, resolved through the routes installed before them."""
+def install(interfaces, statics: list[StaticRoute], with_local: bool,
+            learned: list[Route] = ()) -> RoutingTable:
+    """The routing table: connected (and local) routes of up interfaces, the routes a protocol
+    LEARNED out of up interfaces, then the static routes whose next hop or interface is usable,
+    resolved through the routes installed before them."""
     routes: list[Route] = []
     for interface in interfaces:
         if interface.address is None or not interface.is_up:
@@ -82,6 +86,7 @@ def install(interfaces, statics: list[StaticRoute], with_local: bool) -> Routing
             host = IPv4Network(f'{interface.address.ip}/32')
             routes.append(Route(host, LOCAL, 0, interface.name))
     up = {interface.name for interface in interfaces if interface.is_up}
+    routes += [route for route in learned if route.interface in up]
     pending = list(statics)
     while pending:  # a static route may lean on another static route: install until none is added
         added = False

@@ -1894,6 +1894,9 @@ async function nodeConsole() {
   const direct = d.kind === "pc" && campusLive() ? live : null;
   const routerLive =
     d.kind === "router" && live && live.lab !== "campus" ? live : null;
+  // Without live Linux routers, OSPF show commands are read from V2's own routers.
+  const v2Router =
+    d.kind === "router" && !routerLive && info.v2?.routers?.[d.name] ? info.v2 : null;
   const modal = document.createElement("dialog");
   modal.className = "node-console";
   modal.setAttribute("aria-label", "CLI · " + d.name);
@@ -1902,7 +1905,7 @@ async function nodeConsole() {
       "enable",
       "show ip interface brief",
       "show ip route",
-      ...(routerLive?.routing === "ospf" ? ["show ip ospf neighbor"] : []),
+      ...(routerLive?.routing === "ospf" || v2Router ? ["show ip ospf neighbor"] : []),
     ],
     switch: [
       "enable",
@@ -1927,7 +1930,7 @@ async function nodeConsole() {
     ],
   }[d.kind];
   modal.innerHTML = `<div class="spread"><div class="flex">${icon("terminal", 22)}<h2>CLI · ${esc(d.name)}</h2>${tag(access.profile, "blue")}</div><div class="flex">${guiLink(d, access)}<form method="dialog"><button aria-label="Fermer">${icon("close")}</button></form></div></div>
-  <p>${esc(labs[state.lab])} · Brouillon V1 partagé avec la GUI. ${routerLive ? "Routes et voisinage lus dans Linux. La configuration reste dans le brouillon." : canSync() ? "Ouvrez le plan IPv4 pour appliquer les adresses LAN." : campusLive() ? (d.kind === "pc" ? (direct ? "Ping entre PC en direct sous Linux. Les autres commandes utilisent le brouillon. Appliquez les IPv4 via le plan VLAN." : "Les IPv4 fixes du même sous-réseau sont appliquées via le plan VLAN. Les commandes de ce terminal restent simulées.") : info.switch && d.kind === "switch" ? "Table MAC de la dernière mesure Linux, disponible tant que le brouillon reste identique." : "Ouvrez le plan VLAN pour appliquer les accès de SW1.") : "Les mesures Linux restent séparées."}</p>
+  <p>${esc(labs[state.lab])} · Brouillon V1 partagé avec la GUI. ${v2Router ? "show ip route et show ip ospf : routeurs de la simulation V2, en OSPF. " : ""}${routerLive ? "Routes et voisinage lus dans Linux. La configuration reste dans le brouillon." : canSync() ? "Ouvrez le plan IPv4 pour appliquer les adresses LAN." : campusLive() ? (d.kind === "pc" ? (direct ? "Ping entre PC en direct sous Linux. Les autres commandes utilisent le brouillon. Appliquez les IPv4 via le plan VLAN." : "Les IPv4 fixes du même sous-réseau sont appliquées via le plan VLAN. Les commandes de ce terminal restent simulées.") : info.switch && d.kind === "switch" ? "Table MAC de la dernière mesure Linux, disponible tant que le brouillon reste identique." : "Ouvrez le plan VLAN pour appliquer les accès de SW1.") : "Les mesures Linux restent séparées."}</p>
   <div class="node-shell"><div role="log" aria-live="polite"></div><form><label for="node-line">…</label><input id="node-line" aria-label="Commande" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" disabled/><button aria-label="Exécuter">${icon("right")}</button></form></div>
   <div class="node-help">${[...commands, "?"].map((cmd) => `<button type="button">${esc(cmd)}</button>`).join("")}</div>
   <div class="flex ip-console">${syncButton()}${labConsole(d) ? `<button class="node-lab">${icon("activity", 16)}${d.kind === "switch" ? "Atelier VLAN de SW1" : "Console WAN · " + protocols[state.routing]} ${icon("right", 15)}</button>` : ""}</div>`;
@@ -1983,6 +1986,23 @@ async function nodeConsole() {
         );
         append(`${d.name} · Linux · ${neighbor ? "FRRouting" : "ip -4 route"}`);
         append(lines.join("\n") || "Aucun voisin OSPF.");
+        input.disabled = false;
+        input.focus();
+        return;
+      }
+      if (
+        v2Router &&
+        !/\(config/.test(prompt.textContent) &&
+        /^sh(?:o|ow)?\s+ip\s+(?:ospf|route|protocols)\b/i.test(line?.trim() || "")
+      ) {
+        const result = await api({
+          action: "v2-show",
+          id: job,
+          node: d.name,
+          line: line.trim(),
+        });
+        append(`${d.name} · Simulation V2`);
+        append(result.output || "");
         input.disabled = false;
         input.focus();
         return;
@@ -2286,7 +2306,9 @@ function draw() {
     const label =
       sel > 0 && info.routes?.[info.router]
         ? routeLabel(info.routes[info.router])
-        : "V2 · Statique";
+        : info.v2?.routing === "ospf"
+          ? "V2 · OSPF"
+          : "V2 · Statique";
     if (Math.hypot(x - u, y - v) > 224)
       annotation = `<g transform="translate(${(x + u) / 2} ${(y + v) / 2})" text-anchor="middle" pointer-events="none"><rect x="-78" y="-34" width="156" height="24" rx="12" fill="var(--tint)"/><text fill="var(--a)" font-size="13" font-weight="500" y="-17">${label}</text>
   <text class="addr" y="24">${esc(info.ports[2].address.split("/")[0])} ↔ ${esc(info.ports[3].address.split("/")[0])}</text></g>`;

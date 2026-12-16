@@ -14,6 +14,7 @@ from . import acl_ext_trees as acl_ext
 from . import acl_trees as acl
 from . import dhcp_trees as dhcp
 from . import nat_trees as nat
+from . import ospf_trees as ospf
 from . import unsimulated as more
 from . import xe_trees as xe
 from .filters import add_modifiers
@@ -318,14 +319,15 @@ def trees(kind: str, xe_router: bool = False) -> dict[str, Node]:
     switch = kind == 'switch'
     user = (USER_EXEC, more.EXEC)
     user += ((SWITCH_EXEC, more.SWITCH_EXEC) if switch
-             else (more.ROUTER_EXEC, dhcp.EXEC, acl.EXEC, nat.EXEC))
+             else (more.ROUTER_EXEC, dhcp.EXEC, acl.EXEC, nat.EXEC, ospf.EXEC))
     user += (xe.EXEC,) if xe_router else ()
     privileged = user + (PRIVILEGED_EXEC, more.PRIVILEGED)
     privileged += ((SWITCH_PRIVILEGED,) if switch
-                   else (dhcp.PRIVILEGED, acl.PRIVILEGED, nat.PRIVILEGED))
+                   else (dhcp.PRIVILEGED, acl.PRIVILEGED, nat.PRIVILEGED, ospf.PRIVILEGED))
     config = (CONFIG, more.CONFIG)
     config += ((SWITCH_CONFIG, more.SWITCH_CONFIG) if switch
-               else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL, acl.CONFIG, nat.CONFIG))
+               else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL, acl.CONFIG, nat.CONFIG,
+                     ospf.CONFIG))
     config += (xe.CONFIG,) if xe_router else ()
     found = {
         'user': build(*user),
@@ -343,13 +345,15 @@ def trees(kind: str, xe_router: bool = False) -> dict[str, Node]:
         found['vlan'] = build(VLAN)
         found['if-range'] = found['if-switch']
         return found
-    routed = (INTERFACE_COMMON, IP_ADDRESS, more.INTERFACE, nat.INTERFACE, acl.INTERFACE)
+    routed = (INTERFACE_COMMON, IP_ADDRESS, more.INTERFACE, nat.INTERFACE, acl.INTERFACE,
+              ospf.INTERFACE)
     port = routed + ((xe.PORT,) if xe_router else (DUPLEX_SPEED,))
     found['if-range'] = build(*port)
     found['if-router'] = build(*port, xe.SERVICE) if xe_router else found['if-range']
     found['subif'] = build(*routed, SUBINTERFACE)
     found['if-loopback'] = build(*routed)
     found['dhcp'] = build(dhcp.POOL, dhcp.POOL_MORE)
+    found['router-ospf'] = build(ospf.ROUTER)
     if xe_router:
         found['srv'] = build(xe.SERVICE_INSTANCE)
         found['bdomain'] = build(xe.BRIDGE_DOMAIN)

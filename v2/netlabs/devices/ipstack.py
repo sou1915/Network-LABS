@@ -1,17 +1,16 @@
 """The IPv4 stack every device runs: ARP, ICMP, routing and forwarding.
 
-Where operating systems really differ, a `Profile` says how this one behaves.
+Where operating systems really differ, a `Profile` (profiles.py) says how this one behaves.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from ipaddress import IPv4Address, IPv4Interface
 from typing import Callable
 
-from ..engine.scheduler import MILLISECOND, SECOND
 from ..net.dhcp import CLIENT_PORT
-from ..net.mac import BROADCAST, Mac
+from ..net.mac import BROADCAST, Mac, ip_multicast
 from ..net.packets import (
     ARP_REPLY, ARP_REQUEST, ETHERTYPE_ARP, ETHERTYPE_IPV4, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST,
     ICMP_TIME_EXCEEDED, ICMP_UNREACHABLE, PROTO_ICMP, UNREACHABLE_ADMIN, UNREACHABLE_HOST,
@@ -19,27 +18,11 @@ from ..net.packets import (
 )
 from . import routing
 from .arp import ArpEntry, ArpTable
+from .profiles import Profile
 
 ZERO_MAC = Mac(0)
 BROADCAST_IP = IPv4Address('255.255.255.255')
 QUEUE_PER_NEIGHBOUR = 3
-
-
-@dataclass(frozen=True)
-class Profile:
-    """How one operating system's IPv4 stack behaves where systems differ."""
-
-    ttl: int  # TTL of the packets it sends
-    forwards: bool  # a router forwards; a PC or a Layer 2 switch does not
-    queues_while_resolving: bool  # a PC holds packets until ARP answers; IOS drops them
-    arp_tries: int  # ARP requests before giving up
-    arp_interval: int  # microseconds between two requests for one address
-    unreachable_interval: int  # at least this long between two ICMP unreachables (0: no limit)
-    proxy_arp: bool  # answers ARP for addresses it routes out of another interface
-    local_routes: bool  # installs a /32 route for each of its addresses
-    reply_delay: int  # microseconds to answer an echo request
-    forward_delay: int  # microseconds to forward a packet
-    loopback: bool = False  # answers 127.0.0.0/8 itself, as Windows does
 
 
 class Interface:
@@ -51,6 +34,7 @@ class Interface:
         self.mac = mac
         self.address: IPv4Interface | None = None
         self.sink = False  # a loopback: what is routed out of it goes nowhere
+        self.groups: set[Mac] = set()  # the multicast addresses it listens to (OSPF)
         self._up = up
         self._transmit = transmit
 
@@ -80,6 +64,9 @@ class IpStack:
         self.gateway: IPv4Address | None = None
         self.listeners: list[Listener] = []
         self.udp: dict[int, Callable[[Ipv4, Interface], None]] = {}
+        self.protocols: dict[int, Callable[[Ipv4, Interface], None]] = {}  # by IP protocol
+        self.learned: list[routing.Route] = []  # what a routing protocol installs (OSPF)
+        self.watchers: list[Callable[[], None]] = []  # told when the table may have changed
         self.translator = None  # a router's NAT (devices/nat.py)
         self.filters = None  # a router's access lists on its interfaces (devices/acl.py)
         self.beyond: Callable[[Ipv4], None] | None = None  # where unrouted packets go (Internet)
@@ -103,6 +90,8 @@ class IpStack:
     def changed(self) -> None:
         """Interfaces, addresses or routes changed: rebuild the routing table when next needed."""
         self._table = None
+        for watcher in list(self.watchers):
+            watcher()
 
     def interface_down(self, name: str) -> None:
         self.arp.forget_interface(name)
@@ -115,7 +104,8 @@ class IpStack:
             if self.gateway is not None:
                 statics.append(routing.StaticRoute(routing.DEFAULT_NETWORK, self.gateway))
             interfaces = list(self.interfaces.values())
-            self._table = routing.install(interfaces, statics, self.profile.local_routes)
+            self._table = routing.install(interfaces, statics, self.profile.local_routes,
+                                          self.learned)
         return self._table
 
     def _loopback(self, ip: IPv4Address) -> bool:
@@ -158,6 +148,18 @@ class IpStack:
         packet = Ipv4(source, dst, proto, payload, ttl or self.profile.ttl, self.next_ident())
         return self._output(packet, route, interface)
 
+    def send_on(self, interface: Interface, dst: IPv4Address, proto: int, payload) -> str:
+        """Send a routing protocol's packet out of INTERFACE, to a multicast group or to a
+        neighbour on its subnet: TTL 1 and precedence 6 (internetwork control)."""
+        if interface.address is None or not interface.is_up:
+            return 'no-route'
+        packet = Ipv4(interface.address.ip, dst, proto, payload, 1, self.next_ident(), 0xC0)
+        if dst.is_multicast:
+            interface.send(ip_multicast(dst), ETHERTYPE_IPV4, packet)
+            return 'sent'
+        route = routing.Route(interface.address.network, routing.CONNECTED, 0, interface.name)
+        return self._output(packet, route, interface, hold=True)
+
     def emit(self, packet: Ipv4) -> str:
         """Send PACKET as it is, whoever its source: what came back from the real Internet,
         passed on by the Internet node."""
@@ -167,7 +169,10 @@ class IpStack:
             return 'no-route'
         return self._output(packet, route, self.interfaces[route.interface])
 
-    def _output(self, packet: Ipv4, route: routing.Route, interface: Interface) -> str:
+    def _output(self, packet: Ipv4, route: routing.Route, interface: Interface,
+                hold: bool = False) -> str:
+        """Out of INTERFACE to the next hop of ROUTE. Until ARP answers, the packet waits if
+        the system holds packets (or HOLD asks it to), else it is dropped."""
         target = route.next_hop or packet.dst
         if interface.address is None:
             return 'no-route'
@@ -184,7 +189,7 @@ class IpStack:
         entry = self.arp.pending(target, interface.name)
         if entry.timer is None:
             self._ask(entry)
-        if self.profile.queues_while_resolving:
+        if self.profile.queues_while_resolving or hold:
             if len(entry.waiting) >= QUEUE_PER_NEIGHBOUR:
                 entry.waiting.pop(0)
             entry.waiting.append(packet)
@@ -278,6 +283,9 @@ class IpStack:
     def _ip_in(self, packet: Ipv4, interface: Interface) -> None:
         if self._refused(packet, interface, 'in'):
             return
+        if packet.dst.is_multicast:
+            self._deliver(packet, interface)  # a routing protocol's group (OSPF)
+            return
         if self.translator is not None:
             packet = self.translator.inbound(packet, interface)
         if self.owner(packet.dst) is not None:
@@ -339,7 +347,10 @@ class IpStack:
         for listener in list(self.listeners):
             if listener(packet):
                 return
-        if isinstance(payload, Udp):
+        protocol = self.protocols.get(packet.proto)
+        if protocol is not None:
+            protocol(packet, interface)
+        elif isinstance(payload, Udp):
             handler = self.udp.get(payload.dport)
             if handler is not None:
                 handler(packet, interface)
@@ -378,16 +389,3 @@ class IpStack:
                 return True
         self._last_unreachable = now
         return False
-
-
-IOS_ROUTER = Profile(
-    ttl=255, forwards=True, queues_while_resolving=False, arp_tries=1, arp_interval=2 * SECOND,
-    unreachable_interval=500 * MILLISECOND, proxy_arp=True, local_routes=True,
-    reply_delay=600, forward_delay=30,
-)
-IOS_SWITCH = replace(IOS_ROUTER, forwards=False, proxy_arp=False, local_routes=False)
-WINDOWS = Profile(
-    ttl=128, forwards=False, queues_while_resolving=True, arp_tries=3, arp_interval=SECOND,
-    unreachable_interval=0, proxy_arp=False, local_routes=False, reply_delay=50,
-    forward_delay=0, loopback=True,
-)

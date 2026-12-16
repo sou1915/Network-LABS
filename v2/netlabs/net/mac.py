@@ -59,6 +59,11 @@ BROADCAST_VALUE = (1 << 48) - 1
 BROADCAST = Mac(BROADCAST_VALUE)
 
 
+def ip_multicast(group) -> Mac:
+    """The Ethernet address of IPv4 multicast GROUP: 01:00:5e and its low 23 bits."""
+    return Mac(0x01005E000000 | int(group) & 0x7FFFFF)
+
+
 class MacPool:
     """Hands out unique addresses under a vendor prefix (OUI).
 

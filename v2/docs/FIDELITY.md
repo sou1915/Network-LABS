@@ -49,6 +49,17 @@ même commit que le code.
 
 | Interfaces loopback : à la création, seul « %LINEPROTO-5-UPDOWN: Line protocol on Interface Loopback0, changed state to up » (IOS 15.2, IOS XE 17.3 et 17.7) ; `shutdown` : « %LINK-5-CHANGED: … administratively down » puis « %LINEPROTO-5-UPDOWN: … down », `no shutdown` : « %LINK-3-UPDOWN: … up » puis « %LINEPROTO-5-UPDOWN: … up » ; aide de `interface loopback ?` (« <0-2147483647>  Loopback interface number ») | [IOS 15.2](https://github.com/ar00k/kaleta_projekt_1/blob/HEAD/kaleta/R3/run.txt), [ipspace : script Tcl](https://blog.ipspace.net/2007/05/use-tcl-script-to-change-interface/), [CSR1000V 17.3.5](https://github.com/alexw216/Cisco-IOS-XE-Zero-Touch-Provisioning-ZTP-Lab/blob/HEAD/console-output/tftp/csr1-console-log.txt), [C9300 17.7.1](https://github.com/jeremycohoe/IOSXE-Zero-Touch-Provisioning/blob/HEAD/logs/pod08-xelab-vlan1.txt) |
 | Une loopback : dans la `running-config`, avant les ports ; dans `show ip interface brief`, après les ports ; ses routes `C` et `L` (une loopback /32 n'a que sa route `C`) | [IOS 15.2](https://github.com/ar00k/kaleta_projekt_1/blob/HEAD/kaleta/R3/run.txt), [IOS 15](https://github.com/baatochan/UniversityStuff/blob/HEAD/s06/rozlegle-sieci-komputerowe-lab/Lab5/5.2%20R2.txt), [CSR1000V 17.3.5](https://github.com/alexw216/Cisco-IOS-XE-Zero-Touch-Provisioning-ZTP-Lab/blob/HEAD/console-output/tftp/csr1-console-log.txt) |
+| OSPF, aide `?` : `router ?` et `router ospf ?` (« Process ID »), le mode `(config-router)#` (`network`, `area`, `router-id`, `passive-interface`, `auto-cost`, `default-information originate`, `log-adjacency-changes`, les commandes non simulées), `network ?` (« Network number », « OSPF wild card bits », « Set the OSPF area ID », « OSPF area ID as a decimal value »…), `area 1 ?`, `ip ospf ?` sur une interface, `show ip ospf ?` ; `interface-id ?` (« SNMP MIB ifIndex ») | [Cisco IOS-XE : modèle YANG d’OSPF](https://github.com/CiscoDevNet/BRKDEV-1368/blob/HEAD/demo/yang-models/Cisco-IOS-XE-ospf.yang), [pradeepgadde : OSPF](https://github.com/pradeepgadde/blog/blob/HEAD/_posts/2024-08-21-cisco-ospf-example.md), [ccna60d : OSPF](https://github.com/gnu4cn/ccna60d/blob/HEAD/src/d12-OSPF-Basics.md) |
+| OSPF, messages : « %OSPF: Router process 1 is not running, please configure a router-id », « % OSPF: Reload or use "clear ip ospf process" command, for this to take effect » (le nouveau router-id attend `clear ip ospf process`), « Reset ALL OSPF processes? [no]: », « % OSPF: Reference bandwidth is changed. » et sa seconde ligne, « % OSPF will not operate on this interface until IP is configured on it. », « % OSPF: 0.0.0.0 is not a valid router-id » ; `ip ospf 1 area 0` qui crée `router ospf 1` | [ccna60d : OSPF](https://github.com/gnu4cn/ccna60d/blob/HEAD/src/d12-OSPF-Basics.md), [ccna60d : métriques](https://github.com/gnu4cn/ccna60d/blob/HEAD/src/d25/metrics_and_route_selection.md), [OpenNetOps : IOS 15.2(4)S6 réel](https://github.com/Doarte45/OpenNetOps/blob/HEAD/backend/tests/fixtures/ios-ospf-real.json), [CML : CCNA Prep OSPF](https://github.com/CiscoDevNet/cml-community/blob/HEAD/lab-topologies/ccna-prep/s1e5/CCNA_Prep_2024_S1E5_Conquering_OSPF.yaml) |
+| `show ip ospf` (IOS 15) : toutes ses lignes, minuteurs SPF 5000, 10000 et 10000 ms, « Minimum LSA interval 5 secs », « Minimum LSA arrival 1000 msecs », sommes de contrôle, une area sans calcul (« never ago », « executed 0 times ») | [OpenNetOps : IOS 15.2(4)S6 réel](https://github.com/Doarte45/OpenNetOps/blob/HEAD/backend/tests/fixtures/ios-ospf-real.json), [R2 (IOS XE)](https://github.com/dylcruz/cbtn-advanced-net-automation/blob/HEAD/intent-based-scripting/golden-config/ospf_iosxe_R2_console.txt) |
+| `show ip ospf interface` et `brief` : les lignes d'une interface broadcast, point-to-point ou loopback (« Loopback interface is treated as a stub Host »), « Attached via Network Statement » ou « Interface Enable », « No Hellos (Passive interface) », « oob-resync timeout » (le plus grand de 40 et du Dead), une interface éteinte, l'état WAITING, l'espace après « line protocol is up » et « Adjacent neighbor count is 1 » | [TD lab 3 : R1](https://github.com/PiotrRogulski/TD_lab3/blob/HEAD/R1.txt), [Muninn : interface IOS](https://github.com/ChartinoLabs/Muninn/blob/HEAD/tests/parsers/ios/show_ip_ospf_interface/003_bfd_enabled/input.txt), [pynet : interface passive](https://github.com/ktbyers/pynet/blob/HEAD/learnpy_ecourse/class7/OSPF_DATA/ospf_data.txt), [Lab 7 : dead 20](https://github.com/jakubLabendowicz/Study/blob/HEAD/Term%205/Sieci%20rozproszone/Laboratoria/Laboratorium%207/Lab7_log.txt), [AR-PracticaFinal : WAITING](https://github.com/Indi733/AR-PracticaFinal/blob/HEAD/memoria/salidas/orgB/extra/c3_rb3_interfaz_waiting.txt), [ccna60d : OSPF](https://github.com/gnu4cn/ccna60d/blob/HEAD/src/d12-OSPF-Basics.md) |
+| `show ip ospf neighbor` et `detail` : colonnes, « FULL/DR », « FULL/  - » en point-to-point, « Options is 0x12 in Hello (E-bit, L-bit) », « 0x52 in DBD », « LLS Options is 0x1 (LR) », « 6 state changes », « Neighbor is up for » | [TD lab 3 : R1](https://github.com/PiotrRogulski/TD_lab3/blob/HEAD/R1.txt), [TD lab 3 : R2](https://github.com/PiotrRogulski/TD_lab3/blob/HEAD/R2.txt), [OpenNetOps : IOS 15.2(4)S6 réel](https://github.com/Doarte45/OpenNetOps/blob/HEAD/backend/tests/fixtures/ios-ospf-real.json) |
+| `show ip ospf database` et le détail de chaque sorte de LSA (router, network, summary, summary ASB, externe) ; les sommes de contrôle (Fletcher) et les tailles, identiques à celles d'un vrai routeur ; une route par défaut `default-information originate` : LSA externe 0.0.0.0/0, E2, métrique 1, tag égal au numéro du processus | [topolograph : base réelle](https://github.com/Vadims06/topolograph/blob/HEAD/demo_LSDB.txt), [hosseinoliabak : route par défaut](https://github.com/hosseinoliabak/cisco/blob/HEAD/Routing/04_05_default_route.md), [hosseinoliabak : redistribution](https://github.com/hosseinoliabak/cisco/blob/HEAD/Routing/04_03_redistribution.md), [sahand1400 : types de LSA](https://github.com/sahand1400/Network-Labs/blob/HEAD/01-OSPF-Labs/Lab-06-OSPF-LSA-Types/README.md), [ariadne-notes : LSA de type 4](https://github.com/ariadne-notes/pushpopswap/blob/HEAD/src/ospf/ospfv2-type-4-lsa-asbr-summary.md), [RFC 2328](https://datatracker.ietf.org/doc/html/rfc2328), [RFC 905, annexe B](https://datatracker.ietf.org/doc/html/rfc905) |
+| `show ip ospf border-routers` : en-tête, « i » et « I », « ABR », « ASBR », « ABR/ASBR » | [PakinChaiprom : multi-area](https://github.com/PakinChaiprom/cisco-routing-labs/blob/HEAD/ospf/outputs/06_multi_area.txt), [janardhan-dhakne : Router3](https://github.com/janardhan-dhakne/multi-area-ospf-enterprise-lab/blob/HEAD/Verification/Router3%20Verification.txt) |
+| `show ip protocols` pour OSPF : « Routing for Networks », « Routing on Interfaces Configured Explicitly (Area 1) », « Passive Interface(s) », « Routing Information Sources », « Distance: (default is 110) » | [OpenNetOps : IOS 15.2(4)S6 réel](https://github.com/Doarte45/OpenNetOps/blob/HEAD/backend/tests/fixtures/ios-ospf-real.json), [CSR-2 (IOS XE)](https://github.com/rogerperkin/network-programmability/blob/HEAD/SCRIPTS/pyATS/ospf2/ospf_ios_CSR-2_console.txt) |
+| `show ip route` : « O », « O IA », « O E1 », « O*E2  0.0.0.0/0 [110/1] via … », une entrée sans son masque sous « … is subnetted, 1 subnets » | [hosseinoliabak : route par défaut](https://github.com/hosseinoliabak/cisco/blob/HEAD/Routing/04_05_default_route.md), [FHNW : exercice 11](https://github.com/mnemocron/FHNW/blob/HEAD/dnet1/U11_Loesungen_Uebung11_.txt) |
+| Journaux : « %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/0 from LOADING to FULL, Loading Done », « from FULL to DOWN, Neighbor Down: Dead timer expired » (ou « Interface down or detached »), les autres états avec `log-adjacency-changes detail` ; « %OSPF-4-NORTRID », « %OSPF-4-DUP_RTRID_NBR », « %OSPF-4-ERRRCV … mismatch area ID » ; un Hello aux minuteurs différents ignoré sans message | [wnoguchi : OSPF](https://github.com/wnoguchi/docs.pg1x.io/blob/HEAD/src/tech/network/cisco/certification/ccnp/rs/v2.0/route/ospf.rst), [Lab 7 : dead 20](https://github.com/jakubLabendowicz/Study/blob/HEAD/Term%205/Sieci%20rozproszone/Laboratoria/Laboratorium%207/Lab7_log.txt), [TD lab 3 : R1](https://github.com/PiotrRogulski/TD_lab3/blob/HEAD/R1.txt), [ipspace : NORTRID](https://github.com/ipspace/blog/blob/HEAD/content/posts/2019/01/not-so-fast-ansible-cisco-ios-cant-keep.md), [ENARSI : dépannage OSPF](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENARSI/OSPFv2-Troubleshooting-ENARSI.md) |
+| OSPF dans la `running-config` : sur IOS 15, ` ip ospf network`, `dead-interval`, `hello-interval`, `priority`, `cost`, `mtu-ignore` puis ` ip ospf 1 area 0`, après l'adresse et le NAT ; le bloc `router ospf 1` après les interfaces : `router-id`, `log-adjacency-changes detail`, `auto-cost`, `passive-interface`, `network` (adresse ramenée au réseau, masque changé en wildcard), `default-information originate` ; une area écrite comme elle a été tapée la première fois (0 ou 0.0.0.0) | [IOS 15.6](https://github.com/nickrusso42518/ospf_digrst2337/blob/HEAD/configs/R6.txt), [IOS 15.3](https://github.com/amrelhusseiny/drawio_network_plot/blob/HEAD/examples/cisco_gather_cdp_and_plot/device_configurations/Router_1), [OpenNetOps : IOS 15.2(4)S6 réel](https://github.com/Doarte45/OpenNetOps/blob/HEAD/backend/tests/fixtures/ios-ospf-real.json) |
 
 ### Pas encore vérifié
 
@@ -143,6 +154,37 @@ même commit que le code.
   labo : masque refusé, pool dont la fin vient avant le début ou sort du réseau,
   `no` d'une règle qui n'existe pas, deux règles statiques pour une même adresse
   (IOS demande alors `extendable`).
+- OSPF : l'ordre des lignes de `show ip ospf border-routers` (le labo les trie par
+  router ID) et son « SPF 4 » (le labo compte ses calculs) ; l'ordre des « Routing
+  Information Sources » de même âge (par adresse) ; « (Inactive) » après
+  « BACKBONE(0) » quand l'area 0 n'a aucun voisin FULL ; l'ordre des lignes « It is
+  an area border router » et « autonomous system boundary router » quand le routeur
+  est les deux ; « Start time » et « Time elapsed » après 24 heures.
+- OSPF : `show ip ospf 2` d'un processus qui n'existe pas (rien) ; la ligne
+  « %OSPF: Router process 1 is not running… » sur chaque commande `show ip ospf` ;
+  `show ip protocols` d'un processus sans router-id (une ligne du labo) ; les
+  en-têtes de `show ip ospf neighbor` et de `show ip ospf interface brief` absents
+  quand il n'y a rien à lister ; un tableau de voisins par processus.
+- OSPF : les lignes « Index 1/1, flood queue length 0 », « Next 0x0(0)/0x0(0) » et
+  « Last flood scan … » de `show ip ospf interface`, « Index 1/1, retransmission
+  queue length 0… » de `show ip ospf neighbor detail` et « Routing Bit Set on this
+  LSA » du détail de la base ne sont pas affichées : leurs valeurs sont internes au
+  routeur. L'ordre de « Delete flag… » et de « Adv Router is not-reachable » dans le
+  détail d'un LSA.
+- OSPF : « Interface ID » d'IOS XE pour une interface créée après Loopback0 (le labo
+  suit l'ordre de création) ; sur IOS XE, la place de ` ip ospf mtu-ignore` et de
+  ` ip ospf cost` (après ` ip ospf 1 area 0`).
+- OSPF dans la `running-config` : ` ip ospf network broadcast` écrit quand il est
+  tapé ; ` ip ospf priority` caché sur une interface point-to-point ; les blocs
+  `router ospf` dans l'ordre de leur numéro et les lignes `network` dans l'ordre de
+  leur adresse.
+- OSPF : les aides « Brief summary of OSPF interface information » (`show ip ospf
+  interface brief`), « detail of all neighbors » et celles de `clear ip ospf ?` ; la
+  question « Reset OSPF process 1? [no]: » ; une même `network` dans une autre area
+  (le labo refuse par sa ligne).
+- OSPF : le moment exact des paquets, des LSA et des calculs SPF ; le labo suit les
+  minuteurs par défaut (40 s d'attente sur un réseau broadcast, SPF après 5 s puis
+  10 s sur IOS 15, après 50 ms puis 200 ms sur IOS XE).
 
 ## Cisco IOS XE (routeur CSR1000V, 17.3)
 
@@ -161,6 +203,7 @@ IOS XE, et VXLAN.
 | `show nve peers` (en-tête, « L2DP », « ---- », « -/- ») et `show nve interface nve1` (quatre lignes, « (primary:1.1.1.1 vrf:0) ») ; « (primary: UNKNOWN vrf: 0) » | [DEVWKS-2601 (CSR 16.8.1a)](https://github.com/RunSi/DEVWKS-2601/blob/HEAD/scripts/first_yaml/iosxe/iosxe.yaml), [genieparser : show nve](https://github.com/CiscoTestAutomation/genieparser/blob/HEAD/src/genie/libs/parser/iosxe/show_nve.py) |
 | `show bridge-domain 10` : en-tête, membres, table des adresses (MAC en majuscules, « forward dynamic », âge qui descend depuis 300), pseudo-port « nve1.VNI6001, VxLAN » et sa ligne « src: … dst: … » | [Notes ENCOR : VXLAN (CSR 17.3.8a)](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENCOR/Overlay-Tunnels-VXLAN.md) |
 | Sur le câble : UDP vers le port 4789, port source tiré d'un hachage de la trame (49152 à 65535), en-tête VXLAN de 8 octets avec le VNI | [RFC 7348](https://datatracker.ietf.org/doc/html/rfc7348) |
+| `show ip ospf` d'IOS XE : « Supports Database Exchange Summary List Optimization (RFC 5243) », SPF 50, 200 et 5000 ms, les trois lignes « LSA throttle », « Minimum LSA arrival 100 msecs », « EXCHANGE/LOADING adjacency limit » ; `show ip ospf interface` : « Interface ID 7 » et l'adresse sur deux lignes, les trois lignes « Loop-Free FastReroute » et « TI-LFA » ; `show ip protocols` qui commence par « Routing Protocol is "application" » | [CSR-2 (IOS XE)](https://github.com/rogerperkin/network-programmability/blob/HEAD/SCRIPTS/pyATS/ospf2/ospf_ios_CSR-2_console.txt), [csr1000v-1 (IOS XE)](https://github.com/network-evolution/Python_for_Network_Engineers/blob/HEAD/18_PyATS/mock/output_folder/ospf_iosxe_csr1000v-1_console.txt), [R2 (IOS XE)](https://github.com/dylcruz/cbtn-advanced-net-automation/blob/HEAD/intent-based-scripting/golden-config/ospf_iosxe_R2_console.txt) |
 
 ### Pas encore vérifié
 
@@ -297,7 +340,14 @@ Le labo le dit quand l'élève le demande :
   (`host-reachability protocol bgp`), `rewrite` autre que `pop 1 symmetric`,
   `encapsulation dot1q` de plusieurs VLAN, les interfaces BDI et
   `show nve peers detail` ne le sont pas.
-- Telnet, SSH, TCP, routage dynamique (OSPF, EIGRP, RIP).
+- Telnet, SSH, TCP, routage dynamique autre qu'OSPF (EIGRP, RIP, BGP).
+- OSPF : seul OSPFv2 est simulé, sur les réseaux broadcast et point-to-point, avec
+  des areas normales. Les areas stub et NSSA, les liens virtuels, l'authentification,
+  le résumé de routes (`area … range`, `summary-address`), `redistribute`,
+  `distribute-list`, `max-metric`, `ip ospf network non-broadcast` et
+  `point-to-multipoint`, les autres minuteurs (`timers`, `retransmit-interval`,
+  `transmit-delay`), OSPFv3 et les commandes `show ip ospf` autres que `border-routers`,
+  `database`, `interface` et `neighbor` ne le sont pas : le labo le dit.
 - NAT : seule la traduction des sources inside est simulée (`ip nat inside source
   list … pool|interface … [overload]` et `static` d'une adresse), pour ICMP et
   UDP ; `ip nat outside source`, `static tcp|udp` (des ports), `destination`,

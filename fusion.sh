@@ -25,9 +25,9 @@ setup)
     build=$(mktemp -d "$image/build.XXXXXXXX")
     trap 'rm -rf -- "$build"' EXIT
     alpine=https://dl-cdn.alpinelinux.org/alpine/v3.22
-    curl -fsSL --retry 3 "$alpine/main/x86_64/apk-tools-static-2.14.13-r0.apk" -o "$build/apk-tools.apk"
+    curl -fsSL --retry 3 "$alpine/main/x86_64/apk-tools-static-2.14.14-r0.apk" -o "$build/apk-tools.apk"
     curl -fsSL --retry 3 "$alpine/main/x86_64/alpine-keys-2.5-r0.apk" -o "$build/keys.apk"
-    (cd "$build" && echo 'd78d2a9ebadc8179b3b9063c3316e948f594c833db51eaeabe67f1d044245527  apk-tools.apk' | sha256sum -c - &&
+    (cd "$build" && echo 'f2d3e4815cb92e3be16e0fed045e183f02536eb3cfef0c54cab37b077117f559  apk-tools.apk' | sha256sum -c - &&
      echo '1069fa68769607690e46b0d689f1ad9b5e346be2752ece313685b4f29ec70e25  keys.apk' | sha256sum -c -)
     tar --warning=no-unknown-keyword -xzOf "$build/apk-tools.apk" sbin/apk.static >"$build/apk"
     chmod +x "$build/apk"

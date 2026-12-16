@@ -30,7 +30,8 @@ from ..net.packets import (ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST, ICMP_TIME_EXCEEDE
 from ..world.probes import EXCEEDED, REPLY, TIMEOUT, UNREACHABLE, WAIT, World
 from .base import Device
 from .host import check_host_address
-from .ipstack import IOS_ROUTER, Interface, IpStack
+from .ipstack import Interface, IpStack
+from .profiles import IOS_ROUTER
 
 DEFAULT_ADDRESS = IPv4Interface('203.0.113.1/24')  # TEST-NET-3, kept for examples (RFC 5737)
 PROVIDER = replace(IOS_ROUTER, proxy_arp=False)

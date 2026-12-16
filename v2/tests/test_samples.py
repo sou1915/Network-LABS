@@ -69,6 +69,11 @@ class SampleTest(unittest.TestCase):
         self.assertIn('Network LABS : 192.168.1.1 refuse ce paquet',
                       ping(lab, 'PC3', '192.168.2.10'))
         self.assertIn('reçus = 3, perdus = 1', ping(lab, 'PC1', '192.168.2.10'))
+        lab = load(str(ROOT / 'labs/09-ospf.netlab'))
+        self.assertIn('Impossible de joindre le réseau de destination',
+                      ping(lab, 'PC1', '192.168.3.10'))  # before OSPF has the routes
+        lab.lab.run(70)
+        self.assertIn('Réponse de 192.168.3.10 : octets=32', ping(lab, 'PC1', '192.168.3.10'))
 
 
 if __name__ == '__main__':

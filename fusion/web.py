@@ -54,6 +54,7 @@ def measure(
     ipv4=None,
     pc_addresses=None,
     live=None,
+    keep=lambda console: None,
 ):
     if access is not None and (path != CAMPUS or mode not in ("linux", "simulation")):
         raise ValueError("Plan de ports réservé à Campus.")
@@ -133,6 +134,7 @@ def measure(
             notify=notify,
             cancelled=cancelled,
         )
+        keep(result.console)
         if path == CAMPUS:
             switch = project.devices["SW1"]
             ports = [
@@ -181,6 +183,7 @@ class Session:
         self.resume = None
         self.serial = 0
         self.state = {}
+        self.v2 = None  # V2's routers of the last OSPF measurement, for show commands
 
     def start(self, params):
         lab, mode, routing, reverse = (
@@ -256,6 +259,7 @@ class Session:
                 ipv4 = desk.plan
             self.cancel = threading.Event()
             self.serial += 1
+            self.v2 = None
             self.active_lab = lab
             self.resume = None
             current = self.live.status()
@@ -294,6 +298,10 @@ class Session:
             self.worker.start()
             return {"id": self.serial}
 
+    def keep(self, console):
+        with self.lock:
+            self.v2 = console
+
     def update(self, **values):
         with self.lock:
             self.state = dict(id=self.serial, **values)
@@ -331,6 +339,7 @@ class Session:
                 ipv4=ipv4,
                 pc_addresses=pc_addresses,
                 live=live,
+                keep=self.keep,
             )
             self.update(result=result)
         except Exception as exc:  # noqa: BLE001 - always finish the browser job on worker failure
@@ -407,6 +416,15 @@ class Session:
                         self.state["result"]["report"]["info"]
                     )
                 return self.desks[lab].links
+            if params.get("action") == "v2-show":
+                if self.v2 is None or "result" not in self.state:
+                    raise ValueError("Aucune simulation OSPF de V2 dans cette mesure.")
+                console = self.v2
+        if params.get("action") == "v2-show":
+            # Outside the session lock: V2 may have a long idle time to catch up on.
+            name = params.get("node")
+            return {"node": name, "output": console.show(name, params.get("line"))}
+        with self.lock:
             if params.get("action") == "stop":
                 if (
                     self.worker

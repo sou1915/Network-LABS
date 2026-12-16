@@ -48,6 +48,11 @@ LAB_TEXTS = {
                      'n’est pas connue.',
     'nve_peer': 'ce labo ne prend pas {peer} comme VTEP ; la réponse du vrai routeur n’est '
                 'pas connue.',
+    'ospf_not_running': 'le processus OSPF {pid} ne tourne pas (il n’a pas de router-id) ; '
+                        'ce que le vrai routeur affiche ici n’est pas connu.',
+    'ospf_network_area': 'ce labo ne met pas « network {network} {wildcard} » dans deux areas '
+                         '(il est déjà dans l’area {area}) ; la réponse du vrai routeur n’est '
+                         'pas connue.',
 }
 
 

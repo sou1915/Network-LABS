@@ -9,7 +9,8 @@ from ..net.mac import MacPool
 from .base import Device
 from .catalogue import Model
 from .dhcp_client import DhcpClient
-from .ipstack import WINDOWS, Interface, IpStack
+from .ipstack import Interface, IpStack
+from .profiles import WINDOWS
 
 
 BROADCAST_IP = IPv4Address('255.255.255.255')
