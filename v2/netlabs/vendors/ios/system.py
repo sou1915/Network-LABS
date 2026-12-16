@@ -111,6 +111,10 @@ class IosSystem:
             elif event.code == 'dhcp.conflict':
                 ip = event.data['ip']
                 self.log(f'%DHCPD-4-PING_CONFLICT: DHCP address conflict:  server pinged {ip}.')
+            elif event.code in OSPF_LOGS:
+                message = _ospf_log(event.code, event.data)
+                if message is not None:
+                    self.log(message)
 
     def _interface_states(self) -> dict[str, str]:
         """'admin', 'down' or 'up' for each port, loopback and VLAN interface."""
@@ -204,6 +208,29 @@ class IosSystem:
         session.enter('config')  # what config-vlan mode holds is applied when it is left
         session.close()
         return refused
+
+
+OSPF_LOGS = {
+    'ospf.adjacency': '%OSPF-5-ADJCHG: Process {process}, Nbr {neighbor} on {interface} '
+                      'from {old} to {new}, {reason}',
+    'ospf.no-router-id': '%OSPF-4-NORTRID: OSPF process {process} failed to allocate unique '
+                         'router-id and cannot start',
+    'ospf.duplicate-id': '%OSPF-4-DUP_RTRID_NBR: OSPF detected duplicate router-id {router} '
+                         'from {source} on interface {interface}',
+    'ospf.wrong-area': '%OSPF-4-ERRRCV: Received invalid packet: mismatch area ID, from '
+                       'backbone area must be virtual-link but not found from {source}, '
+                       '{interface}',
+}
+
+
+def _ospf_log(code: str, data: dict) -> str | None:
+    """What IOS logs for an OSPF event; None when it logs nothing (a change of state that
+    log-adjacency-changes leaves out, a packet of another area that is not the backbone)."""
+    if code == 'ospf.adjacency' and not data['logged']:
+        return None
+    if code == 'ospf.wrong-area' and int(data['area']):
+        return None
+    return OSPF_LOGS[code].format(**data)
 
 
 def new_settings(kind: str) -> IosSettings:

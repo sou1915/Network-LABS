@@ -9,6 +9,7 @@ from __future__ import annotations
 from ...devices.dhcp_server import DEFAULT_LEASE
 from ...devices.switch import ALL_VLANS
 from .acl_words import config_lines as acl_lines, group_lines
+from . import ospf_running as ospf
 from . import xe_config as xe
 from .system import DEFAULT_TIMEOUT
 from .vlans import format_vlans
@@ -48,6 +49,8 @@ def config_text(system) -> str:
         lines += xe.bridge_domains(device)
     for block in _interfaces(system):
         lines += block + ['!']
+    if device.kind == 'router':
+        lines += ospf.router_blocks(system)
     lines += _section(_nat(device) + _routes(device))
     lines += _section(acl_lines(device))
     if settings.banner_motd is not None:
@@ -282,12 +285,12 @@ def _nat(device) -> list[str]:
 
 
 def _ip_lines(system, name: str) -> list[str]:
-    """` ip access-group 1 in`, ` ip nat inside|outside` and ` ip virtual-reassembly in`,
-    after the address."""
+    """` ip access-group 1 in`, ` ip nat inside|outside`, ` ip virtual-reassembly in` and the
+    ` ip ospf` lines, after the address."""
     lines = group_lines(system.device, name)
     role = system.device.nat.roles.get(name)
     if role is not None:
         lines.append(f' ip nat {role}')
     if name in system.settings.reassembly:
         lines.append(' ip virtual-reassembly in')
-    return lines
+    return lines + ospf.interface_lines(system, name)

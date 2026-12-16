@@ -73,8 +73,6 @@ show
   ip
     eigrp            IP-EIGRP show commands
       ...                                                            -> not_simulated
-    ospf             OSPF information                                -> not_simulated
-      ...                                                            -> not_simulated
     rip              IP RIP show commands
       ...                                                            -> not_simulated
   ipv6               IPv6 information
@@ -188,25 +186,40 @@ ROUTER_CONFIG = '''
 ipv6                 Global IPv6 configuration commands
   ...                                                                -> not_simulated
 router               Enable a routing process
-  bgp                Border Gateway Protocol (BGP)
-    ...                                                              -> not_simulated
-  eigrp              Enhanced Interior Gateway Routing Protocol (EIGRP)
-    ...                                                              -> not_simulated
-  ospf               Open Shortest Path First (OSPF)
-    ...                                                              -> not_simulated
-  rip                Routing Information Protocol (RIP)              -> not_simulated
+{routers}
 no
   ipv6               Global IPv6 configuration commands
     ...                                                              -> not_simulated
   router             Enable a routing process
-    bgp              Border Gateway Protocol (BGP)
-      ...                                                            -> not_simulated
-    eigrp            Enhanced Interior Gateway Routing Protocol (EIGRP)
-      ...                                                            -> not_simulated
-    ospf             Open Shortest Path First (OSPF)
-      ...                                                            -> not_simulated
-    rip              Routing Information Protocol (RIP)              -> not_simulated
+{no_routers}
 '''
+
+# `router ?` beside ospf: (protocol, help, alone: whether IOS takes it with nothing after it,
+# more: whether it takes more words).
+ROUTERS = (
+    ('bgp', 'Border Gateway Protocol (BGP)', False, True),
+    ('eigrp', 'Enhanced Interior Gateway Routing Protocol (EIGRP)', False, True),
+    ('isis', 'ISO IS-IS', True, True),
+    ('iso-igrp', 'IGRP for OSI networks', True, True),
+    ('lisp', 'Locator/ID Separation Protocol', True, True),
+    ('mobile', 'Mobile routes', True, False),
+    ('odr', 'On Demand stub Routes', True, False),
+    ('ospfv3', 'OSPFv3', False, True),
+    ('rip', 'Routing Information Protocol (RIP)', True, False),
+)
+
+
+def _routers(depth: int) -> str:
+    indent = '  ' * depth
+    lines = []
+    for token, text, alone, more in ROUTERS:
+        lines.append(f'{indent}{token}  {text}' + ('  -> not_simulated' if alone else ''))
+        if more:
+            lines.append(f'{indent}  ...  -> not_simulated')
+    return '\n'.join(lines)
+
+
+ROUTER_CONFIG = ROUTER_CONFIG.format(routers=_routers(1), no_routers=_routers(2))
 
 SWITCH_CONFIG = '''
 access-list          Add an access list entry
@@ -232,8 +245,6 @@ cdp                  CDP interface subcommands
 ip
   helper-address     Specify a destination address for UDP broadcasts
     ...                                                              -> not_simulated
-  ospf               OSPF interface commands
-    ...                                                              -> not_simulated
 ipv6                 IPv6 interface subcommands
   ...                                                                -> not_simulated
 standby              HSRP interface configuration commands
@@ -245,8 +256,6 @@ no
     ...                                                              -> not_simulated
   ip
     helper-address   Specify a destination address for UDP broadcasts  -> not_simulated
-      ...                                                            -> not_simulated
-    ospf             OSPF interface commands
       ...                                                            -> not_simulated
   ipv6               IPv6 interface subcommands
     ...                                                              -> not_simulated

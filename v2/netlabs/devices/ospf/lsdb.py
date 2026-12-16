@@ -23,6 +23,12 @@ class Database:
         lsa, since, _ = self._held[key]
         return min(MAX_AGE, lsa.age + (self.clock.now - since) // SECOND)
 
+    def shown_age(self, key: Key) -> int:
+        """The age `show ip ospf database` prints: past MaxAge it keeps counting, as an LSA
+        being flushed waits for its acknowledgements."""
+        lsa, since, _ = self._held[key]
+        return lsa.age + (self.clock.now - since) // SECOND
+
     def get(self, key: Key) -> Lsa | None:
         """The LSA held under KEY, with its age now."""
         if key not in self._held:

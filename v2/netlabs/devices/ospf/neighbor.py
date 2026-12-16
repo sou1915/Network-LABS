@@ -57,6 +57,12 @@ class Neighbor:
     def state_name(self) -> str:
         return STATE_NAMES[self.state]
 
+    @property
+    def described(self) -> bool:
+        """Whether this exchange took a DB Description from it (`show ip ospf neighbor
+        detail` then gives the options of its DBDs)."""
+        return self._received is not None
+
     def dead_due(self) -> int:
         """Microseconds until the dead timer expires."""
         return max(0, self._dead.when - self.clock.now) if self._dead else 0

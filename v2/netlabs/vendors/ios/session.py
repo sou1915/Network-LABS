@@ -17,6 +17,7 @@ PROMPTS = {
     'if-range': '(config-if-range)#', 'vlan': '(config-vlan)#', 'line': '(config-line)#',
     'dhcp': '(dhcp-config)#', 'if-loopback': '(config-if)#', 'if-nve': '(config-if)#',
     'srv': '(config-if-srv)#', 'nve-vni': '(config-if-nve-vni)#', 'bdomain': '(config-bdomain)#',
+    'router-ospf': '(config-router)#',
 }
 INVALID = "% Invalid input detected at '^' marker."
 PRIVILEGED_ONLY = ('clear', 'clock', 'configure', 'copy', 'debug', 'erase', 'reload', 'undebug',
