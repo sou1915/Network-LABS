@@ -229,6 +229,49 @@ def acl() -> Project:
     return project
 
 
+def ospf() -> Project:
+    project = Project()
+    project.notes = ('Trois routeurs qui apprennent leurs routes par OSPF (processus 1) : R1 et '
+                     'R2 sont dans l’area 0, R2 et R3 dans l’area 1 ; R2 est le routeur de '
+                     'bordure (ABR).\n'
+                     'Deux routeurs deviennent voisins (état FULL) en 40 secondes environ, '
+                     'et les routes suivent : attendez une bonne minute, puis depuis PC1 : '
+                     'ping 192.168.3.10 et tracert 192.168.3.10.\n'
+                     'Sur R2 : show ip ospf neighbor, show ip route ospf, show ip ospf '
+                     'interface brief, show ip ospf database.\n'
+                     'En mode simulation, regardez passer les Hello toutes les 10 secondes.')
+    for name, x in (('R1', 150), ('R2', 400), ('R3', 650)):
+        project.add('cisco-2911', name, (x, 100))
+    pc(project, 'PC1', (150, 320), '192.168.1.10/24', '192.168.1.1')
+    pc(project, 'PC2', (650, 320), '192.168.3.10/24', '192.168.3.1')
+    cable(project, 'R1', 'GigabitEthernet0/0', 'R2', 'GigabitEthernet0/0')
+    cable(project, 'R2', 'GigabitEthernet0/1', 'R3', 'GigabitEthernet0/0')
+    cable(project, 'R1', 'GigabitEthernet0/1', 'PC1', 'Ethernet')
+    cable(project, 'R3', 'GigabitEthernet0/1', 'PC2', 'Ethernet')
+    typed(project, 'R1', 'hostname R1', 'interface Loopback0',
+          'ip address 1.1.1.1 255.255.255.255', 'interface GigabitEthernet0/0',
+          'ip address 10.0.12.1 255.255.255.252', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 192.168.1.1 255.255.255.0',
+          'no shutdown', 'router ospf 1', 'router-id 1.1.1.1',
+          'passive-interface GigabitEthernet0/1', 'network 1.1.1.1 0.0.0.0 area 0',
+          'network 10.0.12.0 0.0.0.3 area 0', 'network 192.168.1.0 0.0.0.255 area 0')
+    typed(project, 'R2', 'hostname R2', 'interface Loopback0',
+          'ip address 2.2.2.2 255.255.255.255', 'interface GigabitEthernet0/0',
+          'ip address 10.0.12.2 255.255.255.252', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 10.0.23.1 255.255.255.252',
+          'no shutdown', 'router ospf 1', 'router-id 2.2.2.2',
+          'network 2.2.2.2 0.0.0.0 area 0', 'network 10.0.12.0 0.0.0.3 area 0',
+          'network 10.0.23.0 0.0.0.3 area 1')
+    typed(project, 'R3', 'hostname R3', 'interface Loopback0',
+          'ip address 3.3.3.3 255.255.255.255', 'interface GigabitEthernet0/0',
+          'ip address 10.0.23.2 255.255.255.252', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 192.168.3.1 255.255.255.0',
+          'no shutdown', 'router ospf 1', 'router-id 3.3.3.3',
+          'passive-interface GigabitEthernet0/1', 'network 3.3.3.3 0.0.0.0 area 1',
+          'network 10.0.23.0 0.0.0.3 area 1', 'network 192.168.3.0 0.0.0.255 area 1')
+    return project
+
+
 SAMPLES = {
     '01-deux-pc.netlab': two_pcs,
     '02-deux-reseaux.netlab': two_networks,
@@ -238,6 +281,7 @@ SAMPLES = {
     '06-internet.netlab': internet,
     '07-vxlan.netlab': vxlan,
     '08-acl.netlab': acl,
+    '09-ospf.netlab': ospf,
 }
 
 

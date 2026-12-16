@@ -5,7 +5,7 @@ des PC, on les relie, on les configure comme les vrais (CLI Cisco IOS et IOS XE,
 invite de commandes Windows) et on regarde les trames passer, une par une.
 
 - **Fidèle** : les appareils répondent avec les mots des vrais. Ce que le labo
-  ne simule pas (OSPF, `show version`…), c'est lui qui le dit, en français :
+  ne simule pas (EIGRP, `show version`…), c'est lui qui le dit, en français :
   « Network LABS : … ». Les sources sont dans [docs/FIDELITY.md](docs/FIDELITY.md).
 - **Relié au vrai Internet** : le nuage « Internet » de la palette fait sortir
   les `ping` et les `traceroute` du labo sur le vrai Internet, depuis votre
@@ -97,6 +97,34 @@ Un paquet refusé est jeté, et le routeur prévient l'expéditeur (ICMP
 `U.U.U`, un traceroute `!A`. `show access-lists` compte les paquets de chaque
 entrée ; en mode simulation, on voit quelle liste a refusé quel paquet.
 
+## OSPF
+
+Les routeurs parlent OSPFv2 (RFC 2328) entre eux : Hello, élection du DR et du
+BDR, échange des bases, LSA de routeur, de réseau, de résumé et externes,
+plusieurs areas, calcul SPF, routes `O`, `O IA` et `O*E2` :
+
+```
+router ospf 1
+ router-id 1.1.1.1
+ passive-interface GigabitEthernet0/1
+ network 10.0.12.0 0.0.0.3 area 0
+ network 192.168.1.0 0.0.0.255 area 0
+ default-information originate always
+interface GigabitEthernet0/0
+ ip ospf hello-interval 5
+ ip ospf dead-interval 20
+```
+
+`show ip ospf`, `show ip ospf neighbor`, `show ip ospf interface`,
+`show ip ospf database`, `show ip ospf border-routers` et `show ip protocols`
+montrent l'état, avec les mots d'IOS 15 sur le 2911 et ceux d'IOS XE sur le
+CSR1000V ; les voisins qui montent ou tombent sont dans le journal
+(`%OSPF-5-ADJCHG`). Comme sur un vrai réseau, il faut attendre : 40 secondes
+avant l'élection du DR, quelques secondes de plus pour le calcul des routes. En
+mode simulation, chaque paquet OSPF est expliqué, et le labo dit pourquoi deux
+routeurs ne deviennent pas voisins (minuteurs différents, mauvaise area,
+router-id en double…).
+
 ## Les labs d'exemple
 
 Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
@@ -111,6 +139,7 @@ Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
 | `06-internet.netlab` | Le labo relié au vrai Internet par du NAT : `ping 8.8.8.8`, `tracert 8.8.8.8`, `show ip nat translations` |
 | `07-vxlan.netlab` | Un même réseau sur deux sites, par VXLAN entre deux CSR1000V : `show nve peers`, `show bridge-domain` |
 | `08-acl.netlab` | Une liste d'accès étendue sur R1 : PC1 passe, PC3 est refusé ; `show access-lists` |
+| `09-ospf.netlab` | Trois routeurs reliés par OSPF, en deux areas : `show ip ospf neighbor`, `show ip route ospf`, `show ip ospf database` |
 
 Ils sont produits par `python tools/make_samples.py`, comme un élève les ferait :
 équipements, câbles, puis commandes tapées dans les consoles.
