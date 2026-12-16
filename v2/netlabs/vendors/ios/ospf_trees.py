@@ -36,7 +36,6 @@ ROUTER_UNSIMULATED = (
     ('domain-tag', 'OSPF domain-tag'),
     ('event-log', 'OSPF Event Logging'),
     ('ignore', 'Do not complain about specific event'),
-    ('interface-id', 'Source of the interface ID'),
     ('ispf', 'Enable incremental SPF computation'),
     ('limit', 'Limit a specific OSPF feature'),
     ('local-rib-criteria', 'Enable or disable usage of local RIB as route criteria'),
@@ -58,6 +57,9 @@ ROUTER_UNSIMULATED = (
     ('traffic-share', 'How to compute traffic share over alternate paths'),
     ('ttl-security', 'TTL security check'),
 )
+# what follows `interface-id` is known: so `interface Gi0/1`, typed here, leaves the mode
+INTERFACE_ID = ('interface-id  Source of the interface ID',
+                '  snmp-if-index  SNMP MIB ifIndex  -> not_simulated')
 ONLY_POSITIVE = (('default', 'Set a command to its defaults'),
                  ('help', 'Description of the interactive help system'))
 AREA_UNSIMULATED = (
@@ -161,9 +163,11 @@ ROUTER = '\n'.join([
     '\n'.join(_originate(2, ('always', 'metric', 'metric-type'), 'default_information')),
     _area(0, False),
     _unsimulated(ROUTER_UNSIMULATED + ONLY_POSITIVE, 0),
+    *INTERFACE_ID,
     'no',
     _area(1, True),
     _unsimulated(ROUTER_UNSIMULATED, 1),
+    *(f'  {line}' for line in INTERFACE_ID),
 ])
 
 

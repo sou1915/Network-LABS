@@ -53,6 +53,7 @@ class OspfManager:
             if settings.empty:
                 del self.interfaces[name]
         self.routes_changed()
+        self.changed()  # another process may take its interfaces
 
     def interface_settings(self, name: str) -> InterfaceConfig:
         """What `ip ospf` set on interface NAME (defaults when nothing was)."""

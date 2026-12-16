@@ -226,8 +226,11 @@ OSPF_LOGS = {
 def _ospf_log(code: str, data: dict) -> str | None:
     """What IOS logs for an OSPF event; None when it logs nothing (a change of state that
     log-adjacency-changes leaves out, a packet of another area that is not the backbone)."""
-    if code == 'ospf.adjacency' and not data['logged']:
-        return None
+    if code == 'ospf.adjacency':
+        if not data['logged']:
+            return None
+        if data['new'] == 'DOWN':  # Neighbor Down: Dead timer expired
+            data = {**data, 'reason': f'Neighbor Down: {data["reason"]}'}
     if code == 'ospf.wrong-area' and int(data['area']):
         return None
     return OSPF_LOGS[code].format(**data)
