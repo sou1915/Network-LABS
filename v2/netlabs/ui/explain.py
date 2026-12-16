@@ -10,8 +10,10 @@ from ..engine.events import Hop, Note
 from ..engine.scheduler import MILLISECOND
 from ..net import packets as p
 from ..net.dhcp import INFINITE, NO_ADDRESS, Dhcp
+from ..net.ospf import PROTO_OSPF, Ospf
 from ..net.packets import Arp, Icmp, Ipv4, Udp, Vxlan
 from ..vendors.ios.names import SHORT
+from . import explain_ospf as ospf
 
 NOTES = {
     'arp.request': '{device} demande sur {interface} : qui a l’adresse {target} ? '
@@ -135,6 +137,7 @@ NOTES = {
                        's.',
     'internet.failed': '{device} n’a pas pu envoyer la sonde pour {dst} depuis cet '
                        'ordinateur ({reason}).',
+    **ospf.NOTES,
 }
 
 # Decisions that end a frame's trip: the simulation marks the device with a red cross.
@@ -146,7 +149,7 @@ DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.n
                    'internet.not-relayed', 'internet.offline', 'internet.busy',
                    'internet.silent', 'internet.failed', 'ip.loopback', 'bridge.filter',
                    'bridge.no-domain', 'vxlan.down', 'vxlan.no-source', 'vxlan.not-source',
-                   'vxlan.unknown-vni', 'acl.deny'})
+                   'vxlan.unknown-vni', 'acl.deny'}) | ospf.DROPS
 
 UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'hôte injoignable',
                p.UNREACHABLE_PROTOCOL: 'protocole injoignable',
@@ -154,7 +157,8 @@ UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'h�
                p.UNREACHABLE_ADMIN: 'communication interdite'}
 ICMP_TYPES = {p.ICMP_ECHO_REPLY: 'réponse d’écho', p.ICMP_UNREACHABLE: 'destination injoignable',
               p.ICMP_ECHO_REQUEST: 'demande d’écho', p.ICMP_TIME_EXCEEDED: 'TTL dépassé'}
-PROTOCOLS = {p.PROTO_ICMP: 'ICMP', p.PROTO_TCP: 'TCP', p.PROTO_UDP: 'UDP'}
+PROTOCOLS = {p.PROTO_ICMP: 'ICMP', p.PROTO_TCP: 'TCP', p.PROTO_UDP: 'UDP',
+             PROTO_OSPF: 'OSPF'}
 
 
 def short(port: str) -> str:
@@ -187,6 +191,8 @@ def note_text(note: Note) -> str:
         data['error'] = error_name(data['kind'], data['code'])
     if code == 'dhcp.sent':
         data['ip'] = f' (adresse {data["ip"]})' if data.get('ip') else ''
+    if code.startswith('ospf.'):
+        data = ospf.note_data(code, data)
     for key in ('port', 'interface', 'where'):
         if key in data:
             data[key] = short(data[key])
@@ -220,6 +226,8 @@ def summary(frame: p.Frame) -> str:
         return f'{tag}{packet.sender_ip} est à {packet.sender_mac.colon()}'
     body = packet.payload
     route = f'{packet.src} → {packet.dst}'
+    if isinstance(body, Ospf):
+        return tag + ospf.summary(packet)
     if isinstance(body, Icmp):
         if body.is_error:
             return f'{tag}{error_name(body.type, body.code).capitalize()} : {route}'
@@ -273,6 +281,8 @@ def _ipv4(packet: Ipv4) -> list[str]:
         else:
             lines += [f'  Identifiant : {body.ident}', f'  Séquence : {body.seq}',
                       f'  Données : {body.data} octets']
+    elif isinstance(body, Ospf):
+        lines += ospf.details(body)
     elif isinstance(body, Udp):
         lines += ['UDP', f'  Port source : {body.sport}', f'  Port destination : {body.dport}',
                   f'  Données : {body.data} octets']
@@ -305,8 +315,10 @@ def _dhcp(message: Dhcp) -> list[str]:
 
 
 def protocol_of(event) -> str | None:
-    """ARP, ICMP, DHCP, VXLAN or UDP for a frame or a decision about one; None otherwise."""
+    """ARP, ICMP, OSPF, DHCP, VXLAN or UDP for a frame or a decision about one; None
+    otherwise."""
     if isinstance(event, Hop):
         return p.protocol_name(event.frame)
     family = event.code.split('.')[0]
-    return {'arp': 'ARP', 'icmp': 'ICMP', 'dhcp': 'DHCP', 'vxlan': 'VXLAN'}.get(family)
+    return {'arp': 'ARP', 'icmp': 'ICMP', 'dhcp': 'DHCP', 'vxlan': 'VXLAN',
+            'ospf': 'OSPF'}.get(family)
