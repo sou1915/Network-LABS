@@ -21,6 +21,7 @@ from helpers import Cmd, Console, cable, pc, router_port
 from netlabs.engine.scheduler import SECOND
 from netlabs.lab import Lab
 from netlabs.net import wire
+from netlabs.net.packets import ICMP_ECHO_REPLY, Icmp, Ipv4
 
 TUNSETIFF = 0x400454CA
 IFF_TAP, IFF_NO_PI, IFF_UP = 0x0002, 0x1000, 0x1
@@ -119,7 +120,12 @@ class KernelTest(unittest.TestCase):
         text = Cmd(self.lab, 'PC1').type(f'ping -n 2 {KERNEL}')
         self.assertIn(f'Réponse de {KERNEL} : octets=32', text)
         self.assertIn('TTL=64', text)  # Linux's own echo reply
-        self.assertIn(b'abcdefghijklmnopqrstuvwabcdefghi', tap.heard[-1])  # it came back
+        echoes = [frame.payload.payload for frame in map(wire.decode, tap.heard)
+                  if isinstance(frame.payload, Ipv4) and isinstance(frame.payload.payload, Icmp)
+                  and frame.payload.payload.type == ICMP_ECHO_REPLY]
+        self.assertEqual(len(echoes), 2)
+        for echo in echoes:  # the data came back, among what else the kernel sends (IPv6...)
+            self.assertEqual(echo.content, b'abcdefghijklmnopqrstuvwabcdefghi')
 
     def test_the_pc_answers_the_kernel(self):
         pc(self.lab, 'PC1', '198.18.77.10/24')
