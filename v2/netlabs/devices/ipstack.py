@@ -14,7 +14,7 @@ from ..net.mac import BROADCAST, Mac, ip_multicast
 from ..net.packets import (
     ARP_REPLY, ARP_REQUEST, ETHERTYPE_ARP, ETHERTYPE_IPV4, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST,
     ICMP_TIME_EXCEEDED, ICMP_UNREACHABLE, PROTO_ICMP, UNREACHABLE_ADMIN, UNREACHABLE_HOST,
-    UNREACHABLE_NET, UNREACHABLE_PORT, Arp, Frame, Icmp, Ipv4, Udp,
+    UNREACHABLE_NET, UNREACHABLE_PORT, Arp, Frame, Icmp, Ipv4, Raw, Udp,
 )
 from . import routing
 from .arp import ArpEntry, ArpTable
@@ -265,6 +265,8 @@ class IpStack:
     # ---- receiving ----
 
     def receive(self, frame: Frame, interface: Interface) -> None:
+        if isinstance(frame.payload, Raw):
+            return  # what the lab does not read (IPv6, LLDP...): ignored, like an unknown type
         if frame.ethertype == ETHERTYPE_ARP:
             self._arp_in(frame.payload, interface)
         elif frame.ethertype != ETHERTYPE_IPV4:
@@ -339,7 +341,8 @@ class IpStack:
         if isinstance(payload, Icmp) and payload.type == ICMP_ECHO_REQUEST:
             if self.owner(packet.dst) is None and not self._loopback(packet.dst):
                 return  # no answer to a broadcast ping
-            reply = Icmp(ICMP_ECHO_REPLY, 0, payload.ident, payload.seq, payload.data)
+            reply = Icmp(ICMP_ECHO_REPLY, 0, payload.ident, payload.seq, payload.data,
+                         content=payload.content)  # RFC 792: the data comes back as it came
             self.note('icmp.echo-reply', to=packet.src)
             self.clock.call_later(self.profile.reply_delay, self.send, packet.src, PROTO_ICMP,
                                   reply, packet.dst)

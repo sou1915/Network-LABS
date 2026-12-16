@@ -2,7 +2,8 @@ name: Network LABS 2
 # The v2 folder: its tests on Linux, Windows and macOS, with the oldest Python v2 supports and a
 # recent one, and its code rules (tools/check_style.py, pyflakes). The window tests need Tk and a
 # screen: the job checks that Tk opens a window first, so that they cannot be skipped unseen.
-# Linux has no screen: Xvfb gives it one.
+# Linux has no screen: Xvfb gives it one. On Linux, the lab's frames also go to the real kernel,
+# through a TAP interface that needs root.
 on:
   push:
     paths: ['v2/**', '.github/workflows/v2.yml']
@@ -40,6 +41,11 @@ jobs:
       - name: Tests
         shell: bash
         run: $SCREEN python -m unittest discover -s tests -v
+      - name: The lab's frames against the real Linux kernel (TAP, as root)
+        if: runner.os == 'Linux'
+        env:
+          NETLABS_KERNEL_TESTS: required
+        run: sudo --preserve-env=NETLABS_KERNEL_TESTS "$(command -v python)" -m unittest discover -s tests -p test_wire_linux.py -v
   rules:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

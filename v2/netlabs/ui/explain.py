@@ -10,7 +10,7 @@ from ..engine.events import Hop, Note
 from ..engine.scheduler import MILLISECOND
 from ..net import packets as p
 from ..net.dhcp import INFINITE, NO_ADDRESS, Dhcp
-from ..net.ospf import PROTO_OSPF, Ospf
+from ..net.ospf import Ospf
 from ..net.packets import Arp, Icmp, Ipv4, Udp, Vxlan
 from ..vendors.ios.names import SHORT
 from . import explain_ospf as ospf
@@ -157,8 +157,8 @@ UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'h�
                p.UNREACHABLE_ADMIN: 'communication interdite'}
 ICMP_TYPES = {p.ICMP_ECHO_REPLY: 'réponse d’écho', p.ICMP_UNREACHABLE: 'destination injoignable',
               p.ICMP_ECHO_REQUEST: 'demande d’écho', p.ICMP_TIME_EXCEEDED: 'TTL dépassé'}
-PROTOCOLS = {p.PROTO_ICMP: 'ICMP', p.PROTO_TCP: 'TCP', p.PROTO_UDP: 'UDP',
-             PROTO_OSPF: 'OSPF'}
+PROTOCOLS = p.IP_NAMES
+UNREAD = 'que le labo transporte sans les lire'
 
 
 def short(port: str) -> str:
@@ -224,6 +224,8 @@ def summary(frame: p.Frame) -> str:
         if packet.op == p.ARP_REQUEST:
             return f'{tag}Qui a {packet.target_ip} ? Répondre à {packet.sender_ip}'
         return f'{tag}{packet.sender_ip} est à {packet.sender_mac.colon()}'
+    if not isinstance(packet, Ipv4):
+        return f'{tag}{p.protocol_name(frame)} : {packet.size} octets {UNREAD}'
     body = packet.payload
     route = f'{packet.src} → {packet.dst}'
     if isinstance(body, Ospf):
@@ -233,6 +235,11 @@ def summary(frame: p.Frame) -> str:
             return f'{tag}{error_name(body.type, body.code).capitalize()} : {route}'
         name = ICMP_TYPES.get(body.type, f'ICMP type {body.type}').capitalize()
         return f'{tag}{name} {route}, TTL {packet.ttl}, séquence {body.seq}'
+    if not isinstance(body, Udp):
+        ports = p.transport_ports(packet)
+        if ports is not None:
+            route = f'{packet.src}:{ports[0]} → {packet.dst}:{ports[1]}'
+        return f'{tag}{p.protocol_name(frame)} {route}, TTL {packet.ttl}'
     if isinstance(body.payload, Dhcp):
         message = body.payload
         offered = f', adresse {message.yiaddr}' if message.yiaddr != NO_ADDRESS else ''
@@ -252,10 +259,17 @@ def _frame(frame: p.Frame) -> list[str]:
     lines = ['Ethernet II', f'  Destination : {dst}', f'  Source : {frame.src.colon()}']
     if frame.vlan is not None:
         lines.append(f'  Étiquette 802.1Q : VLAN {frame.vlan}')
-    name = 'ARP' if frame.ethertype == p.ETHERTYPE_ARP else 'IPv4'
-    lines.append(f'  Type : 0x{frame.ethertype:04x} ({name})')
     packet = frame.payload
-    return lines + (_arp(packet) if isinstance(packet, Arp) else _ipv4(packet))
+    if frame.ethertype <= p.LARGEST_LENGTH:
+        lines.append(f'  Longueur : {frame.ethertype} (IEEE 802.3)')
+    else:
+        name = p.ETHER_NAMES.get(frame.ethertype, 'inconnu')
+        lines.append(f'  Type : 0x{frame.ethertype:04x} ({name})')
+    if isinstance(packet, Arp):
+        return lines + _arp(packet)
+    if isinstance(packet, Ipv4):
+        return lines + _ipv4(packet)
+    return lines + [f'  Données : {packet.size} octets {UNREAD}']
 
 
 def _arp(arp: Arp) -> list[str]:
@@ -290,6 +304,12 @@ def _ipv4(packet: Ipv4) -> list[str]:
             lines += _dhcp(body.payload)
         elif isinstance(body.payload, Vxlan):  # then the frame it carries, headers and all
             lines += ['VXLAN', f'  VNI : {body.payload.vni}'] + _frame(body.payload.frame)
+    else:
+        lines.append(protocol)
+        ports = p.transport_ports(packet)
+        if ports is not None:
+            lines += [f'  Port source : {ports[0]}', f'  Port destination : {ports[1]}']
+        lines.append(f'  Données : {body.size} octets {UNREAD}')
     return lines
 
 

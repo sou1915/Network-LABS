@@ -322,6 +322,32 @@ système) entre dans le labo tel quel. Le reste est un choix du labo, écrit ici
 - Avec la commande `ping` du système, le temps d'une erreur est celui que la
   commande a pris, faute de mieux.
 
+## Les octets des trames
+
+Chaque trame s'écrit en octets (`netlabs/net/wire.py`) : pour une capture
+`.pcap`, et demain pour de vraies machines virtuelles. Une trame venue de
+l'extérieur se lit sans perdre un bit : ce que le labo ne lit pas reste en
+octets bruts, transportés tels quels.
+
+### Vérifié
+
+| Ce qui est écrit | Source |
+| --- | --- |
+| Ethernet II et l'étiquette 802.1Q, ARP, IPv4, ICMP, UDP, OSPFv2, DHCP et VXLAN : chaque champ à sa place, les longueurs, les sommes de contrôle (RFC 1071 ; Fletcher pour les LSA), une trame complétée par des zéros jusqu'à 60 octets | [RFC 894](https://www.rfc-editor.org/rfc/rfc894), [RFC 826](https://www.rfc-editor.org/rfc/rfc826), [RFC 791](https://www.rfc-editor.org/rfc/rfc791), [RFC 792](https://www.rfc-editor.org/rfc/rfc792), [RFC 768](https://www.rfc-editor.org/rfc/rfc768), [RFC 2328, annexe A](https://www.rfc-editor.org/rfc/rfc2328), [RFC 2131](https://www.rfc-editor.org/rfc/rfc2131), [RFC 7348](https://www.rfc-editor.org/rfc/rfc7348) ; le vrai noyau Linux répond à l'ARP, à l'écho et à l'UDP du labo (`tests/test_wire_linux.py`) ; des captures de machines Alpine et FRRouting relues bit pour bit (`tests/captures/real.pcap`) |
+| Un Hello OSPF d'IOS : précédence 6 (0xC0), TTL 1, options 0x12, bloc LLS (somme 0xFFF6, options 0x1 LR) ; refait à partir de ses champs, il a les mêmes sommes de contrôle qu'un vrai (IP 0xC9C4, OSPF 0xB78F) | [Capture d'un vrai routeur IOS (Wireshark)](https://github.com/PeterLW/ECE461-Internetworking/blob/HEAD/lab3/exec_6/exec6_pc3_wireshark), [RFC 5613](https://www.rfc-editor.org/rfc/rfc5613) |
+| Les données d'un écho de `ping` sous Windows : « abcdefghijklmnopqrstuvwabcdefghi », répété ; la réponse renvoie les données reçues | [lole-s : Wireshark et ping](https://github.com/lole-s/testing_2026/blob/HEAD/Eje_2_Redes_de_Datos/2-6_Instalacion_y_uso_inicial_Wireshark.md), [metaping](https://github.com/usiqwerty/metaping/blob/HEAD/metaping/ping.py), [RFC 792](https://www.rfc-editor.org/rfc/rfc792) |
+| Les données d'un écho de `ping` IOS : le motif 0xABCD, et pas de bit DF | [ccna60d : ping étendu, « Data pattern [0xABCD]: », « Set DF bit in IP header? [no]: »](https://github.com/gnu4cn/ccna60d/blob/HEAD/src/d13/ping_traceroute.md) |
+| VXLAN sans somme de contrôle UDP | [RFC 7348, section 5](https://www.rfc-editor.org/rfc/rfc7348) |
+
+### Pas encore vérifié
+
+- Les octets que le labo ne connaît pas sont des zéros : les données d'une sonde
+  UDP de `traceroute` IOS, d'un écho de `tracert` (64 octets), du `ping` que fait
+  le serveur DHCP d'IOS avant de prêter une adresse.
+- Le bit DF n'est mis sur aucun paquet du labo (OSPF, DHCP, erreurs ICMP compris).
+- L'ordre des options DHCP des messages du labo : 53, 61, 50, 54, 51, 1, 3, 6, 15
+  puis 12 ; leur longueur complétée à 300 octets (RFC 1542).
+
 ## Ce qui n'est pas simulé
 
 Le labo le dit quand l'élève le demande :
@@ -341,6 +367,11 @@ Le labo le dit quand l'élève le demande :
   `encapsulation dot1q` de plusieurs VLAN, les interfaces BDI et
   `show nve peers detail` ne le sont pas.
 - Telnet, SSH, TCP, routage dynamique autre qu'OSPF (EIGRP, RIP, BGP).
+- Dans une trame venue de l'extérieur, TCP, IPv6, IS-IS, LLDP et les autres
+  protocoles que le labo ne lit pas : un switch les transmet et un routeur les
+  route tels quels, mais le NAT ne les traduit pas ; une liste d'accès lit les
+  ports TCP et les drapeaux ACK et RST. Un fragment IP passe sans être
+  réassemblé ; un paquet OSPF authentifié est ignoré.
 - OSPF : seul OSPFv2 est simulé, sur les réseaux broadcast et point-to-point, avec
   des areas normales. Les areas stub et NSSA, les liens virtuels, l'authentification,
   le résumé de routes (`area … range`, `summary-address`), `redistribute`,

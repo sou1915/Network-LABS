@@ -21,6 +21,7 @@ from .text import lab_line
 ANSWERED = ('reply', 'unreachable', 'host-unreachable', 'ttl-exceeded')
 UNREACHABLE = {0: 'net_unreachable', 1: 'host_unreachable', 3: 'port_unreachable'}
 FOREVER = 1 << 32  # ping -t: until Ctrl+C
+PING_DATA = b'abcdefghijklmnopqrstuvwabcdefghi'  # the data of Windows's echo requests
 
 
 class Lines:
@@ -103,7 +104,7 @@ def ping(session, args):
     probe = Ping(session.device.stack, IPv4Address(target),
                  count=FOREVER if options.get('t') else options.get('n', 4), data=size,
                  timeout=options.get('w', 4000) * MILLISECOND, interval=SECOND,
-                 ttl=options.get('i'), wait_on_failure=False,
+                 ttl=options.get('i'), wait_on_failure=False, pattern=PING_DATA,
                  on_probe=lambda done: out.put(ping_line(text, done, size)))
     stopped = []
 

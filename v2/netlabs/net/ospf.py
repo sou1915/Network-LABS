@@ -61,6 +61,26 @@ def fletcher(data: bytes, offset: int) -> int:
     return x << 8 | y
 
 
+def internet_checksum(data: bytes) -> int:
+    """The Internet checksum (RFC 1071): the ones' complement of the ones' complement sum of
+    DATA's 16-bit words."""
+    if len(data) % 2:
+        data += b'\0'
+    total = sum(struct.unpack(f'!{len(data) // 2}H', data))
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    return ~total & 0xFFFF
+
+
+def _lls(options: int) -> bytes:
+    """An LLS block (RFC 5613, 2.2) with one Extended Options TLV, its checksum computed."""
+    block = struct.pack('!HHHHI', 0, LLS // 4, 1, 4, options)
+    return struct.pack('!H', internet_checksum(block)) + block[2:]
+
+
+IOS_LLS = _lls(0x1)  # Extended Options: LR, as IOS sends it ("LLS Options is 0x1 (LR)")
+
+
 def signed(seq: int) -> int:
     """A sequence number as RFC 2328 compares them: a signed 32-bit number."""
     return seq - (1 << 32) if seq & 0x80000000 else seq
@@ -121,7 +141,26 @@ class ExternalBody:
                 + struct.pack('!I', self.tag))
 
 
-Body = Union[RouterBody, NetworkBody, SummaryBody, ExternalBody]
+@dataclass(frozen=True)
+class RawBody:
+    """The body of an LSA the lab does not read (an opaque LSA...), as it came."""
+
+    data: bytes
+
+    def pack(self) -> bytes:
+        return self.data
+
+
+@dataclass(frozen=True)
+class Described:
+    """An LSA known by its header alone (from a DB Description or an acknowledgement): the
+    checksum and length its header gives."""
+
+    checksum: int
+    length: int
+
+
+Body = Union[RouterBody, NetworkBody, SummaryBody, ExternalBody, RawBody, Described]
 
 
 @dataclass(frozen=True)
@@ -150,10 +189,14 @@ class Lsa:
 
     @property
     def size(self) -> int:
+        if isinstance(self.body, Described):
+            return self.body.length
         return len(self._packed) + 2
 
     @cached_property
     def checksum(self) -> int:
+        if isinstance(self.body, Described):
+            return self.body.checksum
         return fletcher(self._packed, 14)
 
     @property
@@ -198,10 +241,11 @@ class Hello:
     bdr: IPv4Address
     neighbors: tuple[IPv4Address, ...] = ()
     options: int = HELLO_OPTIONS
+    lls: bytes = IOS_LLS  # the LLS block after the packet (empty without the L bit)
 
     @property
     def size(self) -> int:
-        return 20 + 4 * len(self.neighbors) + LLS
+        return 20 + 4 * len(self.neighbors) + len(self.lls)
 
 
 @dataclass(frozen=True)
@@ -211,10 +255,11 @@ class Dbd:
     headers: tuple[Lsa, ...] = ()
     mtu: int = MTU
     options: int = DBD_OPTIONS
+    lls: bytes = IOS_LLS
 
     @property
     def size(self) -> int:
-        return 8 + LSA_HEADER * len(self.headers) + LLS
+        return 8 + LSA_HEADER * len(self.headers) + len(self.lls)
 
 
 @dataclass(frozen=True)
