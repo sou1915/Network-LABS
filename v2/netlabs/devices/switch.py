@@ -12,7 +12,8 @@ from ..net.mac import Mac, MacPool
 from .base import Device
 from .catalogue import Model
 from .host import check_host_address
-from .ipstack import IOS_SWITCH, Interface, IpStack
+from .ipstack import Interface, IpStack
+from .profiles import IOS_SWITCH
 
 MAC_AGING = 300 * SECOND  # Catalyst default
 ALL_VLANS = frozenset(range(1, 4095))

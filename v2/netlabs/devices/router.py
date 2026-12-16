@@ -14,8 +14,10 @@ from .bridging import Bridging
 from .catalogue import Model
 from .dhcp_server import DhcpServer
 from .host import AddressError, check_host_address
-from .ipstack import IOS_ROUTER, Interface, IpStack
+from .ipstack import Interface, IpStack
 from .nat import Nat
+from .ospf import OspfManager
+from .profiles import IOS_ROUTER
 
 
 class Subinterface:
@@ -77,9 +79,18 @@ class Router(Device):
         self.stack.filters = self.access_groups
         self.nat = Nat(self)
         self.stack.translator = self.nat
+        self.ospf = OspfManager(self)
 
     def interface(self, name: str) -> Interface:
         return self.stack.interfaces[name]
+
+    def speed(self, name: str) -> int | None:
+        """Mbit/s of interface NAME, as OSPF costs it: what its cable runs at, else its port's.
+        None for a loopback."""
+        port = self.ports.get(name.partition('.')[0])
+        if port is None:
+            return None
+        return port.link.speed if port.link is not None else port.speed
 
     def set_address(self, name: str, address: IPv4Interface | None) -> None:
         """Give interface NAME an address (None removes it). No two interfaces share a subnet."""
@@ -110,6 +121,7 @@ class Router(Device):
         del self.stack.interfaces[name]
         self.nat.roles.pop(name, None)
         self.access_groups.forget(name)
+        self.ospf.forget_interface(name)
         self.stack.arp.forget_interface(sub.name)
         self.stack.changed()
 
@@ -125,6 +137,7 @@ class Router(Device):
         del self.stack.interfaces[name]
         self.nat.roles.pop(name, None)
         self.access_groups.forget(name)
+        self.ospf.forget_interface(name)
         self.stack.changed()
 
     def set_encapsulation(self, name: str, vlan: int, native: bool = False) -> None:
@@ -139,6 +152,7 @@ class Router(Device):
     def factory_reset(self, shut: bool = True) -> None:
         """As the router boots: no subinterface, address or route. With no configuration to
         read (SHUT), its ports stay shut down."""
+        self.ospf.reset()
         for name in list(self.subinterfaces):
             self.remove_subinterface(name)
         for name in list(self.loopbacks):
@@ -157,6 +171,10 @@ class Router(Device):
         self.nat.reset()
         self.hostname = self.model.hostname
 
+    def retire(self) -> None:
+        """The router leaves the lab: its timers stop."""
+        self.ospf.reset()
+
     def receive(self, frame, port: Port) -> None:
         if self.bridging is not None and self.bridging.take(frame, port):
             return
@@ -164,7 +182,8 @@ class Router(Device):
         if interface is None:
             self.note('router.no-interface', port=port.name, vlan=frame.vlan)
             return
-        if frame.dst != interface.mac and not frame.dst.is_broadcast:
+        if frame.dst != interface.mac and not frame.dst.is_broadcast \
+                and frame.dst not in interface.groups:
             return
         self.stack.receive(replace(frame, vlan=None), interface)
 

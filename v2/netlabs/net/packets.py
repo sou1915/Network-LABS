@@ -12,6 +12,7 @@ from typing import Union
 
 from .dhcp import Dhcp
 from .mac import Mac
+from .ospf import Ospf
 
 ETHERTYPE_IPV4 = 0x0800
 ETHERTYPE_ARP = 0x0806
@@ -89,7 +90,7 @@ class Udp:
         return 8 + self.data
 
 
-Transport = Union[Icmp, Udp]
+Transport = Union[Icmp, Udp, Ospf]
 
 
 @dataclass(frozen=True)
@@ -143,12 +144,14 @@ class Vxlan:
 
 
 def protocol_name(frame: Frame) -> str:
-    """ARP, ICMP, DHCP, VXLAN or UDP: what a capture's protocol column would say."""
+    """ARP, ICMP, OSPF, DHCP, VXLAN or UDP: what a capture's protocol column would say."""
     packet = frame.payload
     if isinstance(packet, Arp):
         return 'ARP'
     if isinstance(packet.payload, Icmp):
         return 'ICMP'
+    if isinstance(packet.payload, Ospf):
+        return 'OSPF'
     if isinstance(packet.payload.payload, Dhcp):
         return 'DHCP'
     if isinstance(packet.payload.payload, Vxlan):
