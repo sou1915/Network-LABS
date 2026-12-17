@@ -16,7 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 from ..engine.events import Hop
 from ..net import pcap, wire
 from . import theme
-from .canvas import ICON
+from .canvas import ICON, TALL
 from .explain import (DROPS, details, milliseconds, note_text, protocol_of, summary,
                       where)
 from .text import SIMULATION
@@ -57,7 +57,7 @@ class Envelopes:
         colour = theme.PROTOCOLS.get(protocol_of(hop), theme.ACCENT)
         width, height = look.px(9), look.px(6)
         item = self.canvas.create_rectangle(x0 - width, y0 - height, x0 + width, y0 + height,
-                                            fill=colour, outline='#ffffff', width=look.px(1),
+                                            fill=colour, outline=theme.CANVAS, width=look.px(1),
                                             tags=('packet',))
         self.flying.append((item, x0, y0, x1, y1))
         self.started = time.monotonic()
@@ -69,7 +69,7 @@ class Envelopes:
             return
         x, y = self.schema.center(name)
         look = self.schema.look
-        self.canvas.create_text(x + look.px(ICON / 2), y - look.px(ICON / 2), text='✕',
+        self.canvas.create_text(x + look.px(ICON / 2), y - look.px(TALL / 2), text='✕',
                                 fill=theme.DROPPED, font=(look.bold[0], look.bold[1] + 6,
                                                           'bold'), tags=('packet',))
 
@@ -114,21 +114,24 @@ class SimulationPanel(ttk.Frame):
         bar.grid(row=0, column=0, sticky='we')
         shown = ttk.Frame(self)
         self.rows = (bar, shown)
-        self.step_button = ttk.Button(bar, text=SIMULATION['step'], command=self.step, width=0)
+        small = {'width': 0, 'style': 'Small.TButton'}
+        self.step_button = ttk.Button(bar, text=SIMULATION['step'], command=self.step, width=0,
+                                      style='Small.Accent.TButton')
         self.step_button.pack(side='left')
         self.play_button = ttk.Button(bar, text=SIMULATION['play'], command=self.toggle_play,
-                                      width=0)
+                                      **small)
         self.play_button.pack(side='left', padx=4)
-        ttk.Button(bar, text=SIMULATION['clear'], command=self.clear, width=0).pack(side='left')
-        ttk.Button(bar, text=SIMULATION['capture'], command=self.save_capture, width=0).pack(
+        ttk.Button(bar, text=SIMULATION['clear'], command=self.clear, **small).pack(side='left')
+        ttk.Button(bar, text=SIMULATION['capture'], command=self.save_capture, **small).pack(
             side='left', padx=4)
         shown.grid(row=3, column=0, sticky='we', pady=(6, 0))
         ttk.Label(shown, text=SIMULATION['show']).grid(row=0, column=0, sticky='w')
         self.filters = {}
         for number, name in enumerate(SHOWN):
             variable = tk.BooleanVar(self, True)
-            ttk.Checkbutton(shown, text=name, variable=variable, command=self._refill).grid(
-                row=number // 4, column=1 + number % 4, sticky='w', padx=(6, 0))
+            ttk.Checkbutton(shown, text=name, variable=variable, command=self._refill,
+                            style='Chip.Toolbutton').grid(
+                row=number // 4, column=1 + number % 4, sticky='we', padx=(4, 0), pady=2)
             self.filters[name] = variable
         self._enable(False)
 
@@ -139,10 +142,12 @@ class SimulationPanel(ttk.Frame):
 
     def _log(self) -> None:
         look = self.app.look
-        self.log = tk.Text(self, wrap='word', height=14, font=look.font, cursor='arrow',
-                           background=theme.PANEL, borderwidth=1, relief='solid', padx=8,
-                           pady=6, spacing1=3, state='disabled')
-        self.log.grid(row=2, column=0, sticky='nsew')
+        box = theme.box(self, look)
+        box.grid(row=2, column=0, sticky='nsew')
+        self.log = tk.Text(box, wrap='word', height=14, font=look.font, cursor='arrow',
+                           foreground=theme.TEXT, padx=look.px(8), pady=look.px(6),
+                           spacing1=look.px(3), state='disabled', **theme.FIELD)
+        self.log.grid(row=0, column=0, sticky='nsew')
         self.log.tag_configure('time', foreground=theme.MUTED, font=look.small)
         self.log.tag_configure('frame', font=look.bold)
         self.log.tag_configure('body', lmargin1=look.px(18), lmargin2=look.px(18))
@@ -155,10 +160,12 @@ class SimulationPanel(ttk.Frame):
         self.log.bind('<Button-1>', self._chosen)
         ttk.Label(self, text=SIMULATION['details'], style='Heading.TLabel').grid(
             row=4, column=0, sticky='w', pady=(8, 2))
-        self.details = tk.Text(self, height=8, font=look.mono, wrap='word',
-                               background=theme.PANEL, borderwidth=1, relief='solid',
-                               state='disabled')
-        self.details.grid(row=5, column=0, sticky='nsew')
+        box = theme.box(self, look)
+        box.grid(row=5, column=0, sticky='nsew')
+        self.details = tk.Text(box, height=8, font=look.mono, wrap='word',
+                               foreground=theme.TEXT, padx=look.px(6), pady=look.px(4),
+                               state='disabled', **theme.FIELD)
+        self.details.grid(row=0, column=0, sticky='nsew')
         self._say_details(SIMULATION['pick'])
 
     # ---- starting and stopping ----

@@ -116,9 +116,16 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
 
 ## L'interface
 
-- Une seule fenêtre : la palette, le schéma, et à droite les consignes et le
-  mode simulation. Un double-clic ouvre la fenêtre d'un équipement : sa console
-  (`ui/terminal.py`, la CLI IOS ou l'invite de commandes) et un formulaire. Sur
+- Une seule fenêtre, au style du Studio de Network LABS Fusion (`ui/theme.py`,
+  `ui/header.py`) : un bandeau avec le mode (temps réel ou simulation), puis
+  trois cartes, la palette, le schéma, et à droite les consignes, l'équipement
+  choisi (`ui/inspector.py` : ses interfaces, leur câble et leurs adresses) et
+  le mode simulation. Elle est claire ou sombre, avec les deux jeux de couleurs du
+  Studio : le bouton lune/soleil du bandeau (ou Affichage → Thème sombre) change
+  tout ce qui est ouvert, et le choix est gardé pour la fois suivante dans un
+  petit fichier de réglages (`ui/preferences.py`). Un double-clic ouvre la fenêtre
+  d'un équipement : sa console (`ui/terminal.py`, la CLI IOS ou l'invite de
+  commandes) et un formulaire. Sur
   IOS, une longue sortie s'arrête à « --More-- » (`ui/pager.py`), la longueur
   de l'écran venant de la session (`terminal length`).
 - Le formulaire IOS ne change pas l'équipement lui-même : il tape des commandes
@@ -127,10 +134,14 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
 - En simulation, « Suivant » fait avancer le labo jusqu'aux trames suivantes
   (`Lab.step_frames`). Chaque trame et chaque note sont expliquées en français
   par `ui/explain.py`.
-- Les dessins des équipements sont calculés en Python (`ui/icons.py`, PNG
-  lissé) : aucun fichier image, et un dessin net sur un écran dense.
+- Tk dessine ses boutons, onglets et champs carrés : chacun reçoit une image de
+  rectangle aux coins ronds (`ui/skins.py`), dessinée aux couleurs du thème et
+  étirée à sa taille sans toucher aux coins, comme les coins du Studio.
+- Les dessins des équipements, en perspective et en dégradés comme ceux du
+  Studio (`ui/art.py`), sont calculés en Python (`ui/icons.py`, PNG lissé) :
+  aucun fichier image, et un dessin net sur un écran dense.
 - La logique qui n'a pas besoin d'écran est hors des modules Tk (`explain.py`,
-  `icons.py`, `pc_settings.py`) et se teste partout. Les tests des fenêtres
+  `icons.py`, `art.py`, `pc_settings.py`) et se teste partout. Les tests des fenêtres
   sont sautés sans Tk ; sous Linux sans écran, on les lance avec `xvfb-run`.
 
 ## Ce qui n'est pas simulé

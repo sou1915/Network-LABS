@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import os
 import socket
+import tempfile
 import threading
 import time
 import unittest
 from ipaddress import IPv4Address, IPv4Interface
+from pathlib import Path
 
 from netlabs.devices.apps import Ping, Traceroute
 from netlabs.lab import Lab
 from netlabs.net.packets import PROTO_UDP, Ipv4, Udp
 from netlabs.world.probes import (EXCEEDED, REPLY, TIMEOUT, UNREACHABLE, Answer, Prober,
                                   Unsupported, World)
+
+# The workbench's settings (its theme), for the tests: a file of their own, never the user's.
+SETTINGS = tempfile.TemporaryDirectory(prefix='netlabs-settings-')
+os.environ['NETLABS_SETTINGS'] = str(Path(SETTINGS.name) / 'settings.json')
 
 
 def ip(text: str) -> IPv4Address:
