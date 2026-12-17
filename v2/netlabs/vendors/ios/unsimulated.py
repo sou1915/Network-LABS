@@ -29,9 +29,6 @@ show
     ...                                                              -> not_simulated
   flash:             display information about flash: file system    -> not_simulated
     ...                                                              -> not_simulated
-  hosts              IP domain-name, lookup style, nameservers, and host table
-                     -> not_simulated
-    ...                                                              -> not_simulated
   interfaces         Interface status and configuration              -> not_simulated
     ...                                                              -> not_simulated
   inventory          Show the physical inventory                     -> not_simulated
@@ -136,14 +133,7 @@ ip
     ...                                                              -> not_simulated
   dhcp               Configure DHCP server and relay parameters
     ...                                                              -> not_simulated
-  domain
-    name             Define the default domain name
-      ...                                                            -> not_simulated
-  domain-name        Define the default domain name
-    ...                                                              -> not_simulated
   http               HTTP server configuration
-    ...                                                              -> not_simulated
-  name-server        Specify address of name server to use
     ...                                                              -> not_simulated
   ssh                Configure ssh options
     ...                                                              -> not_simulated
@@ -163,12 +153,7 @@ no
       ...                                                            -> not_simulated
     dhcp             Configure DHCP server and relay parameters
       ...                                                            -> not_simulated
-    domain
-      name           Define the default domain name                  -> not_simulated
-    domain-name      Define the default domain name                  -> not_simulated
     http             HTTP server configuration
-      ...                                                            -> not_simulated
-    name-server      Specify address of name server to use           -> not_simulated
       ...                                                            -> not_simulated
     ssh              Configure ssh options
       ...                                                            -> not_simulated

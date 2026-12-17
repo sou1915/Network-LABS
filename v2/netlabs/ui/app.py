@@ -119,6 +119,7 @@ class App:
         self.simulation = SimulationPanel(side, self)
         side.add(self.notes, text=NOTES_TAB)
         side.add(self.simulation, text=SIMULATION_TAB)
+        side.configure(width=max(self.look.px(430), self.simulation.least_width()))
         self.side = side
         panes.add(palette, weight=0)
         panes.add(self.schema.frame, weight=1)

@@ -115,6 +115,7 @@ SAMPLE_DATA = {
     'internet.not-relayed': {'dst': IPv4Address('8.8.8.8')},
     'internet.offline': {'reason': 'commande ping : programme ping introuvable'},
     'internet.busy': {'dst': IPv4Address('8.8.8.8')},
+    'internet.datagram': {'dst': IPv4Address('8.8.8.8'), 'dport': 53},
     'internet.silent': {'dst': IPv4Address('8.8.8.8'), 'seconds': '4'},
     'internet.failed': {'dst': IPv4Address('8.8.8.8'), 'reason': 'Network is unreachable'},
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 import threading
 import time
 import unittest
@@ -185,14 +186,25 @@ class FakeInternet(Prober):
         return Answer(kind, ip(source), rtt, back, 0 if kind == EXCEEDED else code)
 
 
-def provider(lab: Lab, fake=None, threads: bool = False):
+def closed_port() -> int:
+    """A UDP port of 127.0.0.1 where nothing listens: the kernel answers port unreachable."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(('127.0.0.1', 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+def provider(lab: Lab, fake=None, threads: bool = False, redirect: dict | None = None):
     """PC1 - SW1 - R1 - Internet: R1's LAN is 192.168.1.0/24, its g0/1 203.0.113.2/24 and its
-    default route the Internet node, 203.0.113.1, whose real Internet is FAKE."""
+    default route the Internet node, 203.0.113.1, whose real Internet is FAKE. REDIRECT: where
+    real UDP datagrams go instead (the tests' own servers on this computer)."""
     pc(lab, 'PC1', '192.168.1.10/24', '192.168.1.1')
     lab.add('cisco-2960', 'SW1')
     router = lab.add('cisco-2911', 'R1')
     node = lab.add('internet', 'Internet')
-    node.world = World(FakeInternet() if fake is None else fake, threads=threads)
+    node.world = World(FakeInternet() if fake is None else fake, threads=threads,
+                       redirect=redirect)
     cable(lab, 'PC1', 'Ethernet', 'SW1', 'FastEthernet0/1')
     cable(lab, 'R1', 'GigabitEthernet0/0', 'SW1', 'GigabitEthernet0/1')
     cable(lab, 'R1', 'GigabitEthernet0/1', 'Internet', 'Ethernet')

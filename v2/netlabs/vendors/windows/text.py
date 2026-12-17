@@ -17,6 +17,8 @@ FRENCH = {
                'ou externe, un programme exécutable ou un fichier de commandes.',
     # ping
     'pinging': 'Envoi d’une requête \'Ping\'  {target} avec {size} octets de données :',
+    'pinging_name': 'Envoi d’une requête \'ping\' sur {name} [{address}] avec {size} octets '
+                    'de données :',
     'reply': 'Réponse de {source} : octets={size} temps{time} TTL={ttl}',
     'time': '={ms} ms',
     'timed_out': 'Délai d’attente de la demande dépassé.',
@@ -33,6 +35,8 @@ FRENCH = {
     'times': '    Minimum = {low}ms, Maximum = {high}ms, Moyenne = {average}ms',
     # tracert
     'tracing': 'Détermination de l’itinéraire vers {target} avec un maximum de {hops} sauts.',
+    'tracing_name': 'Détermination de l’itinéraire vers {name} [{address}]\n'
+                    'avec un maximum de {hops} sauts :',
     'reports': '{source}  rapports : {message}',
     'trace_complete': 'Itinéraire déterminé.',
     # arp -a
@@ -60,6 +64,9 @@ ENGLISH = {
     'unknown': "'{name}' is not recognized as an internal or external command,\n"
                'operable program or batch file.',
     'pinging': 'Pinging {target} with {size} bytes of data:',
+    'pinging_name': 'Pinging {name} [{address}] with {size} bytes of data:',
+    'ping_not_found': 'Ping request could not find host {name}. Please check the name and '
+                      'try again.',
     'reply': 'Reply from {source}: bytes={size} time{time} TTL={ttl}',
     'time': '={ms}ms',
     'timed_out': 'Request timed out.',
@@ -75,6 +82,8 @@ ENGLISH = {
     'round_trip': 'Approximate round trip times in milli-seconds:',
     'times': '    Minimum = {low}ms, Maximum = {high}ms, Average = {average}ms',
     'tracing': 'Tracing route to {target} over a maximum of {hops} hops',
+    'tracing_name': 'Tracing route to {name} [{address}]\nover a maximum of {hops} hops:',
+    'tracert_not_found': 'Unable to resolve target system name {name}.',
     'reports': '{source}  reports: {message}',
     'trace_complete': 'Trace complete.',
     'interface': 'Interface: {address} --- 0x{index:x}',
@@ -181,8 +190,8 @@ def long_date(language: str, moment) -> str:
 # What the lab says, in French whatever the PC's language.
 LAB = 'Network LABS : '
 UNCHECKED = ' (le message de Windows en français n’est pas vérifié).'
-SIMULATED = ('arp -a, cls, exit, hostname, ipconfig [/all | /renew | /release], ping, '
-             'tracert, ver')
+SIMULATED = ('arp -a, cls, exit, hostname, ipconfig [/all | /renew | /release], '
+             'nslookup nom [serveur], ping, tracert, ver')
 LAB_TEXTS = {
     'not_simulated': '« {program} » n’est pas simulée sur ce PC (commandes simulées : '
                      f'{SIMULATED}).',
@@ -191,11 +200,28 @@ LAB_TEXTS = {
                 '« ipconfig /release » sont simulés (avec ou sans nom de carte).',
     'arp': 'seul « arp -a » (ou « arp -a adresse ») est simulé.',
     'hostname': '« hostname » affiche seulement le nom du PC ; on le change dans le labo.',
-    'ping_usage': 'tapez ping suivi d’une adresse IPv4, par exemple « ping 192.168.1.1 » '
-                  '(options simulées : -t, -n nombre, -l taille, -w délai en ms, -i TTL).',
-    'tracert_usage': 'tapez tracert suivi d’une adresse IPv4, par exemple '
-                     '« tracert 192.168.1.1 » (options simulées : -d, -h sauts, -w délai en ms).',
-    'names': 'la résolution de noms n’est pas simulée : tapez une adresse IPv4 (A.B.C.D).',
+    'ping_usage': 'tapez ping suivi d’une adresse IPv4 ou d’un nom, par exemple '
+                  '« ping 192.168.1.1 » (options simulées : -t, -n nombre, -l taille, '
+                  '-w délai en ms, -i TTL).',
+    'tracert_usage': 'tapez tracert suivi d’une adresse IPv4 ou d’un nom, par exemple '
+                     '« tracert 192.168.1.1 » (options simulées : -d, -h sauts, '
+                     '-w délai en ms).',
+    'ping_not_found': 'la requête Ping n’a pas pu trouver l’hôte {name}' + UNCHECKED,
+    'tracert_not_found': 'Windows ne trouve pas l’adresse de {name}' + UNCHECKED,
+    'nslookup': 'seul « nslookup nom [serveur] » (ou une adresse IPv4 à la place du nom) est '
+                'simulé : ni le mode interactif ni les options.',
+    'nslookup_server': 'tapez le serveur DNS en adresse IPv4 (« {word} » n’en est pas une).',
+    'nslookup_no_server': 'ce PC n’a pas de serveur DNS (ipconfig /all) ; ce que Windows '
+                          'affiche ici n’est pas encore vérifié.',
+    'nslookup_rcode': 'le serveur {server} a répondu {code} ; ce que Windows affiche ici '
+                      'n’est pas encore vérifié.',
+    'nslookup_empty': 'le serveur ne donne aucune adresse pour « {name} » ; ce que Windows '
+                      'affiche ici n’est pas encore vérifié.',
+    'names_local': 'Windows répond lui-même pour « {name} », avec une adresse IPv6, que ce '
+                   'labo ne simule pas : tapez une adresse IPv4.',
+    'single_label': 'pour un nom sans point (« {name} ») et sans suffixe DNS, Windows '
+                    'utiliserait LLMNR et NetBIOS, que ce labo ne simule pas : tapez un nom '
+                    'complet (exemple.com) ou une adresse IPv4.',
     'not_ipv4': '« {word} » n’est pas une adresse IPv4 (A.B.C.D, de 0 à 255).',
     'option_number': 'l’option -{option} attend un nombre.',
     'option_range': 'l’option -{option} va de {low} à {high}.',

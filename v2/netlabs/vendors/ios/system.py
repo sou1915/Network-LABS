@@ -46,6 +46,9 @@ class IosSettings:
     enable_password_encrypted: bool = False
     banner_motd: str | None = None  # the text between the delimiters
     domain_lookup: bool = True
+    domain_name: str | None = None  # ip domain name
+    name_servers: list = field(default_factory=list)  # IPv4Address, in order (at most 6)
+    hosts: dict = field(default_factory=dict)  # ip host: the name as typed, its addresses
     lines: dict = field(default_factory=dict)  # ('con', 0) or ('vty', n): LineSettings
 
 
@@ -58,6 +61,7 @@ class IosSystem:
         self.version = device.model.version  # 15.1, 15.0, 17.3
         self.xe = device.model.xe  # IOS XE: its own commands and layouts
         self.settings = new_settings(device.kind)
+        self.learnt: dict = {}  # names DNS answered (dns_lookup.Learnt), by lower-case name
         self.startup: str | None = None
         self.sessions: list = []
         self.rng = random.Random(device.name)
@@ -184,6 +188,7 @@ class IosSystem:
         self._states = None
         self.device.factory_reset(shut=startup is None)
         self.settings = new_settings(self.device.kind)
+        self.learnt = {}
         self.booted = self.device.clock.now
         refused = self.apply(startup, method='NVRAM') if startup else []
         self.last_change = None

@@ -6,7 +6,7 @@ import time
 import unittest
 from ipaddress import IPv4Interface, IPv4Network
 
-from helpers import Cmd, Console, FakeInternet, ip, ping, provider, router_port
+from helpers import Cmd, Console, FakeInternet, closed_port, ip, ping, provider, router_port
 
 from netlabs.devices.apps import Ping
 from netlabs.engine.events import Note
@@ -106,12 +106,16 @@ class InternetTest(unittest.TestCase):
         self.assertEqual({kind for kind, *_ in fake.sent}, {'echo'})
         self.assertIn(('internet.out-as-echo', {'dst': ip('8.8.8.8'), 'ttl': 1}), self.notes)
 
-    def test_other_udp_does_not_go_out(self):
+    def test_other_udp_goes_out_from_a_socket(self):
+        """Here the socket goes to a closed port of this computer, not to the Internet."""
+        self.node.world.datagrams.redirect[(ip('8.8.8.8'), 53)] = ('127.0.0.1', closed_port())
+        self.addCleanup(self.node.retire)
         self.r1.type(*ROUTE, 'do ping 203.0.113.1')
         stack = self.lab.devices['R1'].stack
         stack.send(ip('8.8.8.8'), PROTO_UDP, Udp(50000, 53, 40))  # a DNS query, say
         self.lab.run(1)
-        self.assertEqual(self.notes, [('internet.not-relayed', {'dst': ip('8.8.8.8')})])
+        self.assertEqual(self.notes[0], ('internet.datagram', {'dst': ip('8.8.8.8'), 'dport': 53}))
+        self.assertEqual(self.fake.sent, [])  # not a probe
 
     def test_the_provider_answers_for_its_own_address(self):
         self.r1.type(*NAT)

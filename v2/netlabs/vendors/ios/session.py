@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from ...cli.grammar import MORE
+from ...cli.job import OutputJob
 from ...cli.parser import CliError, complete, completions, help_rows, parse
-from ...cli.reply import Question, Reply
+from ...cli.reply import Question, Reply, fail
+from . import dns_lookup as dns
 from .handlers import HANDLERS
 from .text import lab_line
 from .trees import trees
@@ -20,6 +22,7 @@ PROMPTS = {
     'router-ospf': '(config-router)#',
 }
 INVALID = "% Invalid input detected at '^' marker."
+UNKNOWN_COMPUTER = '% Unknown command or computer name, or unable to find computer address'
 PRIVILEGED_ONLY = ('clear', 'clock', 'configure', 'copy', 'debug', 'erase', 'reload', 'undebug',
                    'write')
 SCREEN_LENGTH = 24  # lines on a screen when `terminal length` is not set
@@ -105,7 +108,7 @@ class IosSession:
         try:
             parsed = parse(tree, line, self.system.names)
         except CliError as error:
-            return Reply(self._exec_error(error, line, offset), failed=True)
+            return self._exec_error(error, line, offset)
         return self._call(parsed, configuring=False)
 
     def _run_config(self, line: str) -> Reply:
@@ -172,16 +175,28 @@ class IosSession:
         """A ^ under the faulty word (the typed line is just above, after the prompt)."""
         return ' ' * (len(self.prompt()) + position) + '^\n' + INVALID
 
-    def _exec_error(self, error: CliError, line: str, offset: int) -> str:
+    def _exec_error(self, error: CliError, line: str, offset: int) -> Reply:
+        """A first word that is no command: IOS takes it for a host to open a telnet session
+        to, and looks its name up."""
         first = line.split()[0]
         if error.kind != 'invalid' or error.position != line.index(first):
-            return self.error(error, line, offset)
+            return fail(self.error(error, line, offset))
         if self.mode == 'user' and any(k.startswith(first.lower()) for k in PRIVILEGED_ONLY):
-            return self.marker(offset + error.position)
-        unknown = '% Unknown command or computer name, or unable to find computer address'
+            return fail(self.marker(offset + error.position))
         if not self.settings.domain_lookup:
-            return unknown
-        return f'Translating "{first}"...domain server (255.255.255.255)\n{unknown}'
+            return fail(UNKNOWN_COMPUTER)
+        addresses = dns.known(self.system, first)
+        if addresses is not None:
+            return fail(_trying(first, addresses[0]))
+        job = OutputJob()
+
+        def done(address) -> None:
+            if address is None:
+                job.finish('\n' + UNKNOWN_COMPUTER)
+            else:
+                job.finish('\n' + _trying(dns.qualified(self.settings, first), address))
+        dns.translate(self, first, job, done)
+        return Reply('', job, failed=True)
 
     # ---- help and completion ----
 
@@ -245,6 +260,11 @@ class IosSession:
     def ask(self, prompt: str, answer: Callable[[str], Any], hidden: bool = False) -> Reply:
         self.question = Question(prompt, answer, hidden)
         return Reply()
+
+
+def _trying(name: str, address) -> str:
+    """IOS opens a telnet session to a host it found; the lab does not."""
+    return f'Trying {name} ({address})... \n' + lab_line('telnet', name=name)
 
 
 def _reply(result) -> Reply:

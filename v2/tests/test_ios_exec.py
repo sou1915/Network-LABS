@@ -4,6 +4,7 @@ import unittest
 
 from helpers import Console, two_lans
 
+from netlabs.engine.scheduler import SECOND
 from netlabs.lab import Lab
 
 INVALID = "% Invalid input detected at '^' marker."
@@ -94,10 +95,14 @@ class ExecTest(unittest.TestCase):
             '.....\nSuccess rate is 0 percent (0/5)'))
 
     def test_ping_to_a_name(self):
+        """With no name server, the question goes to everyone; nobody answers."""
+        started = self.lab.clock.now
         self.assertEqual(self.r1.type('ping pc1'), '\n'.join([
+            '',
             'Translating "pc1"...domain server (255.255.255.255)',
             '% Unrecognized host or address, or protocol not running.',
         ]))
+        self.assertEqual(self.lab.clock.now - started, 9 * SECOND)  # three tries of 3 s
 
     def test_traceroute_prints_each_hop(self):
         self.assertEqual(self.r1.type('traceroute 192.168.2.10'), '\n'.join([

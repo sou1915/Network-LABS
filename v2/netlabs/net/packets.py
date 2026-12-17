@@ -13,6 +13,7 @@ from ipaddress import IPv4Address
 from typing import Union
 
 from .dhcp import Dhcp
+from .dns import Dns
 from .mac import Mac
 from .ospf import Ospf
 
@@ -111,7 +112,7 @@ class Icmp:
 @dataclass(frozen=True)
 class Udp:
     """A UDP datagram: `data` is the payload size, `payload` a message object when modelled
-    (Dhcp, Vxlan), Raw bytes, or None when only the size is known (zeros on the wire)."""
+    (Dhcp, Dns, Vxlan), Raw bytes, or None when only the size is known (zeros on the wire)."""
 
     sport: int
     dport: int
@@ -240,5 +241,7 @@ def protocol_name(frame: Frame) -> str:
             return 'DHCP'
         if isinstance(body.payload, Vxlan):
             return 'VXLAN'
+        if isinstance(body.payload, Dns):
+            return 'DNS'
         return 'UDP'
     return IP_NAMES.get(packet.proto, 'IPv4')

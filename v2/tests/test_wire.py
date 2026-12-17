@@ -15,6 +15,7 @@ from netlabs.engine.events import Hop
 from netlabs.lab import Lab
 from netlabs.net import pcap, wire, wire_dhcp
 from netlabs.net.dhcp import DISCOVER, Dhcp
+from netlabs.net.dns import Dns
 from netlabs.net.mac import Mac
 from netlabs.net.ospf import (IOS_LLS, PROTO_OSPF, Dbd, Described, Hello, Lsu, Ospf,
                                RouterBody)
@@ -55,7 +56,8 @@ class RealCaptureTest(unittest.TestCase):
             names.add(protocol_name(frame))
             self.assertEqual(wire.encode(frame), data.ljust(60, b'\0'))
             self.assertEqual(frame.size, max(64, len(data) + 4))
-        self.assertEqual(names, {'ARP', 'ICMP', 'OSPF', 'UDP', 'TCP', 'IGMP', 'EIGRP', 'LLC'})
+        self.assertEqual(names, {'ARP', 'ICMP', 'OSPF', 'UDP', 'DNS', 'TCP', 'IGMP', 'EIGRP',
+                                 'LLC'})
 
     def decoded(self, kind) -> list:
         found = [wire.decode(data) for _, data in REAL]
@@ -83,7 +85,15 @@ class RealCaptureTest(unittest.TestCase):
             if protocol_name(frame) == 'LLC':  # IS-IS, in IEEE 802.3 frames
                 self.assertLessEqual(frame.ethertype, 1500)
             if isinstance(packet, Ipv4) and isinstance(packet.payload, Udp):
-                self.assertIsInstance(packet.payload.payload, (Raw, type(None)))  # DNS, RIP
+                self.assertIsInstance(packet.payload.payload, (Raw, Dns, type(None)))  # RIP
+
+    def test_dns_is_read(self):
+        messages = [m for m in self.decoded(Udp) if isinstance(m.payload, Dns)]
+        self.assertTrue(messages)
+        for datagram in messages:
+            message = datagram.payload
+            self.assertIsNone(message.wire)  # its own bytes, written again the same way
+            self.assertEqual(message.questions[0].name, 'portal.test')
 
     def test_a_linux_error_quotes_the_whole_probe(self):
         errors = [icmp for icmp in self.decoded(Icmp) if icmp.is_error]

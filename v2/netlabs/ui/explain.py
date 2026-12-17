@@ -10,9 +10,11 @@ from ..engine.events import Hop, Note
 from ..engine.scheduler import MILLISECOND
 from ..net import packets as p
 from ..net.dhcp import INFINITE, NO_ADDRESS, Dhcp
+from ..net.dns import Dns
 from ..net.ospf import Ospf
 from ..net.packets import Arp, Icmp, Ipv4, Udp, Vxlan
 from ..vendors.ios.names import SHORT
+from . import explain_dns
 from . import explain_ospf as ospf
 
 NOTES = {
@@ -128,14 +130,16 @@ NOTES = {
     'internet.not-public': '{device} jette le paquet : {dst} n’est pas une adresse publique '
                            'd’Internet.',
     'internet.not-relayed': '{device} jette le paquet pour {dst} : vers le vrai Internet, '
-                            'seuls ping et traceroute passent.',
+                            'seuls ping, traceroute et UDP (DNS…) passent.',
+    'internet.datagram': '{device} envoie ce datagramme UDP au vrai {dst} (port {dport}), '
+                         'depuis un socket de cet ordinateur.',
     'internet.offline': '{device} jette le paquet : cet ordinateur ne peut pas envoyer de '
                         'sonde sur le vrai Internet ({reason}).',
-    'internet.busy': '{device} jette le paquet pour {dst} : trop de sondes sont déjà en '
-                     'route sur le vrai Internet.',
+    'internet.busy': '{device} jette le paquet pour {dst} : trop de sondes ou de flux UDP '
+                     'sont déjà en route sur le vrai Internet.',
     'internet.silent': '{device} : le vrai Internet n’a rien renvoyé pour {dst} en {seconds} '
                        's.',
-    'internet.failed': '{device} n’a pas pu envoyer la sonde pour {dst} depuis cet '
+    'internet.failed': '{device} n’a pas pu envoyer le paquet pour {dst} depuis cet '
                        'ordinateur ({reason}).',
     **ospf.NOTES,
 }
@@ -246,6 +250,8 @@ def summary(frame: p.Frame) -> str:
         return f'{tag}{message.name} {route}{offered}, transaction 0x{message.xid:08x}'
     if isinstance(body.payload, Vxlan):
         return f'{tag}VXLAN {route}, VNI {body.payload.vni} : {summary(body.payload.frame)}'
+    if isinstance(body.payload, Dns):
+        return tag + explain_dns.summary(body.payload, route)
     return f'{tag}UDP {packet.src}:{body.sport} → {packet.dst}:{body.dport}, TTL {packet.ttl}'
 
 
@@ -302,6 +308,8 @@ def _ipv4(packet: Ipv4) -> list[str]:
                   f'  Données : {body.data} octets']
         if isinstance(body.payload, Dhcp):
             lines += _dhcp(body.payload)
+        elif isinstance(body.payload, Dns):
+            lines += explain_dns.details(body.payload)
         elif isinstance(body.payload, Vxlan):  # then the frame it carries, headers and all
             lines += ['VXLAN', f'  VNI : {body.payload.vni}'] + _frame(body.payload.frame)
     else:
@@ -340,5 +348,5 @@ def protocol_of(event) -> str | None:
     if isinstance(event, Hop):
         return p.protocol_name(event.frame)
     family = event.code.split('.')[0]
-    return {'arp': 'ARP', 'icmp': 'ICMP', 'dhcp': 'DHCP', 'vxlan': 'VXLAN',
+    return {'arp': 'ARP', 'icmp': 'ICMP', 'dhcp': 'DHCP', 'vxlan': 'VXLAN', 'dns': 'DNS',
             'ospf': 'OSPF'}.get(family)

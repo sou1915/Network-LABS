@@ -17,6 +17,7 @@ class WindowsSystem:
         self.device = device
         self.language = language
         self.sessions: list = []
+        self.dns_cache: dict = {}  # names.Cached, by lower-case name (ipconfig /displaydns)
         # The PC's clock shows the computer's own date and time, then follows the lab's.
         self.epoch = datetime.now() - timedelta(microseconds=device.clock.now)
 

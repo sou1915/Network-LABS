@@ -10,6 +10,10 @@ way. Where this computer sends only echo requests (Windows, macOS), a UDP probe 
 one, with the same TTL: the routers on the way answer it the same, and the destination's
 echo reply comes back as the port unreachable that ends a traceroute.
 
+Any other UDP datagram (a DNS question to 8.8.8.8…) leaves this computer as a real datagram
+with the same data, from a socket of its own for each flow (world/datagrams.py); what the
+destination sends back comes into the lab after the real time it took.
+
 Like a real provider, it only carries what it can bring the answer back for: the source must
 be in its own network (a private address needs NAT on the student's router), and the
 destination must be a public address.
@@ -25,8 +29,11 @@ from ipaddress import IPv4Interface, IPv4Network
 
 from ..engine.port import Port
 from ..engine.scheduler import SECOND
+from ..net import wire
 from ..net.packets import (ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST, ICMP_TIME_EXCEEDED,
-                           ICMP_UNREACHABLE, PROTO_ICMP, UNREACHABLE_PORT, Icmp, Ipv4, Udp)
+                           ICMP_UNREACHABLE, PROTO_ICMP, PROTO_UDP, UNREACHABLE_PORT, Icmp,
+                           Ipv4, Udp)
+from ..world.datagrams import IDLE, Arrival, Refused
 from ..world.probes import EXCEEDED, REPLY, TIMEOUT, UNREACHABLE, WAIT, World
 from .base import Device
 from .host import check_host_address
@@ -46,6 +53,7 @@ class _Probe:
     packet: Ipv4  # as it left the lab, its TTL counted for this router
     started: int  # lab time
     wall: float  # time.monotonic() then
+    waiting: bool = True  # an answer may still come (a flow: to its last datagram)
 
 
 class Internet(Device):
@@ -63,6 +71,7 @@ class Internet(Device):
         self.stack.beyond = self._relay
         self.world = world or World()
         self._pending: dict[int, _Probe] = {}
+        self._flows: dict[tuple, _Probe] = {}  # UDP flows, by addresses and ports
         self._keys = itertools.count(1)
         self.clock.outside.append(self)
 
@@ -82,6 +91,8 @@ class Internet(Device):
         if self in self.clock.outside:
             self.clock.outside.remove(self)
         self._pending.clear()
+        self._flows.clear()
+        self.world.datagrams.close()
 
     def receive(self, frame, port: Port) -> None:
         if frame.vlan is not None:  # as a router's port without a subinterface
@@ -107,6 +118,9 @@ class Internet(Device):
             kind, port, size = 'echo', 0, body.data
         elif isinstance(body, Udp) and body.dport in TRACEROUTE_PORTS:
             kind, port, size = 'udp', body.dport, body.data
+        elif isinstance(body, Udp):
+            self._datagram(packet)
+            return
         else:
             self.note('internet.not-relayed', dst=packet.dst)
             return
@@ -123,6 +137,21 @@ class Internet(Device):
             return
         self._pending[key] = _Probe(packet, self.clock.now, time.monotonic())
         self.note(code, dst=packet.dst, ttl=packet.ttl)
+
+    def _datagram(self, packet: Ipv4) -> None:
+        """A UDP datagram out to the real Internet, from this computer's own socket."""
+        udp = packet.payload
+        flow = (packet.src, udp.sport, packet.dst, udp.dport)
+        why = self.world.datagrams.send(flow, packet.dst, udp.dport, wire.udp_data(udp),
+                                        packet.ttl)
+        if why == 'busy':
+            self.note('internet.busy', dst=packet.dst)
+            return
+        if why is not None:
+            self.note('internet.failed', dst=packet.dst, reason=why)
+            return
+        self._flows[flow] = _Probe(packet, self.clock.now, time.monotonic())
+        self.note('internet.datagram', dst=packet.dst, dport=udp.dport)
 
     def _carries(self, packet: Ipv4) -> bool:
         network = self.interface.address.network
@@ -167,8 +196,14 @@ class Internet(Device):
         """How long, in real time, the clock may still wait for an answer."""
         now = time.monotonic()
         longest = 0.0
-        for key, probe in list(self._pending.items()):
-            if now - probe.wall > STALE:
+        for key, flow in list(self._flows.items()):
+            if now - flow.wall > IDLE:
+                del self._flows[key]
+            elif now - flow.wall > WAIT:
+                flow.waiting = False
+        waiting = [(None, flow) for flow in self._flows.values() if flow.waiting]
+        for key, probe in list(self._pending.items()) + waiting:
+            if key is not None and now - probe.wall > STALE:
                 del self._pending[key]
                 continue
             horizon = probe.wall + WAIT + 0.5  # the prober gives up by then
@@ -177,7 +212,10 @@ class Internet(Device):
             longest = max(longest, horizon - now)
         return longest
 
-    def _answered(self, key: int, answer) -> None:
+    def _answered(self, key, answer) -> None:
+        if isinstance(answer, (Arrival, Refused)):
+            self._arrived(key, answer)
+            return
         self.world.taken()
         probe = self._pending.pop(key, None)
         if probe is None:
@@ -208,6 +246,26 @@ class Internet(Device):
             return None
         ttl = max(1, (answer.ttl or PROVIDER.ttl) - 1)
         return Ipv4(answer.source, sent.src, PROTO_ICMP, message, ttl, self.stack.next_ident())
+
+    def _arrived(self, key: tuple, answer) -> None:
+        """What came back on a UDP flow: a datagram, or a port unreachable."""
+        flow = self._flows.get(key)
+        if flow is None:
+            return
+        flow.waiting = False
+        sent = flow.packet
+        udp = sent.payload
+        if isinstance(answer, Refused):
+            message = Icmp(ICMP_UNREACHABLE, UNREACHABLE_PORT, quoted=sent)
+            packet = Ipv4(sent.dst, sent.src, PROTO_ICMP, message, PROVIDER.ttl - 1,
+                          self.stack.next_ident())
+        else:
+            back = Udp(udp.dport, udp.sport, len(answer.data),
+                       wire.udp_payload(udp.dport, udp.sport, answer.data))
+            ttl = max(1, (answer.ttl or PROVIDER.ttl) - 1)
+            packet = Ipv4(sent.dst, sent.src, PROTO_UDP, back, ttl, self.stack.next_ident())
+        due = flow.started + round(answer.rtt * SECOND)
+        self.clock.call_later(max(0, due - self.clock.now), self._back, packet, answer)
 
     def _back(self, packet: Ipv4, answer) -> None:
         self.note('internet.back', source=packet.src, dst=packet.dst,

@@ -8,8 +8,8 @@ invite de commandes Windows) et on regarde les trames passer, une par une.
   ne simule pas (EIGRP, `show version`…), c'est lui qui le dit, en français :
   « Network LABS : … ». Les sources sont dans [docs/FIDELITY.md](docs/FIDELITY.md).
 - **Relié au vrai Internet** : le nuage « Internet » de la palette fait sortir
-  les `ping` et les `traceroute` du labo sur le vrai Internet, depuis votre
-  ordinateur.
+  les `ping`, les `traceroute` et les questions DNS du labo sur le vrai
+  Internet, depuis votre ordinateur : `ping google.com` marche.
 - **Partout** : Windows, macOS et Linux. Python 3.10 ou plus récent, rien
   d'autre à installer.
 - **Simple** : une palette, des câbles, un double-clic pour configurer.
@@ -48,6 +48,13 @@ une adresse dans ce réseau, une route par défaut vers le nuage et du NAT pour
 vos réseaux privés : la fenêtre du nuage (double-clic) donne ces commandes.
 Ensuite, `ping 8.8.8.8` ou `tracert 8.8.8.8` depuis un PC du labo part
 vraiment sur Internet : on voit les vrais routeurs du chemin et les vrais temps.
+
+Les noms marchent aussi. Donnez au PC un serveur DNS (8.8.8.8, à la main ou
+par le DHCP du routeur) : `nslookup google.com`, `ping google.com` et
+`tracert google.com` envoient une vraie question DNS, qui sort de votre
+ordinateur dans un vrai datagramme UDP. Sur un routeur, `ip name-server 8.8.8.8`
+puis `ping google.com` affiche « Translating "google.com"...domain server
+(8.8.8.8) [OK] » ; `ip host`, `ip domain name` et `show hosts` sont là aussi.
 
 La fenêtre du nuage dit si votre ordinateur peut envoyer ces sondes. Windows et
 macOS le permettent sans droits d'administrateur ; sous Linux, il faut les
