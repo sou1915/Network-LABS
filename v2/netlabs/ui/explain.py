@@ -90,6 +90,12 @@ NOTES = {
     # access lists on the router's interfaces
     'acl.deny': '{device} jette le paquet de {src} pour {dst} : la liste d’accès {acl}, '
                 'appliquée à {interface} pour le trafic {direction}, le refuse.',
+    # the FortiGate's firewall
+    'fw.accept': '{device} ouvre une session pour {src} vers {dst} : la politique {policy} '
+                 '({inbound} vers {outbound}) l’accepte{nat}. Les réponses suivront cette '
+                 'session sans autre politique.',
+    'fw.deny': '{device} jette le paquet de {src} pour {dst} : {why}.',
+    'fw.local-deny': '{device} ne répond pas au ping pour {dst} : {why}.',
     # bridge domains and VXLAN on an IOS XE router
     'bridge.learn': '{device} apprend que {mac} est derrière {where} (bridge-domain {domain}).',
     'bridge.forward': '{device} connaît {dst} : il envoie la trame vers {where} seulement.',
@@ -153,7 +159,7 @@ DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.n
                    'internet.not-relayed', 'internet.offline', 'internet.busy',
                    'internet.silent', 'internet.failed', 'ip.loopback', 'bridge.filter',
                    'bridge.no-domain', 'vxlan.down', 'vxlan.no-source', 'vxlan.not-source',
-                   'vxlan.unknown-vni', 'acl.deny'}) | ospf.DROPS
+                   'vxlan.unknown-vni', 'acl.deny', 'fw.deny', 'fw.local-deny'}) | ospf.DROPS
 
 UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'hôte injoignable',
                p.UNREACHABLE_PROTOCOL: 'protocole injoignable',
@@ -178,6 +184,21 @@ def milliseconds(elapsed: int) -> str:
     return f'{elapsed / MILLISECOND:.3f} ms'.replace('.', ',')
 
 
+def _firewall(code: str, data: dict) -> dict:
+    """The words a FortiGate's note needs: whether it translated, why it dropped."""
+    if code == 'fw.accept':
+        nat = data.get('nat')
+        return {'nat': f' et remplace la source par {nat} (NAT)' if nat else ''}
+    if code == 'fw.deny':
+        policy = data['policy']
+        return {'why': f'la politique {policy} le refuse' if policy else
+                'aucune politique ne l’accepte (refus implicite, politique 0)'}
+    if data['owner'] != data['interface']:
+        return {'why': f'cette adresse est celle de {data["owner"]}, et le ping arrive par '
+                       f'{data["interface"]}'}
+    return {'why': f'{data["interface"]} n’a pas ping dans son allowaccess'}
+
+
 def note_text(note: Note) -> str:
     data = dict(note.data)
     code = note.code
@@ -193,6 +214,8 @@ def note_text(note: Note) -> str:
         data['direction'] = 'entrant' if data['direction'] == 'in' else 'sortant'
     if code == 'icmp.error':
         data['error'] = error_name(data['kind'], data['code'])
+    if code.startswith('fw.'):
+        data.update(_firewall(code, data))
     if code == 'dhcp.sent':
         data['ip'] = f' (adresse {data["ip"]})' if data.get('ip') else ''
     if code.startswith('ospf.'):

@@ -13,7 +13,7 @@ des pages JavaScript de 150 à 170 Ko, 1 689 tests.
 | Deux moteurs (l'ancien simulateur et les micro-VM), plus un modèle qui recalculait le réseau quand le labo était arrêté | Deux vérités à garder identiques ; beaucoup de bugs venaient de leurs écarts | **Un seul moteur.** Le ping, le traceroute, les tables ARP et MAC et le mode simulation viennent tous des mêmes trames. |
 | La même règle vérifiée à plusieurs endroits (formulaire, IOS, VRP, fichier JSON) | Des adresses impossibles acceptées d'un côté et refusées de l'autre | **Une seule vérification**, dans le modèle de l'équipement. La CLI, l'interface graphique et le chargement de fichier passent par elle. |
 | Messages mélangés (anglais, français, mots inventés) | L'élève ne sait pas ce qui vient de l'appareil et ce qui vient du labo | **L'appareil parle comme le vrai** (mots exacts, sources dans [FIDELITY.md](FIDELITY.md)). **Le labo parle français**, et ses textes sont rangés : `netlabs/ui/text.py` pour les fenêtres, le `text.py` de chaque système pour ce que la CLI dit au nom du labo. |
-| Une CLI écrite à la main pour chaque marque | Abréviations, `?` et erreurs différents d'une marque à l'autre | **Un seul moteur de CLI** (abréviations, `?`, Tab, `^`, modes). Chaque marque donne son arbre de commandes, écrit comme l'aide `?` de l'appareil. |
+| Une CLI écrite à la main pour chaque marque | Abréviations, `?` et erreurs différents d'une marque à l'autre | **Un seul moteur de CLI** (abréviations, `?`, Tab, `^`, modes). Chaque marque donne son arbre de commandes, écrit comme l'aide `?` de l'appareil ; FortiOS, fait de tables et de champs, donne son schéma (`vendors/fortios/schema.py`). |
 | Fichiers énormes, lignes compactes | Code difficile à lire et à changer | **400 lignes par fichier au plus, 100 caractères par ligne, une instruction par ligne.** `tools/check_style.py` le vérifie en CI. |
 | Le vrai labo demandait Linux + KVM | Impossible sous Windows ou macOS | **Python et Tk seulement**, sans dépendance. La CI teste Windows, macOS et Linux. |
 | Plus de 40 documents | On ne savait plus lequel était à jour | **Trois documents** : le README, celui-ci et FIDELITY.md. |
@@ -25,13 +25,13 @@ ui        fenêtre Tk : schéma, palette, câbles, fenêtres d'équipement, simu
   |
 project   le fichier .netlab : un labo et le système de chaque équipement
   |
-vendors   ce que l'élève tape : CLI Cisco IOS, invite de commandes Windows
+vendors   ce que l'élève tape : CLI Cisco IOS, CLI FortiOS, invite de commandes Windows
   |
 cli       moteur de CLI commun : arbre de commandes, abréviations, ?, erreurs
   |
 lab       un laboratoire : équipements, câbles, horloge, enregistrement
   |
-devices   switch, routeur, PC, nuage Internet : la vraie logique de chaque équipement
+devices   switch, routeur, pare-feu, PC, nuage Internet : la logique de chaque équipement
   |
 world     le vrai Internet : de vraies sondes (ping, traceroute) et de vrais datagrammes UDP
   |
@@ -77,6 +77,16 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   (`devices/vxlan.py`) met la trame dans un datagramme UDP vers le port 4789,
   depuis l'adresse de sa loopback ; le paquet est routé comme les autres. Ce qui
   vient d'un VTEP ne repart jamais vers un VTEP.
+- Le pare-feu FortiGate (`devices/fortigate.py`) route comme un routeur, mais
+  chaque paquet qu'il fait passer d'une interface à une autre traverse son
+  pare-feu (`devices/fw_sessions.py`) : un paquet qui suit une session passe
+  (et sa réponse aussi, sans politique) ; sinon la première politique qui
+  correspond (`devices/firewall.py` : interfaces, adresses, service) l'accepte
+  et ouvre une session, avec la traduction de la source si elle a `nat
+  enable` ; sans politique, le paquet est jeté (politique implicite 0). Un
+  ping vers le FortiGate lui-même ne reçoit de réponse que si `allowaccess`
+  de l'interface où il arrive contient `ping`. `diagnose debug flow` écrit
+  ces décisions au moment où le moteur les prend.
 - Le nuage Internet (`devices/internet.py`) est le routeur du fournisseur
   d'accès. Ce qu'il reçoit pour une adresse publique part sur le vrai Internet
   depuis cet ordinateur (`world/` : socket ping sous Linux, socket ICMP sous
@@ -108,8 +118,17 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   `member vni` dans l'interface nve) gardent le mode qui les entoure : une ligne
   que le sous-mode ne connaît pas est lue par ce mode, puis par la
   configuration globale, comme sur le vrai routeur (`vendors/ios/session.py`).
+- FortiOS n'a pas de modes de commandes mais des tables (`config firewall
+  policy`) d'entrées (`edit 1`) dont chaque champ a un type et un défaut :
+  `vendors/fortios/schema.py` les décrit comme la *CLI Reference*, et `set`,
+  `show`, `?` et Tab le lisent. Une entrée changée est une copie : `next` ou
+  `end` la vérifie et l'enregistre (FortiOS n'a pas de `write memory`), `abort`
+  la jette. `vendors/fortios/cmdb.py` pousse ensuite la configuration dans le
+  FortiGate.
 - Le fichier du projet garde la `running-config` et la `startup-config` de
-  chaque équipement, comme un vrai appareil. Pour un PC en DHCP, il garde ce
+  chaque IOS, comme un vrai appareil ; d'un FortiGate, ce que `show` écrit et
+  l'empreinte (SHA-256) du mot de passe d'admin, et ces lignes sont tapées de
+  nouveau à l'ouverture. Pour un PC en DHCP, il garde ce
   choix et pas l'adresse : à l'ouverture, le PC la redemande (les baux du
   routeur ne sont pas enregistrés). Le formulaire de configuration de
   l'interface graphique écrit des commandes IOS et les passe à la même CLI.
@@ -124,10 +143,11 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   Studio : le bouton lune/soleil du bandeau (ou Affichage → Thème sombre) change
   tout ce qui est ouvert, et le choix est gardé pour la fois suivante dans un
   petit fichier de réglages (`ui/preferences.py`). Un double-clic ouvre la fenêtre
-  d'un équipement : sa console (`ui/terminal.py`, la CLI IOS ou l'invite de
-  commandes) et un formulaire. Sur
-  IOS, une longue sortie s'arrête à « --More-- » (`ui/pager.py`), la longueur
-  de l'écran venant de la session (`terminal length`).
+  d'un équipement : sa console (`ui/terminal.py`, la CLI IOS ou FortiOS ou
+  l'invite de commandes) et, sauf pour le FortiGate, un formulaire. Sur IOS et
+  FortiOS, une longue sortie s'arrête à « --More-- » (`ui/pager.py`, avec les
+  touches de chacun), la longueur de l'écran venant de la session (`terminal
+  length` sur IOS). Les touches Ctrl de chaque CLI sont dans `ui/line_keys.py`.
 - Le formulaire IOS ne change pas l'équipement lui-même : il tape des commandes
   IOS dans une console à lui et les montre sous « Commandes IOS équivalentes ».
   IOS les vérifie donc comme des lignes tapées.
@@ -153,7 +173,10 @@ Une vraie commande que le labo ne simule pas ne doit pas passer pour une faute
 de frappe. Sur IOS, ces commandes sont donc dans les arbres
 (`vendors/ios/unsimulated.py`) : `?` les montre, et les taper donne la phrase
 du labo. Dans un arbre, `...` marque les mots que le vrai appareil accepte
-après une commande et que le labo ne lit pas.
+après une commande et que le labo ne lit pas. Sur FortiOS,
+`vendors/fortios/paths.py` liste les 582 chemins de `config` de la *CLI
+Reference* 7.4.4 : `config firewall vip` dit qu'il n'est pas simulé, et
+`config bogus` reste une erreur de FortiOS.
 
 ## Règles de code
 

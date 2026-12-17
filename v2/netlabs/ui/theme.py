@@ -49,7 +49,8 @@ DARK = {'BACKGROUND': '#0b101c', 'PANEL': '#131c2d', 'DIM': '#1b263a', 'CANVAS':
 PALETTES = {'light': LIGHT, 'dark': DARK}
 
 # A console: white on black, as PuTTY or Windows Terminal show it.
-CONSOLE = {'ios': ('#111417', '#e6e6e6'), 'windows': ('#0c0c0c', '#cccccc')}
+CONSOLE = {'ios': ('#111417', '#e6e6e6'), 'fortios': ('#111417', '#e6e6e6'),
+           'windows': ('#0c0c0c', '#cccccc')}
 MONOSPACE = ('Cascadia Mono', 'Consolas', 'Menlo', 'JetBrains Mono', 'DejaVu Sans Mono',
              'Liberation Mono', 'Courier New')
 SANS = ('Inter', 'Segoe UI Variable Text', 'Segoe UI', 'SF Pro Text', 'Helvetica Neue',

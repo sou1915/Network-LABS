@@ -1,6 +1,7 @@
 """The workbench's pictures: small isometric appliances, lit from the top left, with a flat
 shadow under each. The router, switch and PC are those of the Studio (fusion/studio/
-devices.js), shape for shape; the server, the Internet cloud and the logo follow them.
+devices.js), shape for shape; the server, the firewall (the switch's box, a brick wall on
+top), the Internet cloud and the logo follow them.
 Each is drawn in a box of 110 x 90 units (the logo: 40 x 40), see icons.py."""
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ FRONT = ('#527cff', '#293ec4', '#22238e')
 STEEL = ('#a6ccff', '#657fab', '#414c80')
 SWITCH_TOP = ('#75ece2', '#1caaa9', '#117882')
 SWITCH_FRONT = ('#309fa8', '#106e83', '#11465c')
+FIRE_TOP = ('#ffb19c', '#ff6f5b', '#e8423d')
+FIRE_FRONT = ('#e0534b', '#b42a32', '#7c1828')
 PC_BODY = ('#b3b7ff', '#8577f4', '#4c46bb')
 SCREEN = ('#302c78', '#16183f', '#171834')
 SHADOW = '#091329'
@@ -61,6 +64,37 @@ def _switch() -> list:
         (ports, '#0d3046'),
         *lights,
         (stroke([(73, 59), (98, 48)], 2) + stroke([(73, 63), (98, 52)], 2), '#0b344e'),
+    ]
+
+
+def _firewall() -> list:
+    body = [(4, 33), (45, 16), (106, 38), (106, 58), (65, 76), (4, 53)]
+    top = [(4, 33), (45, 14), (106, 38), (65, 56)]
+    face = (0.61, 0.23, 0.41, -0.19, 4, 33)  # the top face in its own units, 100 x 100
+    bricks = []
+    for row in range(4):
+        shift = 0 if row % 2 == 0 else -16.5
+        for column in range(4):
+            left = max(shift + column * 33, 0) + 2.5
+            right = min(shift + (column + 1) * 33, 100) - 2.5
+            if right - left > 6:
+                bricks.append(transform(rounded(left, row * 25 + 3, right, row * 25 + 22, 1.5),
+                                        *face))
+    front = (1, 0.37, 0, 1, 9, 41)
+    ports = [transform(rounded(i * 6.5, 0, i * 6.5 + 5, 7, 0.8), *front) for i in range(8)]
+    lights = [transform([(i * 6.5, 8), (i * 6.5 + 3, 8), (i * 6.5 + 3, 9.7), (i * 6.5, 9.7)],
+                        *front) for i in range(8)]
+    return [
+        ([(4, 51), (44, 32), (106, 57), (65, 81)], ('#081631', 0.3)),
+        (body, Gradient(FIRE_FRONT)),
+        (stroke(body, 1, closed=True), '#ff8a78'),
+        ([(65, 56), (106, 38), (106, 58), (65, 76)], '#6e1524'),
+        (top, '#7a1a26'),
+        (bricks, Gradient(FIRE_TOP, box=(4, 14, 106, 56))),
+        (stroke(top, 1, closed=True), '#ffc2b4'),
+        (ports, '#3a0d18'),
+        (lights, LIGHT),
+        (stroke([(73, 61), (98, 50)], 2) + stroke([(73, 65), (98, 54)], 2), '#4a0f1c'),
     ]
 
 
@@ -158,6 +192,7 @@ PICTURES = {
     'switch': Picture((110, 90), _switch()),
     'pc': Picture((110, 90), _pc()),
     'server': Picture((110, 90), _server()),
+    'firewall': Picture((110, 90), _firewall()),
     'internet': Picture((110, 90), _cloud()),
     'logo': Picture((40, 40), _logo()),
     'moon': Picture((20, 20), _moon()),

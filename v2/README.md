@@ -1,8 +1,9 @@
 # Network LABS 2
 
-Un simulateur de réseau pour apprendre : on pose des routeurs, des switches et
-des PC, on les relie, on les configure comme les vrais (CLI Cisco IOS et IOS XE,
-invite de commandes Windows) et on regarde les trames passer, une par une.
+Un simulateur de réseau pour apprendre : on pose des routeurs, des switches, un
+pare-feu et des PC, on les relie, on les configure comme les vrais (CLI Cisco IOS
+et IOS XE, CLI FortiOS, invite de commandes Windows) et on regarde les trames
+passer, une par une.
 
 - **Fidèle** : les appareils répondent avec les mots des vrais. Ce que le labo
   ne simule pas (EIGRP, `show version`…), c'est lui qui le dit, en français :
@@ -29,9 +30,9 @@ Debian, Tk s'installe avec `sudo apt install python3-tk`.
 1. Choisir un équipement dans la palette, puis cliquer sur le schéma.
 2. Outil **Câble** : cliquer sur un équipement, choisir son port, puis faire de
    même pour l'autre bout.
-3. Double-clic sur un équipement : sa console (CLI Cisco IOS ou invite de
-   commandes Windows) et un formulaire. Le formulaire IOS tape les commandes à
-   votre place et les montre.
+3. Double-clic sur un équipement : sa console (CLI Cisco IOS, CLI FortiOS ou
+   invite de commandes Windows) et, sauf pour le pare-feu, un formulaire. Le
+   formulaire IOS tape les commandes à votre place et les montre.
 4. **Simulation** (en haut à droite) : l'horloge du labo s'arrête. Lancez un
    `ping`, puis « Suivant » : chaque trame est dessinée sur son câble et
    expliquée en français. « Enregistrer (.pcap) » écrit les trames de la liste
@@ -73,6 +74,38 @@ au labo.
 Les tests le vérifient sur des captures de vraies machines (Alpine, FRRouting)
 et, sous Linux en root, face au vrai noyau par une interface TAP : le noyau ne
 répond à l'ARP, à l'écho et à l'UDP du labo que si chaque champ est juste.
+
+## Le pare-feu FortiGate
+
+Le **FortiGate-VM** de la palette parle FortiOS 7.4.4. Au premier login
+(`admin`, mot de passe vide), il demande un nouveau mot de passe, comme le vrai.
+Rien ne passe d'une interface à l'autre sans une politique qui l'accepte :
+
+```
+config system interface
+    edit port2
+        set ip 192.168.1.99 255.255.255.0
+        set allowaccess ping
+    next
+end
+config firewall policy
+    edit 1
+        set srcintf port2
+        set dstintf port1
+        set srcaddr all
+        set dstaddr all
+        set action accept
+        set schedule always
+        set service ALL
+        set nat enable
+    next
+end
+```
+
+`get router info routing-table all`, `execute ping`, `diagnose sys session
+list`, `diagnose sniffer packet` et `diagnose debug flow` montrent ce qu'il
+fait ; en mode simulation, chaque décision du pare-feu est expliquée. Le lab
+`labs/10-fortigate.netlab` en est un exemple.
 
 ## VXLAN
 

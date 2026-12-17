@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 3,
+ "version": 4,
  "notes": [
   "Le nuage « Internet » relie le labo au vrai Internet, à travers cet ordinateur : un ping ou un traceroute vers une adresse publique part vraiment, et sa réponse revient dans le labo.",
   "R1 sort par GigabitEthernet0/1 (203.0.113.2/24) avec une route par défaut vers le nuage (203.0.113.1), et remplace les adresses de 192.168.1.0/24 par la sienne (NAT avec overload).",

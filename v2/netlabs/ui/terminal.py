@@ -1,16 +1,16 @@
 """A console: what a device prints, and the line being typed.
 
 The screen is a Tk Text. Keys are read one by one and edit the line after the prompt, as on
-a real terminal; what was printed before cannot be edited. The session (IOS or Windows)
-decides what a line does; this widget only shows it:
+a real terminal; what was printed before cannot be edited. The session (IOS, FortiOS or
+Windows) decides what a line does; this widget only shows it:
 
 - after Enter, the reply's text, then the prompt;
 - a command that prints over time (ping) has a job: its text is added as the lab runs, and
   the prompt comes back when it is done;
 - IOS console messages cut in where they come; with `logging synchronous` they wait for the
   command's output to end, and the prompt and the typed text are printed again after them;
-- on IOS, an output longer than the screen stops at --More-- (see pager.py); console
-  messages wait for its end.
+- on IOS and FortiOS, an output longer than the screen stops at --More-- (see pager.py);
+  console messages wait for its end.
 """
 
 from __future__ import annotations
@@ -19,10 +19,12 @@ import tkinter as tk
 from tkinter import ttk
 
 from . import theme
+from .line_keys import control
 from .pager import MORE, Pager
 
 CONTROL = 0x0004
-HISTORY = {'ios': 10, 'windows': 50}  # IOS: terminal history size 10; cmd: doskey's 50
+# IOS: terminal history size 10; cmd: doskey's 50; FortiOS: see docs/FIDELITY.md
+HISTORY = {'ios': 10, 'windows': 50, 'fortios': 100}
 EDIT_KEYS = ('Return', 'KP_Enter', 'BackSpace', 'Delete', 'Left', 'Right', 'Home', 'End',
              'Up', 'Down', 'Tab', 'Escape')
 
@@ -32,8 +34,11 @@ class Terminal(ttk.Frame):
 
     def __init__(self, parent, session, look: theme.Theme, on_closed=None) -> None:
         super().__init__(parent)
-        self.ios = hasattr(session, 'ctrl_z')
-        background, foreground = theme.CONSOLE['ios' if self.ios else 'windows']
+        # ios, fortios or windows; self.cli: a network system's CLI (?, Tab, --More--)
+        self.kind = getattr(session, 'console', 'ios' if hasattr(session, 'ctrl_z')
+                            else 'windows')
+        self.cli = self.kind != 'windows'
+        background, foreground = theme.CONSOLE[self.kind]
         self.text = tk.Text(self, width=80, height=24, wrap='char', font=look.mono,
                             background=background, foreground=foreground,
                             insertbackground=foreground, selectbackground='#3d5a80',
@@ -64,7 +69,7 @@ class Terminal(ttk.Frame):
         self.job = None  # a command still printing (ping)
         self.waiting = False  # IOS: the session ended, Return starts a new one
         self.escape = False  # IOS: Ctrl+Shift+6 stopped a command; an X may follow
-        self.pager: Pager | None = None  # IOS: an output stopped at --More--
+        self.pager: Pager | None = None  # an output stopped at --More--
         self.typeahead: list[str] = []  # pasted text waiting for a command to finish
         self.recall: dict[str, list[str]] = {}
         self.position: int | None = None
@@ -136,7 +141,7 @@ class Terminal(ttk.Frame):
         if reply.text:
             self._append(reply.text + '\n')
         if reply.closed:
-            if self.ios:
+            if self.cli:
                 self.waiting = True  # "Press RETURN to get started."
             elif self.on_closed is not None:
                 self.on_closed()
@@ -145,8 +150,9 @@ class Terminal(ttk.Frame):
         self.poll()
 
     def _page(self, text: str, then) -> None:
-        """TEXT, a screen at a time on IOS, then THEN (the prompt)."""
-        self.pager = Pager(text, getattr(self.session, 'page_length', 0), then)
+        """TEXT, a screen at a time on IOS and FortiOS, then THEN (the prompt)."""
+        self.pager = Pager(text, getattr(self.session, 'page_length', 0), then,
+                           self.kind == 'fortios')
         self._append(self.pager.first())
         self._paging()
 
@@ -224,42 +230,35 @@ class Terminal(ttk.Frame):
         elif key == 'v':
             self._paste_clipboard()
         elif self.job is not None:
-            if key in (('6', 'asciicircum') if self.ios else ('c',)):
-                self.job.abort()  # IOS: Ctrl+Shift+6; Windows: Ctrl+C
-                self.escape = self.ios
+            if key in (('6', 'asciicircum') if self.kind == 'ios' else ('c',)):
+                self.job.abort()  # IOS: Ctrl+Shift+6; FortiOS and Windows: Ctrl+C
+                self.escape = self.kind == 'ios'
                 self.poll()
         elif self.waiting:
             return
-        elif self.ios:
-            self._ios_control(key)
+        elif self.cli:
+            self._line_control(key)
         elif key == 'c':
             self.text.insert('end-1c', '^C\n')  # cmd drops the line and starts a new one
             self._clear_line()
             self._prompt()
 
-    def _ios_control(self, key: str) -> None:
-        """IOS line editing: Ctrl+A/E start/end, B/F move, P/N history, U/W/K delete."""
-        moves = {'a': 0, 'e': len(self.line), 'b': self.cursor - 1, 'f': self.cursor + 1}
-        if key in moves:
-            self.cursor = min(max(moves[key], 0), len(self.line))
+    def _line_control(self, key: str) -> None:
+        """A Ctrl key that edits the line (see line_keys.py)."""
+        done = control(self.kind, key, self.line, self.cursor)
+        if isinstance(done, tuple):
+            self.line, self.cursor = done
             self._render()
-        elif key == 'p':
+        elif done == 'older':
             self._older()
-        elif key == 'n':
+        elif done == 'newer':
             self._newer()
-        elif key in ('u', 'x'):
-            self.line, self.cursor = self.line[self.cursor:], 0
-            self._render()
-        elif key == 'k':
-            self.line = self.line[:self.cursor]
-            self._render()
-        elif key == 'w':  # the word before the cursor
-            start = self.line[:self.cursor].rstrip().rfind(' ') + 1
-            self.line = self.line[:start] + self.line[self.cursor:]
-            self.cursor = start
-            self._render()
-        elif key == 'z':
+        elif done == 'ctrl_z':
             self._ctrl_z()
+        elif done == 'ctrl_c':  # FortiOS: the line is dropped; out of config, a logout
+            self._clear_line()
+            self._append('\n')
+            self._show(self.session.ctrl_c())
 
     def _edit(self, keysym: str) -> None:
         if keysym in ('Return', 'KP_Enter'):
@@ -285,7 +284,7 @@ class Terminal(ttk.Frame):
             self._newer()
         elif keysym == 'Tab' and self._helps():
             self._complete()
-        elif keysym == 'Escape' and not self.ios:
+        elif keysym == 'Escape' and not self.cli:
             self._clear_line()  # cmd erases the line
             self._render()
 
@@ -326,13 +325,13 @@ class Terminal(ttk.Frame):
             pass  # nothing to paste
         return 'break'
 
-    # ---- IOS: ? and Tab, Ctrl+Z ----
+    # ---- IOS and FortiOS: ? and Tab; IOS: Ctrl+Z ----
 
     def _asking(self) -> bool:
         return getattr(self.session, 'question', None) is not None
 
     def _helps(self) -> bool:
-        return self.ios and not self.session.hidden and not self._asking()
+        return self.cli and not self.session.hidden and not self._asking()
 
     def _help(self) -> None:
         """`?` prints the help at once, then the prompt and the line again."""
@@ -358,8 +357,9 @@ class Terminal(ttk.Frame):
     # ---- history ----
 
     def _history(self) -> list[str]:
-        """The commands Up recalls: IOS keeps one list for EXEC and one for configuration."""
-        if not self.ios:
+        """The commands Up recalls: IOS keeps one list for EXEC and one for configuration;
+        FortiOS and cmd, one."""
+        if self.kind != 'ios':
             return self.recall.setdefault('cmd', [])
         exec_mode = self.session.mode in ('user', 'enable')
         return self.recall.setdefault('exec' if exec_mode else 'config', [])
@@ -367,7 +367,7 @@ class Terminal(ttk.Frame):
     def _remember(self, line: str) -> None:
         history = self._history()
         history.append(line)
-        del history[:-HISTORY['ios' if self.ios else 'windows']]
+        del history[:-HISTORY[self.kind]]
 
     def _older(self) -> None:
         history = self._history()

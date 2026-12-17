@@ -31,9 +31,10 @@ ERRORS = {
     'link-device': 'Câble n° {number} : l’équipement « {name} » n’existe pas.',
     'link-port': 'Câble n° {number} : « {name} » n’a pas de port « {port} ».',
     'bad-ios': '« {name} » : configuration IOS illisible.',
+    'bad-fortios': '« {name} » : configuration FortiOS illisible.',
 }
 
-REFUSED = '« {name} » : IOS a refusé la ligne « {line} » en démarrant.'
+REFUSED = '« {name} » : son système a refusé la ligne « {line} » en démarrant.'
 
 
 def error_text(error) -> str:
@@ -51,6 +52,9 @@ CMD_OPEN = 'Ouvrir l’invite de commandes'
 ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6, puis X\n'
                      'À « --More-- » : Espace = écran suivant, Entrée = ligne suivante, '
                      'autre touche = arrêter',
+              'fortios': 'Interrompre un ping, un traceroute ou le sniffer : Ctrl+C\n'
+                         'À « --More-- » : Entrée = ligne suivante, Q = arrêter, '
+                         'autre touche = écran suivant',
               'windows': 'Interrompre une commande : Ctrl+C'}
 
 PC = {
@@ -188,7 +192,7 @@ MENUS = {
 
 ABOUT = ('Network LABS 2 – version {version}\n\n'
          'Un simulateur de réseau pour apprendre : routeurs et switches Cisco IOS, '
-         'PC Windows, trames suivies une par une.\n\n'
+         'pare-feu FortiGate, PC Windows, trames suivies une par une.\n\n'
          'Licence GPL-3.0 ou ultérieure.')
 
 BRAND = 'Network LABS'
@@ -197,7 +201,7 @@ TOOLS = {'select': 'Sélection', 'cable': 'Câble', 'realtime': 'Temps réel',
 BUTTONS = {'open': 'Ouvrir…', 'save': 'Enregistrer'}
 PALETTE = 'Équipements'
 MODEL_LABELS = {'cisco-2911': 'Routeur\nCisco 2911', 'cisco-csr1000v': 'Routeur\nCisco CSR1000V',
-                'cisco-2960': 'Switch\nCatalyst 2960',
+                'cisco-2960': 'Switch\nCatalyst 2960', 'fortigate-vm': 'Pare-feu\nFortiGate-VM',
                 'pc': 'PC', 'server': 'Serveur', 'internet': 'Internet'}
 NOTES_TAB = 'Consignes'
 INSPECTOR = {
@@ -207,7 +211,8 @@ INSPECTOR = {
     'console': 'Console', 'settings': 'Configuration', 'interfaces': 'INTERFACES',
     'up': 'actif', 'down': 'inactif', 'free': 'sans câble',
     'other': '1 autre port sans câble', 'others': '{count} autres ports sans câble',
-    'systems': {'ios': 'Cisco IOS', 'windows': 'Windows', 'none': 'Internet réel'},
+    'systems': {'ios': 'Cisco IOS', 'fortios': 'FortiOS', 'windows': 'Windows',
+                'none': 'Internet réel'},
 }
 SIMULATION_TAB = 'Simulation'
 

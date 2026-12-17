@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 3,
+ "version": 4,
  "notes": [
   "Trois routeurs qui apprennent leurs routes par OSPF (processus 1) : R1 et R2 sont dans l’area 0, R2 et R3 dans l’area 1 ; R2 est le routeur de bordure (ABR).",
   "Deux routeurs deviennent voisins (état FULL) en 40 secondes environ, et les routes suivent : attendez une bonne minute, puis depuis PC1 : ping 192.168.3.10 et tracert 192.168.3.10.",

@@ -1,8 +1,9 @@
 """The window of one device: its console, and a form for what beginners set first.
 
-An IOS device has its CLI (the console port) and a configuration form; a PC has its IP
-settings and a Command Prompt; the Internet node, its settings alone. Closing the window
-hides it: the console keeps its text, as a terminal left open on a real console cable.
+An IOS device has its CLI (the console port) and a configuration form; a FortiGate, its
+CLI; a PC has its IP settings and a Command Prompt; the Internet node, its settings alone.
+Closing the window hides it: the console keeps its text, as a terminal left open on a real
+console cable.
 """
 
 from __future__ import annotations
@@ -70,6 +71,11 @@ class DeviceWindow:
             self.tabs.add(self.console, text=TABS['cli'])
             self.tabs.add(self.form, text=TABS['config'])
             hint = ABORT_HINT['ios']
+        elif device.model.system == 'fortios':
+            self.console = Terminal(self.tabs, self.system.session(), look)
+            self.form = None
+            self.tabs.add(self.console, text=TABS['cli'])
+            hint = ABORT_HINT['fortios']
         elif device.kind == 'internet':
             self.console = None
             self.form = InternetForm(self.tabs, device, look, app.changed)
@@ -103,7 +109,8 @@ class DeviceWindow:
 
     def retitle(self) -> None:
         self.top.title(WINDOW_TITLE.format(name=self.device.name, model=self.device.model.label))
-        self.form.refresh()
+        if self.form is not None:
+            self.form.refresh()
 
     def poll(self) -> None:
         if self.console is not None:
@@ -116,7 +123,7 @@ class DeviceWindow:
 
     def _tab_changed(self, event=None) -> None:
         current = self.tabs.nametowidget(self.tabs.select())
-        if current is self.form:
+        if self.form is not None and current is self.form:
             self.form.refresh()
         elif self.terminal is not None:
             self.terminal.text.focus_set()

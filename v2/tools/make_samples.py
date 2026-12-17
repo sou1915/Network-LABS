@@ -25,6 +25,14 @@ def typed(project: Project, name: str, *lines: str) -> None:
     session.close()
 
 
+def forti(project: Project, name: str, *lines: str) -> None:
+    """LINES typed on a FortiGate's console, its admin password left as from the factory."""
+    session = project.systems[name].session(quiet=True)
+    for line in lines:
+        assert not session.execute(line).failed, line
+    session.close()
+
+
 def cable(project: Project, a: str, a_port: str, b: str, b_port: str) -> None:
     project.lab.plug(project.lab.port(a, a_port), project.lab.port(b, b_port))
 
@@ -272,6 +280,41 @@ def ospf() -> Project:
     return project
 
 
+def fortigate() -> Project:
+    project = Project()
+    project.notes = ('FGT1 protège le LAN 192.168.1.0/24 (port2). Sa politique 1 accepte ce qui '
+                     'va du LAN vers port1 et le traduit (NAT) avec l’adresse de port1, '
+                     '203.0.113.2 : R1 ne connaît pas le LAN, et répond quand même.\n'
+                     'Depuis PC1 : ping 10.2.2.10, puis tracert 10.2.2.10.\n'
+                     'Sur FGT1 (login admin, mot de passe vide : FortiOS en demande un nouveau) '
+                     ': get router info routing-table all, show firewall policy, puis après un '
+                     'ping : diagnose sys session list.\n'
+                     'Pour voir la politique décider : diagnose debug flow filter addr '
+                     '10.2.2.10, diagnose debug flow trace start 10, diagnose debug enable, '
+                     'et un ping depuis PC1.')
+    pc(project, 'PC1', (120, 300), '192.168.1.10/24', '192.168.1.99')
+    project.add('fortigate-vm', 'FGT1', (300, 150))
+    project.add('cisco-2911', 'R1', (520, 150))
+    pc(project, 'PC2', (700, 300), '10.2.2.10/24', '10.2.2.1')
+    cable(project, 'PC1', 'Ethernet', 'FGT1', 'port2')
+    cable(project, 'FGT1', 'port1', 'R1', 'GigabitEthernet0/0')
+    cable(project, 'R1', 'GigabitEthernet0/1', 'PC2', 'Ethernet')
+    typed(project, 'R1', 'hostname R1', 'interface GigabitEthernet0/0',
+          'ip address 203.0.113.1 255.255.255.0', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 10.2.2.1 255.255.255.0', 'no shutdown')
+    forti(project, 'FGT1', 'config system global', 'set hostname FGT1', 'end',
+          'config system interface', 'edit port1', 'set ip 203.0.113.2 255.255.255.0',
+          'set allowaccess ping https ssh', 'set role wan', 'next', 'edit port2',
+          'set ip 192.168.1.99 255.255.255.0', 'set allowaccess ping https ssh',
+          'set role lan', 'next', 'end',
+          'config router static', 'edit 1', 'set gateway 203.0.113.1', 'set device port1',
+          'next', 'end',
+          'config firewall policy', 'edit 1', 'set name "LAN-vers-WAN"', 'set srcintf port2',
+          'set dstintf port1', 'set srcaddr all', 'set dstaddr all', 'set action accept',
+          'set schedule always', 'set service ALL', 'set nat enable', 'next', 'end')
+    return project
+
+
 SAMPLES = {
     '01-deux-pc.netlab': two_pcs,
     '02-deux-reseaux.netlab': two_networks,
@@ -282,6 +325,7 @@ SAMPLES = {
     '07-vxlan.netlab': vxlan,
     '08-acl.netlab': acl,
     '09-ospf.netlab': ospf,
+    '10-fortigate.netlab': fortigate,
 }
 
 
