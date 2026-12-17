@@ -224,6 +224,15 @@ class ClockTest(WorkbenchCase):
         self.assertIsNone(panel.listening)
         self.assertEqual(panel.message.cget('text'), SIMULATION['off'])
 
+    def test_every_control_shows_whole(self):
+        """The capture button and every protocol fit in the panel, whatever the fonts."""
+        panel = self.app.simulation
+        room = int(self.app.side.cget('width')) - 2 * self.app.look.px(8)
+        self.assertGreaterEqual(room, self.app.look.px(400))
+        for row in panel.rows:
+            self.assertLessEqual(row.winfo_reqwidth(), room)
+        self.assertEqual(len(panel.rows[1].grid_slaves()), 1 + len(panel.filters))
+
     def test_the_list_saved_as_a_capture(self):
         self.app.open_sample(SAMPLES / '01-deux-pc.netlab')
         panel = self.app.simulation

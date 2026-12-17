@@ -99,8 +99,8 @@ class SimulationPanel(ttk.Frame):
         self.playing = None
         self.held = None  # a step waiting for the real Internet: the timer that looks again
         self._controls()
-        self.message = ttk.Label(self, text=SIMULATION['off'], wraplength=380, justify='left',
-                                 style='Muted.TLabel')
+        self.message = ttk.Label(self, text=SIMULATION['off'], justify='left',
+                                 wraplength=app.look.px(380), style='Muted.TLabel')
         self.message.grid(row=1, column=0, sticky='we', pady=(6, 4))
         self._log()
         self.columnconfigure(0, weight=1)
@@ -108,25 +108,34 @@ class SimulationPanel(ttk.Frame):
         self.rowconfigure(5, weight=1)
 
     def _controls(self) -> None:
+        """The buttons at their text's width, and the protocols on two rows: all of them fit
+        in the panel."""
         bar = ttk.Frame(self)
         bar.grid(row=0, column=0, sticky='we')
-        self.step_button = ttk.Button(bar, text=SIMULATION['step'], command=self.step)
-        self.step_button.pack(side='left')
-        self.play_button = ttk.Button(bar, text=SIMULATION['play'], command=self.toggle_play)
-        self.play_button.pack(side='left', padx=4)
-        ttk.Button(bar, text=SIMULATION['clear'], command=self.clear).pack(side='left')
-        ttk.Button(bar, text=SIMULATION['capture'], command=self.save_capture).pack(
-            side='left', padx=4)
         shown = ttk.Frame(self)
+        self.rows = (bar, shown)
+        self.step_button = ttk.Button(bar, text=SIMULATION['step'], command=self.step, width=0)
+        self.step_button.pack(side='left')
+        self.play_button = ttk.Button(bar, text=SIMULATION['play'], command=self.toggle_play,
+                                      width=0)
+        self.play_button.pack(side='left', padx=4)
+        ttk.Button(bar, text=SIMULATION['clear'], command=self.clear, width=0).pack(side='left')
+        ttk.Button(bar, text=SIMULATION['capture'], command=self.save_capture, width=0).pack(
+            side='left', padx=4)
         shown.grid(row=3, column=0, sticky='we', pady=(6, 0))
-        ttk.Label(shown, text=SIMULATION['show']).pack(side='left')
+        ttk.Label(shown, text=SIMULATION['show']).grid(row=0, column=0, sticky='w')
         self.filters = {}
-        for name in SHOWN:
+        for number, name in enumerate(SHOWN):
             variable = tk.BooleanVar(self, True)
-            ttk.Checkbutton(shown, text=name, variable=variable,
-                            command=self._refill).pack(side='left', padx=(6, 0))
+            ttk.Checkbutton(shown, text=name, variable=variable, command=self._refill).grid(
+                row=number // 4, column=1 + number % 4, sticky='w', padx=(6, 0))
             self.filters[name] = variable
         self._enable(False)
+
+    def least_width(self) -> int:
+        """The panel's width with all its buttons and protocols whole, padding included."""
+        self.update_idletasks()
+        return max(row.winfo_reqwidth() for row in self.rows) + 2 * self.app.look.px(8)
 
     def _log(self) -> None:
         look = self.app.look

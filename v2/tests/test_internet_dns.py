@@ -23,7 +23,8 @@ NAT = ('enable', 'configure terminal', 'ip route 0.0.0.0 0.0.0.0 203.0.113.1',
 
 
 class LocalDns:
-    """A DNS server on 127.0.0.1 that answers A and PTR questions from ZONE (name: address)."""
+    """A DNS server on 127.0.0.1 that answers A and PTR questions from ZONE (name: address); a
+    name it knows has no other record (NOERROR, no answer), one it does not know is NXDOMAIN."""
 
     def __init__(self, zone: dict[str, str]) -> None:
         self.zone = zone
@@ -54,7 +55,8 @@ class LocalDns:
             address = str(reversed_address(question.name))
             answers = [Record(question.name, PTR, 60, name)
                        for name, value in self.zone.items() if value == address]
-        flags = RESPONSE | RECURSION_DESIRED | RECURSION_AVAILABLE | (0 if answers else 3)
+        known = question.name.lower() in self.zone or answers  # else: no such name
+        flags = RESPONSE | RECURSION_DESIRED | RECURSION_AVAILABLE | (0 if known else 3)
         return Dns(message.ident, flags, message.questions, tuple(answers))
 
     def close(self) -> None:
