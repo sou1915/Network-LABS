@@ -18,7 +18,7 @@ from ..devices.catalogue import MODELS
 from ..engine.scheduler import SECOND
 from ..lab import LabError
 from ..project import SUFFIX, Project, ProjectError, load
-from . import theme
+from . import preferences, theme
 from .canvas import Schema
 from .device_window import DeviceWindow
 from .header import Header, menus
@@ -38,7 +38,8 @@ class App:
 
     def __init__(self, root: tk.Tk, project: Project | None = None, running: bool = True):
         self.root = root
-        self.look = theme.Theme(root)
+        chosen = preferences.load().get('theme')
+        self.look = theme.Theme(root, chosen if chosen in theme.PALETTES else 'light')
         self.project = project or Project()
         self.path: str | None = None
         self.name = UNTITLED
@@ -62,7 +63,8 @@ class App:
     # ---- building the window ----
 
     def _header(self) -> None:
-        Header(self.root, self).grid(row=0, column=0, sticky='we')
+        self.header = Header(self.root, self)
+        self.header.grid(row=0, column=0, sticky='we')
         tk.Frame(self.root, background=theme.BORDER, height=1).grid(row=1, column=0,
                                                                     sticky='we')
 
@@ -78,7 +80,8 @@ class App:
         self.side = ttk.Notebook(side.body)
         self.side.pack(fill='both', expand=True)
         self.notes = tk.Text(self.side, wrap='word', font=look.font, background=theme.PANEL,
-                             foreground=theme.TEXT, borderwidth=0, highlightthickness=0,
+                             foreground=theme.TEXT, insertbackground=theme.TEXT,
+                             borderwidth=0, highlightthickness=0,
                              padx=look.px(12), pady=look.px(10), spacing1=look.px(3),
                              spacing3=look.px(3), undo=True)
         self.inspector = Inspector(self.side, self)

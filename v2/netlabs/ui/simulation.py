@@ -57,7 +57,7 @@ class Envelopes:
         colour = theme.PROTOCOLS.get(protocol_of(hop), theme.ACCENT)
         width, height = look.px(9), look.px(6)
         item = self.canvas.create_rectangle(x0 - width, y0 - height, x0 + width, y0 + height,
-                                            fill=colour, outline='#ffffff', width=look.px(1),
+                                            fill=colour, outline=theme.CANVAS, width=look.px(1),
                                             tags=('packet',))
         self.flying.append((item, x0, y0, x1, y1))
         self.started = time.monotonic()

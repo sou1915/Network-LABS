@@ -43,8 +43,8 @@ class InternetForm(ttk.Frame):
         ttk.Label(self, text=INTERNET['router'], style='Heading.TLabel').grid(
             row=8, column=0, columnspan=2, sticky='w', pady=(12, 2))
         self.commands = tk.Text(self, height=13, width=60, font=look.mono, wrap='none',
-                                background=theme.PANEL, borderwidth=1, relief='solid',
-                                padx=8, pady=6)
+                                foreground=theme.TEXT, insertbackground=theme.TEXT,
+                                padx=8, pady=6, **theme.FIELD)
         self.commands.grid(row=9, column=0, columnspan=2, sticky='nsew')
         self.columnconfigure(1, weight=1)
         self.rowconfigure(9, weight=1)

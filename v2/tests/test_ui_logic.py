@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import struct
+import tempfile
 import unittest
 import zlib
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
+from unittest import mock
 
 from helpers import cable, pc, two_lans
 
@@ -17,7 +20,7 @@ from netlabs.lab import Lab
 from netlabs.net import pcap, wire
 from netlabs.net.mac import Mac
 from netlabs.net.packets import protocol_name
-from netlabs.ui import art, explain, icons
+from netlabs.ui import art, explain, icons, preferences
 from netlabs.ui.pc_settings import FormError, classful_mask, read_settings
 
 # What each decision carries, as the engine sends it.
@@ -278,6 +281,22 @@ class PictureTest(unittest.TestCase):
     def test_every_model_has_a_picture(self):
         for model in MODELS.values():
             self.assertIn(art.picture_of(model), art.PICTURES)
+
+
+class PreferencesTest(unittest.TestCase):
+
+    def test_preferences(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'deep' / 'settings.json'
+            with mock.patch.dict(os.environ, {'NETLABS_SETTINGS': str(target)}):
+                self.assertEqual(preferences.load(), {})
+                preferences.save(theme='dark')
+                preferences.save(other=1)
+                self.assertEqual(preferences.load(), {'theme': 'dark', 'other': 1})
+                target.write_text('[not, json', encoding='utf-8')
+                self.assertEqual(preferences.load(), {})
+        with mock.patch.dict(os.environ, {'NETLABS_SETTINGS': ''}):
+            self.assertEqual(preferences.path().name, 'settings.json')
 
 
 class PcSettingsTest(unittest.TestCase):

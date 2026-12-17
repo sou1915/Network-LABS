@@ -185,7 +185,7 @@ class Schema:
             radius = look.px(4.5)
             colour = theme.UP if port.is_up else theme.DOWN
             dot = canvas.create_oval(lx - radius, ly - radius, lx + radius, ly + radius,
-                                     fill=colour, outline=theme.PANEL, width=look.px(1.5),
+                                     fill=colour, outline=theme.CANVAS, width=look.px(1.5),
                                      tags=('schema',))
             self.items[dot] = ('link', link)
             if labels:

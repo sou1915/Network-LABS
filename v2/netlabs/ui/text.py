@@ -179,6 +179,7 @@ MENUS = {
     'save_as': 'Enregistrer sous…',
     'quit': 'Quitter',
     'view': 'Affichage',
+    'dark': 'Thème sombre',
     'ports': 'Noms des ports',
     'addresses': 'Adresses IP des PC',
     'help': 'Aide',

@@ -5,6 +5,8 @@ Each is drawn in a box of 110 x 90 units (the logo: 40 x 40), see icons.py."""
 
 from __future__ import annotations
 
+import math
+
 from .icons import (Gradient, Picture, arc, dashes, ellipse, rotate, rounded, stroke,
                     transform)
 
@@ -130,6 +132,27 @@ def _logo() -> list:
     ]
 
 
+def _moon() -> list:
+    """The theme button in the light theme: a crescent, two circles apart."""
+    phi, d, r1, r2 = -45, 5, 7.5, 6  # where the cut-out circle sits, its distance, the radii
+    cx, cy = 10 + d * math.cos(math.radians(phi)), 10 + d * math.sin(math.radians(phi))
+    alpha = math.degrees(math.acos((d * d + r1 * r1 - r2 * r2) / (2 * d * r1)))
+    beta = math.degrees(math.acos((d * d + r2 * r2 - r1 * r1) / (2 * d * r2)))
+    outside = arc(10, 10, r1, r1, phi + alpha, phi + 360 - alpha, 40)
+    inside = arc(cx, cy, r2, r2, phi + 180 + beta, phi + 180 - beta, 24)
+    return [(outside + inside, '#566780')]
+
+
+def _sun() -> list:
+    """The theme button in the dark theme: a disc and eight rays."""
+    rays = []
+    for step in range(8):
+        angle = math.radians(step * 45)
+        cos, sin = math.cos(angle), math.sin(angle)
+        rays += stroke([(10 + 6.4 * cos, 10 + 6.4 * sin), (10 + 8.6 * cos, 10 + 8.6 * sin)], 1.7)
+    return [(ellipse(10, 10, 4.2, 4.2), '#f5c242'), (rays, '#f5c242')]
+
+
 PICTURES = {
     'router': Picture((110, 90), _router()),
     'switch': Picture((110, 90), _switch()),
@@ -137,6 +160,8 @@ PICTURES = {
     'server': Picture((110, 90), _server()),
     'internet': Picture((110, 90), _cloud()),
     'logo': Picture((40, 40), _logo()),
+    'moon': Picture((20, 20), _moon()),
+    'sun': Picture((20, 20), _sun()),
 }
 
 

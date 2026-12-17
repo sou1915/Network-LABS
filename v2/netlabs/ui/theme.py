@@ -1,5 +1,5 @@
-"""Colours, fonts and sizes of the workbench: the Studio's light look (fusion/studio), white
-cards with round corners on a pale blue-grey page, mint for what is chosen."""
+"""Colours, fonts and sizes of the workbench: the Studio's look (fusion/studio), cards with
+round corners on the page, mint for what is chosen, in its light or its dark colours."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from tkinter import ttk
 
 from .icons import rounded
 
+# The Studio's light colours (studio.css, :root.light); use() swaps in the dark ones.
 BACKGROUND = '#ecf1fa'  # the page, between the cards
 PANEL = '#ffffff'  # a card
 DIM = '#f0f4fa'  # a button, a field
@@ -29,11 +30,22 @@ UP = '#12b886'
 DOWN = '#d6455d'
 ERROR = '#b62c4f'
 SUCCESS = '#00765f'
-FIELD = {'background': CANVAS, 'borderwidth': 0, 'relief': 'flat', 'highlightthickness': 1,
-         'highlightbackground': BORDER, 'highlightcolor': BORDER}  # a tk.Text on a card
 PROTOCOLS = {'ARP': '#d99a00', 'DHCP': '#c2185b', 'DNS': '#6d4c41', 'ICMP': '#7c4dff',
              'OSPF': '#ef6c00', 'UDP': '#00897b', 'VXLAN': '#1565c0'}
 DROPPED = '#d6455d'
+
+NAMES = ('BACKGROUND', 'PANEL', 'DIM', 'CANVAS', 'DOT', 'TEXT', 'MUTED', 'BORDER', 'ACCENT',
+         'TINT', 'MINT', 'BLUE', 'GLOW', 'CABLE', 'UP', 'DOWN', 'ERROR', 'SUCCESS', 'DROPPED')
+LIGHT = {name: globals()[name] for name in NAMES} | {'PROTOCOLS': PROTOCOLS}
+# The Studio's dark colours (studio.css, :root), and protocols bright enough to read on them
+DARK = {'BACKGROUND': '#0b101c', 'PANEL': '#131c2d', 'DIM': '#1b263a', 'CANVAS': '#0e1626',
+        'DOT': '#283450', 'TEXT': '#f0f5ff', 'MUTED': '#9aaac1', 'BORDER': '#28354b',
+        'ACCENT': '#5ce6c2', 'TINT': '#153433', 'MINT': '#62f0cb', 'BLUE': '#678aff',
+        'GLOW': '#202e51', 'CABLE': '#3fc9a5', 'UP': '#2fd89b', 'DOWN': '#ff7a8c',
+        'ERROR': '#ff8796', 'SUCCESS': '#5ce6c2', 'DROPPED': '#ff7a8c',
+        'PROTOCOLS': {'ARP': '#f2c14e', 'DHCP': '#f06292', 'DNS': '#c9ab9f', 'ICMP': '#b49cff',
+                      'OSPF': '#ffa057', 'UDP': '#4fd1c1', 'VXLAN': '#6fb3ff'}}
+PALETTES = {'light': LIGHT, 'dark': DARK}
 
 # A console: white on black, as PuTTY or Windows Terminal show it.
 CONSOLE = {'ios': ('#111417', '#e6e6e6'), 'windows': ('#0c0c0c', '#cccccc')}
@@ -41,6 +53,66 @@ MONOSPACE = ('Cascadia Mono', 'Consolas', 'Menlo', 'JetBrains Mono', 'DejaVu San
              'Liberation Mono', 'Courier New')
 SANS = ('Inter', 'Segoe UI Variable Text', 'Segoe UI', 'SF Pro Text', 'Helvetica Neue',
         'Cantarell', 'Noto Sans', 'DejaVu Sans')
+
+
+def _field() -> dict:
+    """A tk.Text on a card."""
+    return {'background': CANVAS, 'borderwidth': 0, 'relief': 'flat', 'highlightthickness': 1,
+            'highlightbackground': BORDER, 'highlightcolor': BORDER}
+
+
+FIELD = _field()
+
+
+def use(name: str) -> None:
+    """Draw from now on with the colours of palette NAME, 'light' or 'dark'."""
+    global FIELD, SELECTED
+    globals().update(PALETTES[name])
+    SELECTED = GLOW
+    FIELD = _field()
+
+
+def _colours(palette: dict) -> list[str]:
+    """Every colour of PALETTE, in the same order whatever the palette."""
+    protocols = palette['PROTOCOLS']
+    return [palette[name] for name in NAMES] + [protocols[name] for name in sorted(protocols)]
+
+
+def translation(old: str, new: str) -> dict[str, str]:
+    """Each colour of palette OLD, in lower case, to its place in palette NEW."""
+    return {a.lower(): b for a, b in zip(_colours(PALETTES[old]), _colours(PALETTES[new]))}
+
+
+OPTIONS = ('background', 'foreground', 'highlightbackground', 'highlightcolor',
+           'insertbackground', 'selectbackground', 'selectforeground', 'activebackground',
+           'activeforeground', 'selectcolor', 'disabledforeground')
+
+
+def recolour(widget: tk.Misc, colours: dict[str, str]) -> None:
+    """Give WIDGET and everything in it, their text tags and drawings included, the colour
+    that COLOURS maps each of their colours to (styled ttk parts follow their style)."""
+    keys = widget.keys()
+    changes = {option: colours[value] for option in OPTIONS if option in keys
+               and (value := str(widget.cget(option)).lower()) in colours}
+    if changes:
+        widget.configure(**changes)
+    if isinstance(widget, tk.Text):
+        for tag in widget.tag_names():
+            changes = {option: colours[value] for option in ('foreground', 'background')
+                       if (value := str(widget.tag_cget(tag, option)).lower()) in colours}
+            if changes:
+                widget.tag_configure(tag, **changes)
+    elif isinstance(widget, tk.Canvas):
+        for item in widget.find_all():
+            for option in ('fill', 'outline'):
+                try:
+                    value = str(widget.itemcget(item, option)).lower()
+                except tk.TclError:
+                    continue  # a line has no outline, a picture neither
+                if value in colours:
+                    widget.itemconfigure(item, **{option: colours[value]})
+    for child in widget.winfo_children():
+        recolour(child, colours)
 
 
 def make_dpi_aware() -> None:
@@ -58,7 +130,9 @@ def make_dpi_aware() -> None:
 class Theme:
     """What every widget of the workbench draws with, made once per Tk root."""
 
-    def __init__(self, root: tk.Misc) -> None:
+    def __init__(self, root: tk.Misc, name: str = 'light') -> None:
+        use(name)
+        self.name = name  # the palette: 'light' or 'dark'
         # canvas drawings are in pixels at 96 dpi; a denser screen draws them bigger
         self.scale = max(1.0, root.winfo_fpixels('1i') / 96)
         families = set(tkfont.families(root))
@@ -74,6 +148,16 @@ class Theme:
         self.mono = (mono, size + 1)
         self.mono_small = (mono, max(size - 1, 7))
         self._style(root)
+
+    def switch(self, root: tk.Misc, name: str) -> None:
+        """Draw everything in palette NAME from now on, what is already shown included."""
+        if name == self.name:
+            return
+        colours = translation(self.name, name)
+        use(name)
+        self.name = name
+        self._style(root)
+        recolour(root, colours)
 
     def px(self, value: float) -> int:
         """VALUE drawing pixels at 96 dpi, in screen pixels."""
@@ -114,7 +198,7 @@ class Theme:
                         gripcount=0, **_edges(DIM))
         style.map('TScrollbar', background=[('active', BORDER)],
                   bordercolor=[('active', BORDER)], arrowcolor=[('active', BLUE)])
-        self._menus(root)
+        self._defaults(root)
         style.configure('Page.TPanedwindow', background=BACKGROUND)
         style.configure('Sash', sashthickness=self.px(12), gripcount=0, background=BACKGROUND,
                         **_edges(BACKGROUND))
@@ -126,6 +210,7 @@ class Theme:
                   bordercolor=[('active', BLUE)], background=[('pressed', GLOW)])
         for name in ('Small.TButton', 'Small.Accent.TButton'):
             style.configure(name, font=self.font, padding=(self.px(9), self.px(4)))
+        style.configure('Icon.TButton', padding=(self.px(9), self.px(7)))
         style.configure('Accent.TButton', background=MINT, foreground='#092828',
                         **_edges(MINT))
         style.map('Accent.TButton', background=[('disabled', DIM), ('active', '#8fffe0')],
@@ -140,7 +225,9 @@ class Theme:
                         padding=(self.px(14), self.px(7)), **_edges(PANEL))
         style.map('Pill.Toolbutton', background=[('selected', TINT), ('active', DIM)],
                   foreground=[('selected', ACCENT), ('active', BLUE)],
-                  bordercolor=[('selected', TINT), ('active', DIM)])
+                  bordercolor=[('selected', TINT), ('active', DIM)],
+                  lightcolor=[('selected', TINT), ('active', DIM)],
+                  darkcolor=[('selected', TINT), ('active', DIM)])
         style.configure('Chip.Toolbutton', background=DIM, foreground=MUTED, font=self.small,
                         padding=(self.px(8), self.px(3)), anchor='center', **_edges(DIM))
         style.map('Chip.Toolbutton', background=[('selected', TINT), ('active', GLOW)],
@@ -152,14 +239,19 @@ class Theme:
             style.map(name, background=[('active', PANEL)], indicatorbackground=[
                 ('selected', ACCENT), ('active', DIM)], indicatorforeground=[('selected', PANEL)])
 
-    def _menus(self, root: tk.Misc) -> None:
-        """Menus drawn by Tk (the menu bar too, except on Windows and macOS) in the page's
-        colours."""
+    def _defaults(self, root: tk.Misc) -> None:
+        """Tk's own menus (the menu bar too, except on Windows and macOS) and lists, made
+        from now on, in the page's colours."""
         for option, value in (('background', PANEL), ('foreground', TEXT),
                               ('activeBackground', TINT), ('activeForeground', ACCENT),
                               ('selectColor', ACCENT), ('relief', 'flat'),
                               ('activeBorderWidth', 0), ('borderWidth', self.px(1))):
             root.option_add(f'*Menu.{option}', value)
+        for option, value in (('background', PANEL), ('foreground', TEXT),
+                              ('selectBackground', GLOW), ('selectForeground', TEXT),
+                              ('highlightBackground', BORDER), ('highlightColor', BLUE),
+                              ('highlightThickness', 1), ('borderWidth', 0)):
+            root.option_add(f'*Listbox.{option}', value)
 
     def _tabs(self, style: ttk.Style) -> None:
         style.configure('TNotebook', background=PANEL, borderwidth=0,

@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from ..vendors.ios.session import IosSession
+from . import theme
 from .text import IOS
 
 
@@ -66,7 +67,7 @@ class IosForm(ttk.Frame):
         self.look = look
         # the parts are listed on the left, as in Packet Tracer; the chosen one shows
         self.menu = tk.Listbox(self, width=20, exportselection=False, activestyle='none',
-                               font=look.font, borderwidth=1, relief='solid')
+                               font=look.font)
         self.menu.grid(row=0, column=0, rowspan=3, sticky='ns', padx=(0, 10))
         self.menu.bind('<<ListboxSelect>>', lambda event: self.show())
         self.content = ttk.Frame(self)
@@ -74,8 +75,7 @@ class IosForm(ttk.Frame):
         ttk.Label(self, text=IOS['commands'], style='Heading.TLabel').grid(
             row=1, column=1, sticky='w', pady=(8, 2))
         self.transcript = tk.Text(self, width=60, height=9, font=look.mono, wrap='char',
-                                  background='#ffffff', borderwidth=1, relief='solid',
-                                  state='disabled')
+                                  foreground=theme.TEXT, state='disabled', **theme.FIELD)
         self.transcript.grid(row=2, column=1, sticky='nsew')
         self.columnconfigure(1, weight=1)
         self.rowconfigure(0, weight=1)

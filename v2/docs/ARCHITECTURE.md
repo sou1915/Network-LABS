@@ -120,8 +120,12 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   `ui/header.py`) : un bandeau avec le mode (temps réel ou simulation), puis
   trois cartes, la palette, le schéma, et à droite les consignes, l'équipement
   choisi (`ui/inspector.py` : ses interfaces, leur câble et leurs adresses) et
-  le mode simulation. Un double-clic ouvre la fenêtre d'un équipement : sa console
-  (`ui/terminal.py`, la CLI IOS ou l'invite de commandes) et un formulaire. Sur
+  le mode simulation. Elle est claire ou sombre, avec les deux jeux de couleurs du
+  Studio : le bouton lune/soleil du bandeau (ou Affichage → Thème sombre) change
+  tout ce qui est ouvert, et le choix est gardé pour la fois suivante dans un
+  petit fichier de réglages (`ui/preferences.py`). Un double-clic ouvre la fenêtre
+  d'un équipement : sa console (`ui/terminal.py`, la CLI IOS ou l'invite de
+  commandes) et un formulaire. Sur
   IOS, une longue sortie s'arrête à « --More-- » (`ui/pager.py`), la longueur
   de l'écran venant de la session (`terminal length`).
 - Le formulaire IOS ne change pas l'équipement lui-même : il tape des commandes

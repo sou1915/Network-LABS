@@ -1,5 +1,5 @@
 """The top of the workbench: its menus, then a band with the logo and name, real time or
-simulation in the middle, and the project's file on the right."""
+simulation in the middle, and on the right the theme (light or dark) and the project's file."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 from tkinter import ttk
 
 from ..project import SUFFIX
-from . import icons, theme
+from . import icons, preferences, theme
 from .text import BRAND, BUTTONS, MENUS, TOOLS
 
 SAMPLES = Path(__file__).resolve().parents[1] / 'samples'
@@ -40,6 +40,10 @@ def menus(app) -> tk.Menu:
     root.bind(f'<{key}-q>', lambda event: app.quit())
     bar.add_cascade(label=MENUS['file'], menu=files)
     view = tk.Menu(bar, tearoff=0)
+    app.dark = tk.BooleanVar(root, app.look.name == 'dark')
+    view.add_checkbutton(label=MENUS['dark'], variable=app.dark,
+                         command=lambda: choose_theme(app))
+    view.add_separator()
     bar.add_cascade(label=MENUS['view'], menu=view)
     helps = tk.Menu(bar, tearoff=0)
     helps.add_command(label=MENUS['about'], command=app.about)
@@ -48,14 +52,25 @@ def menus(app) -> tk.Menu:
     return view
 
 
+def choose_theme(app) -> None:
+    """Draw APP in the theme its View menu shows (dark or not), and remember it."""
+    name = 'dark' if app.dark.get() else 'light'
+    app.look.switch(app.root, name)
+    app.header.show_theme()
+    app.schema.redraw()
+    preferences.save(theme=name)
+
+
 class Header(tk.Frame):
     def __init__(self, parent, app) -> None:
         look = app.look
         super().__init__(parent, background=theme.PANEL, height=look.px(64))
         self.grid_propagate(False)
         self.columnconfigure(1, weight=1)
-        data = base64.b64encode(icons.png('logo', look.px(30)))
-        self.logo = tk.PhotoImage(master=self, data=data)
+        self.app = app
+        self.logo, self.moon, self.sun = (
+            tk.PhotoImage(master=self, data=base64.b64encode(icons.png(name, look.px(size))))
+            for name, size in (('logo', 30), ('moon', 18), ('sun', 18)))
         brand = ttk.Frame(self)
         brand.grid(row=0, column=0, sticky='w', padx=(look.px(20), 0))
         ttk.Label(brand, image=self.logo).pack(side='left', padx=(0, look.px(10)))
@@ -70,7 +85,18 @@ class Header(tk.Frame):
                 side='left', padx=look.px(3))
         files = ttk.Frame(self)
         files.grid(row=0, column=2, sticky='e', padx=(0, look.px(20)))
+        self.theme_button = ttk.Button(files, style='Icon.TButton', command=self._flip)
+        self.theme_button.pack(side='left', padx=(0, look.px(8)))
+        self.show_theme()
         ttk.Button(files, text=BUTTONS['open'], command=app.open).pack(side='left')
         ttk.Button(files, text=BUTTONS['save'], command=app.save,
                    style='Accent.TButton').pack(side='left', padx=(look.px(8), 0))
         self.rowconfigure(0, weight=1)
+
+    def show_theme(self) -> None:
+        """The button shows where it leads: the moon in the light theme, the sun in the dark."""
+        self.theme_button.configure(image=self.sun if self.app.look.name == 'dark' else self.moon)
+
+    def _flip(self) -> None:
+        self.app.dark.set(not self.app.dark.get())
+        choose_theme(self.app)
