@@ -33,7 +33,7 @@ lab       un laboratoire : équipements, câbles, horloge, enregistrement
   |
 devices   switch, routeur, PC, nuage Internet : la vraie logique de chaque équipement
   |
-world     le vrai Internet : de vraies sondes (ping, traceroute) depuis cet ordinateur
+world     le vrai Internet : de vraies sondes (ping, traceroute) et de vrais datagrammes UDP
   |
 engine    horloge à événements, ports, câbles
   |
@@ -84,7 +84,14 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   reste au paquet ; la réponse (écho, TTL dépassé, injoignable) revient dans le
   labo au temps réel qu'elle a mis. Les sondes partent chacune dans un fil ;
   l'horloge, avant d'avancer, attend en temps réel les réponses qui peuvent
-  encore arriver avant son prochain événement (`Scheduler.outside`).
+  encore arriver avant son prochain événement (`Scheduler.outside`). Un autre
+  datagramme UDP (une question DNS) part d'un socket UDP ordinaire, un par flux
+  (`world/datagrams.py`) ; ce qui revient entre dans le labo de la même façon.
+- Les noms : `devices/resolver.py` pose une question DNS (`net/dns.py`) depuis
+  un port UDP de l'équipement et la repose quand rien ne revient à temps.
+  Chaque système l'utilise à sa façon : le client DNS de Windows et `nslookup`
+  (`vendors/windows/names.py`, `nslookup.py`), IOS avec sa table `ip host` et
+  « Translating… » (`vendors/ios/dns_lookup.py`).
 - **Temps réel** : l'horloge suit la montre. **Simulation** : l'élève avance
   événement par événement. C'est le même moteur. En simulation, « Suivant »
   n'attend pas le vrai Internet : il revient voir toutes les 50 ms, sans

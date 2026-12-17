@@ -172,13 +172,13 @@ class WindowTest(unittest.TestCase):
         cmd = Cmd(lab_with_two_lans(), 'PC1', 'en')
         self.assertTrue(cmd.type('netstat -an').startswith('Network LABS : « netstat »'))
         self.assertTrue(cmd.type('ping').startswith('Network LABS : tapez ping suivi'))
-        self.assertIn('résolution de noms', cmd.type('ping PC2'))
+        self.assertIn('LLMNR et NetBIOS', cmd.type('ping PC2'))  # no dot, no DNS suffix
         self.assertIn('n’est pas une adresse IPv4', cmd.type('ping 192.168.1.300'))
         self.assertIn('l’option -n va de 1 à 4294967295', cmd.type('ping -n 0 192.168.1.1'))
         self.assertIn('« ipconfig /release »', cmd.type('ipconfig /flushdns'))
         self.assertEqual(cmd.type('help'), 'Network LABS : commandes simulées sur ce PC : '
                          'arp -a, cls, exit, hostname, ipconfig [/all | /renew | /release], '
-                         'ping, tracert, ver.\n')
+                         'nslookup nom [serveur], ping, tracert, ver.\n')
 
     def test_small_commands(self):
         cmd = Cmd(lab_with_two_lans(), 'PC1')

@@ -15,8 +15,9 @@ from __future__ import annotations
 import struct
 from ipaddress import IPv4Address
 
-from . import wire_dhcp, wire_ospf
+from . import wire_dhcp, wire_dns, wire_ospf
 from .dhcp import Dhcp
+from .dns import DNS_PORT, Dns
 from .mac import Mac
 from .ospf import PROTO_OSPF, Ospf
 from .ospf import internet_checksum as checksum
@@ -133,16 +134,7 @@ def _adjusted(value: int, old: bytes, new: bytes) -> int:
 
 
 def _udp(udp: Udp, src: IPv4Address, dst: IPv4Address) -> bytes:
-    payload = udp.payload
-    if isinstance(payload, Raw):
-        data = payload.data
-    elif isinstance(payload, Dhcp):
-        data = wire_dhcp.encode(payload)
-    elif isinstance(payload, Vxlan):
-        data = struct.pack('!B3xI', VXLAN_FLAGS, payload.vni << 8) + _ethernet(payload.frame)
-    else:
-        data = b''
-    data = data.ljust(udp.data, b'\0')
+    data = udp_data(udp)
     length = 8 + len(data)
     message = struct.pack('!HHHH', udp.sport, udp.dport, length, 0) + data
     if _carries_checksum(udp):
@@ -150,6 +142,22 @@ def _udp(udp: Udp, src: IPv4Address, dst: IPv4Address) -> bytes:
         value = checksum(pseudo + message) or 0xFFFF  # zero means none (RFC 768)
         message = message[:6] + struct.pack('!H', value) + message[8:]
     return message
+
+
+def udp_data(udp: Udp) -> bytes:
+    """What a datagram carries, as bytes (what a real socket sends)."""
+    payload = udp.payload
+    if isinstance(payload, Raw):
+        data = payload.data
+    elif isinstance(payload, Dhcp):
+        data = wire_dhcp.encode(payload)
+    elif isinstance(payload, Dns):
+        data = payload.pack()
+    elif isinstance(payload, Vxlan):
+        data = struct.pack('!B3xI', VXLAN_FLAGS, payload.vni << 8) + _ethernet(payload.frame)
+    else:
+        data = b''
+    return data.ljust(udp.data, b'\0')
 
 
 def _carries_checksum(udp: Udp) -> bool:
@@ -291,13 +299,14 @@ def _udp_in(body: bytes, src: IPv4Address, dst: IPv4Address) -> Udp | None:
         if checksum(pseudo + body):
             return None
     data = body[8:]
-    payload = _udp_payload(sport, dport, data)
+    payload = udp_payload(sport, dport, data)
     udp = Udp(sport, dport, len(data), payload)
     return udp if _carries_checksum(udp) == bool(value) else Udp(sport, dport, len(data),
                                                                  payload, bool(value))
 
 
-def _udp_payload(sport: int, dport: int, data: bytes):
+def udp_payload(sport: int, dport: int, data: bytes):
+    """What a datagram's DATA is to the lab: a message it reads, Raw bytes, or None."""
     if not data:
         return None
     message = None
@@ -305,6 +314,8 @@ def _udp_payload(sport: int, dport: int, data: bytes):
         message = wire_dhcp.decode(data)
     elif dport == VXLAN_PORT:
         message = _vxlan_in(data)
+    elif DNS_PORT in (sport, dport):
+        message = wire_dns.decode(data)
     return Raw(data) if message is None else message
 
 

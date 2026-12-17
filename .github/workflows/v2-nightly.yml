@@ -1,0 +1,31 @@
+name: Network LABS 2 - real Internet
+# Every night, the v2 tests that ask the real Internet (tests/test_real_dns.py): DNS questions to
+# 8.8.8.8 from a lab PC and a lab router, through the lab's Internet node and a real socket of the
+# runner. Pushes leave them out, as the Internet may be down then; a pull request that changes
+# them runs them once.
+on:
+  schedule:
+    - cron: '43 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/v2-nightly.yml
+      - v2/tests/test_real_dns.py
+permissions:
+  contents: read
+jobs:
+  real-dns:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: DNS questions to the real 8.8.8.8
+        env:
+          NETLABS_REAL_INTERNET: required
+        run: python -m unittest discover -s tests -p test_real_dns.py -v

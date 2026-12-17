@@ -43,8 +43,7 @@ def config_text(system) -> str:
     lines += ['!', f'hostname {device.hostname}', '!']
     lines += _section(_enable(settings))
     lines += _dhcp(device)
-    if not settings.domain_lookup:
-        lines += ['no ip domain lookup', '!']
+    lines += _section(_names(settings))
     if system.xe:
         lines += xe.bridge_domains(device)
     for block in _interfaces(system):
@@ -61,6 +60,18 @@ def config_text(system) -> str:
 
 def _section(lines: list[str]) -> list[str]:
     return lines + ['!'] if lines else []
+
+
+def _names(settings) -> list[str]:
+    """How the device finds names, in IOS's order: lookups off, the default domain, the host
+    table, the name servers."""
+    lines = [] if settings.domain_lookup else ['no ip domain lookup']
+    if settings.domain_name is not None:
+        lines.append(f'ip domain name {settings.domain_name}')
+    for name, addresses in settings.hosts.items():
+        lines.append(f'ip host {name} ' + ' '.join(map(str, addresses)))
+    lines += [f'ip name-server {server}' for server in settings.name_servers]
+    return lines
 
 
 def _enable(settings) -> list[str]:

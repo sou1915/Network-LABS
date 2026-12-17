@@ -9,6 +9,8 @@ import threading
 from dataclasses import dataclass
 from ipaddress import IPv4Address
 
+from .datagrams import Datagrams
+
 REPLY = 'reply'  # the destination answered the echo request
 EXCEEDED = 'ttl-exceeded'  # a router on the way: time exceeded in transit
 UNREACHABLE = 'unreachable'  # a router or the destination: destination unreachable
@@ -86,12 +88,16 @@ def best() -> Prober:
 
 class World:
     """Runs probes, one thread each; their answers wait in `answers`, as (key, Answer), until
-    the lab takes them. THREADS False runs each probe at once (tests use a fake prober)."""
+    the lab takes them. THREADS False runs each probe at once (tests use a fake prober).
+    Real datagrams (`datagrams`) put what comes back in the same queue; REDIRECT sends those
+    for an (address, port) elsewhere (the tests' own DNS server on this computer)."""
 
-    def __init__(self, prober: Prober | None = None, threads: bool = True) -> None:
+    def __init__(self, prober: Prober | None = None, threads: bool = True,
+                 redirect: dict | None = None) -> None:
         self._prober = prober
         self.threads = threads
         self.answers: queue.Queue = queue.Queue()
+        self.datagrams = Datagrams(self.answers, redirect)  # real UDP (DNS...)
         self._lock = threading.Lock()
         self._missing: tuple[str | None] | None = None
         self.flying = 0

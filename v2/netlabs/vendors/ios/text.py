@@ -18,6 +18,9 @@ LAB_TEXTS = {
     'dhcp_mask': 'ce labo ne prend pas « {mask} » comme masque ; la réponse du vrai routeur '
                  'n’est pas connue.',
     'hostname': 'ce labo ne résout pas les noms (« {name} ») : tapez une adresse IP.',
+    'telnet': 'ce labo ne simule pas telnet, qui ouvrirait ici une session vers {name}.',
+    'name_servers': 'ce labo ne garde que {most} serveurs de noms ; la réponse du vrai '
+                    'routeur n’est pas connue.',
     'acl_remark': 'ce labo ne prend pas une remarque de plus de {limit} caractères ; la '
                   'réponse du vrai routeur n’est pas connue.',
     'nat_mask': 'ce labo ne prend pas « {mask} » comme masque ; la réponse du vrai routeur '

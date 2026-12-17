@@ -13,6 +13,7 @@ from ...cli.grammar import Node, build
 from . import acl_ext_trees as acl_ext
 from . import acl_trees as acl
 from . import dhcp_trees as dhcp
+from . import dns_trees as dns
 from . import nat_trees as nat
 from . import ospf_trees as ospf
 from . import unsimulated as more
@@ -317,14 +318,14 @@ transport            Define transport protocols for line
 def trees(kind: str, xe_router: bool = False) -> dict[str, Node]:
     """The tree of each mode, for a 'router' (XE_ROUTER: an IOS XE one) or a 'switch'."""
     switch = kind == 'switch'
-    user = (USER_EXEC, more.EXEC)
+    user = (USER_EXEC, more.EXEC, dns.EXEC)
     user += ((SWITCH_EXEC, more.SWITCH_EXEC) if switch
              else (more.ROUTER_EXEC, dhcp.EXEC, acl.EXEC, nat.EXEC, ospf.EXEC))
     user += (xe.EXEC,) if xe_router else ()
     privileged = user + (PRIVILEGED_EXEC, more.PRIVILEGED)
     privileged += ((SWITCH_PRIVILEGED,) if switch
                    else (dhcp.PRIVILEGED, acl.PRIVILEGED, nat.PRIVILEGED, ospf.PRIVILEGED))
-    config = (CONFIG, more.CONFIG)
+    config = (CONFIG, more.CONFIG, dns.CONFIG)
     config += ((SWITCH_CONFIG, more.SWITCH_CONFIG) if switch
                else (ROUTER_CONFIG, more.ROUTER_CONFIG, dhcp.GLOBAL, acl.CONFIG, nat.CONFIG,
                      ospf.CONFIG))

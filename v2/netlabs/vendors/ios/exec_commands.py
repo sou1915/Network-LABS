@@ -9,6 +9,7 @@ from ...cli.job import OutputJob
 from ...cli.reply import Reply, fail
 from ...devices.apps import Ping, Traceroute
 from ...engine.scheduler import MILLISECOND, SECOND
+from . import dns_lookup as dns
 from .handlers import command
 from .passwords import check_type5, reveal7
 
@@ -114,27 +115,51 @@ def configure(session, parsed):
 
 # ---- ping and traceroute ----
 
-def _unknown_host(session, name: str) -> Reply:
+def to_target(session, target: str, begin) -> Reply:
+    """A command aimed at TARGET: an address, a name IOS knows (ip host, or DNS before), or a
+    name it asks its name servers for. `begin(session, address, name, job)` gives the
+    command's header and a function that starts it."""
+    job = OutputJob()
+    if is_ipv4(target):
+        header, start = begin(session, IPv4Address(target), target, job)
+        start()
+        return Reply(header, job)
+    addresses = dns.known(session.system, target)
+    if addresses is not None:
+        header, start = begin(session, addresses[0], target, job)
+        start()
+        return Reply(header, job)
     if not session.settings.domain_lookup:
         return fail(UNKNOWN_HOST)
-    return fail(f'Translating "{name}"...domain server (255.255.255.255)\n{UNKNOWN_HOST}')
+
+    def done(address) -> None:
+        if address is None:
+            job.finish('\n' + UNKNOWN_HOST)
+            return
+        header, start = begin(session, address, dns.qualified(session.settings, target), job)
+        job.write('\n\n' + header + '\n')
+        start()
+    dns.translate(session, target, job, done, lead='\n')
+    return Reply('', job)
 
 
 @command
 def ping(session, parsed):
-    target = parsed.args['target']
-    if not is_ipv4(target):
-        return _unknown_host(session, target)
-    job = OutputJob()
-    probe = Ping(session.device.stack, IPv4Address(target), pattern=PING_DATA,
+    return to_target(session, parsed.args['target'], _ping)
+
+
+def _ping(session, address: IPv4Address, name: str, job):
+    probe = Ping(session.device.stack, address, pattern=PING_DATA,
                  on_probe=lambda done: job.write(MARKS.get(done.outcome, '.')))
     probe.on_done = lambda: job.finish('\n' + success_rate(probe.probes))
-    job.stop = probe.abort
     header = ('Type escape sequence to abort.\n'
-              f'Sending {probe.count}, {probe.data + 28}-byte ICMP Echos to {target}, '
+              f'Sending {probe.count}, {probe.data + 28}-byte ICMP Echos to {address}, '
               f'timeout is {probe.timeout // SECOND} seconds:')
-    probe.start()
-    return Reply(header, job)
+
+    def start() -> None:
+        job.stop = probe.abort
+        probe.start()
+    return header, start
 
 
 def success_rate(probes) -> str:
@@ -161,22 +186,25 @@ def terminal_length(session, parsed):
 
 @command
 def traceroute(session, parsed):
-    target = parsed.args['target']
-    if not is_ipv4(target):
-        return _unknown_host(session, target)
-    job = OutputJob()
+    return to_target(session, parsed.args['target'], _traceroute)
+
+
+def _traceroute(session, address: IPv4Address, name: str, job):
     shown = []
 
     def hop(ttl: int, probes) -> None:
         job.write(('\n' if shown else '') + hop_line(ttl, probes))
         shown.append(ttl)
-    trace = Traceroute(session.device.stack, IPv4Address(target), on_hop=hop)
+    trace = Traceroute(session.device.stack, address, on_hop=hop)
     trace.on_done = job.finish
-    job.stop = trace.abort
+    target = str(address) if name == str(address) else f'{name} ({address})'
     header = '\n'.join(['Type escape sequence to abort.', f'Tracing the route to {target}',
                         'VRF info: (vrf in name/id, vrf out name/id)'])
-    trace.start()
-    return Reply(header, job)
+
+    def start() -> None:
+        job.stop = trace.abort
+        trace.start()
+    return header, start
 
 
 def hop_line(ttl: int, probes) -> str:

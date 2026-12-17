@@ -61,9 +61,32 @@ même commit que le code.
 | Journaux : « %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/0 from LOADING to FULL, Loading Done », « from FULL to DOWN, Neighbor Down: Dead timer expired » (ou « Interface down or detached »), les autres états avec `log-adjacency-changes detail` ; « %OSPF-4-NORTRID », « %OSPF-4-DUP_RTRID_NBR », « %OSPF-4-ERRRCV … mismatch area ID » ; un Hello aux minuteurs différents ignoré sans message | [wnoguchi : OSPF](https://github.com/wnoguchi/docs.pg1x.io/blob/HEAD/src/tech/network/cisco/certification/ccnp/rs/v2.0/route/ospf.rst), [Lab 7 : dead 20](https://github.com/jakubLabendowicz/Study/blob/HEAD/Term%205/Sieci%20rozproszone/Laboratoria/Laboratorium%207/Lab7_log.txt), [TD lab 3 : R1](https://github.com/PiotrRogulski/TD_lab3/blob/HEAD/R1.txt), [ipspace : NORTRID](https://github.com/ipspace/blog/blob/HEAD/content/posts/2019/01/not-so-fast-ansible-cisco-ios-cant-keep.md), [ENARSI : dépannage OSPF](https://github.com/mariusavram123/cisco-notes/blob/HEAD/ENARSI/OSPFv2-Troubleshooting-ENARSI.md) |
 | OSPF dans la `running-config` : sur IOS 15, ` ip ospf network`, `dead-interval`, `hello-interval`, `priority`, `cost`, `mtu-ignore` puis ` ip ospf 1 area 0`, après l'adresse et le NAT ; le bloc `router ospf 1` après les interfaces : `router-id`, `log-adjacency-changes detail`, `auto-cost`, `passive-interface`, `network` (adresse ramenée au réseau, masque changé en wildcard), `default-information originate` ; une area écrite comme elle a été tapée la première fois (0 ou 0.0.0.0) | [IOS 15.6](https://github.com/nickrusso42518/ospf_digrst2337/blob/HEAD/configs/R6.txt), [IOS 15.3](https://github.com/amrelhusseiny/drawio_network_plot/blob/HEAD/examples/cisco_gather_cdp_and_plot/device_configurations/Router_1), [OpenNetOps : IOS 15.2(4)S6 réel](https://github.com/Doarte45/OpenNetOps/blob/HEAD/backend/tests/fixtures/ios-ospf-real.json) |
 
+| `ping` et `traceroute` vers un nom : une ligne vide, « Translating "SRV"...domain server (203.0.113.30) [OK] », une ligne vide, puis l'en-tête avec l'adresse ; un nom de `ip host` sans ligne « Translating » ; un nom introuvable : « % Unrecognized host or address, or protocol not running. » ; « Tracing the route to Ext (192.168.1.5) » | [Orealyz : NAT (GNS3)](https://github.com/Orealyz/network-b2/blob/HEAD/tp4/2_nat.md), [gopmur : GNS3](https://github.com/gopmur/network-gns3-project/blob/HEAD/README.md), [satwikambashta : Lab 7](https://github.com/satwikambashta/CNLab/blob/HEAD/Lab7/R1), [raptium : capture](https://github.com/raptium/coursework/blob/HEAD/IEG3821/N1/capture.txt), [ipspace : IOSv 15.6, ip host](https://github.com/ipspace/blog/blob/HEAD/content/posts/2025/09/ip-hosts-configuration.md), [ipspace : traceroute par nom](https://github.com/ipspace/blog/blob/HEAD/content/posts/2008/01/setup-dns-server-in-your-lab.html) |
+| Un mot qui n'est pas une commande : IOS le prend pour un hôte (telnet) et le cherche : « Translating "int"...domain server (255.255.255.255) » puis « % Unknown command or computer name, or unable to find computer address » ; trouvé : « Trying R8.ie.cuhk.edu.hk (177.51.7.8)... », le domaine par défaut ajouté à un nom sans point ; l'échappement pendant la recherche : « % Name lookup aborted » | [josh3d2y : journal de session](https://github.com/josh3d2y/CiscoLabSetup/blob/HEAD/sessionlog.txt), [raptium : capture](https://github.com/raptium/coursework/blob/HEAD/IEG3821/N1/capture.txt), [Ricardo2048MB : PPP](https://github.com/Ricardo2048MB/redes3/blob/HEAD/Practica%20-%20PPP%20-%2015032024.txt) |
+| `show hosts` (IOSv 15.6) : « Default domain is lab.local » (ou « is not set »), « Name/address lookup uses static mappings » (`no ip domain lookup`) ou « uses domain service » et « Name servers are 255.255.255.255 » (aucun serveur) ou la liste séparée par des virgules, les codes, les colonnes, « None  (perm, OK)  0   IP », les adresses suivantes sous la première, « (temp, OK) » pour un nom appris | [ipspace : IOSv 15.6](https://github.com/ipspace/blog/blob/HEAD/content/posts/2025/09/ip-hosts-configuration.md), [ipspace : not set](https://github.com/ipspace/blog/blob/HEAD/content/posts/2007/11/configure-dns-servers-through-ipcp.md), [Muninn : analyseur de show hosts](https://github.com/ChartinoLabs/Muninn/blob/HEAD/src/muninn/parsers/ios/show_hosts.py), [andelf : notes](https://github.com/andelf/notes/blob/HEAD/Cisco.leo) |
+| Aides : `ip host` « Add an entry to the ip hostname table », après le nom « <0-65535> Default telnet port number », « A.B.C.D Host IP address », « additional Append addresses », « mx Configure a MX record », « ns Configure an NS record » ; `ip name-server ?` « A.B.C.D Domain server IP address (maximum of 6) » | [Jonas-Wolfxin : IOS CLI](https://github.com/Jonas-Wolfxin/Jonas-Wolfxin.github.io/blob/HEAD/docs/40.%E7%BD%91%E7%BB%9C%E8%BF%90%E7%BB%B4/05.CCNA/10.CCNA%E7%9F%A5%E8%AF%86%E7%AC%94%E8%AE%B0/08.Cisco%20IOS%20CLI.md), [ccna60d : serveur DNS](https://github.com/gnu4cn/ccna60d/blob/HEAD/src/d03/conf_dual_stack_dns_server.md) |
+| Les noms dans la `running-config` : `no ip domain lookup`, `ip domain name …` (IOS 15 l'écrit ainsi, même tapé `ip domain-name`), les `ip host NOM ADRESSE…`, puis une ligne `ip name-server` par serveur, avant `ip cef` | [emfcamp : 7200, IOS 15.1](https://github.com/emfcamp/emfnoc/blob/HEAD/archives/2014/deviceconfigs/docklands.emf.camp), [sorah : 2921, IOS 15.0](https://github.com/sorah/rubykaigi2017-nw/blob/HEAD/netconf/rt.txt), [HootaNet : IOS 15.5](https://github.com/HootaNet/FHRP-STP-Sync/blob/HEAD/Devices-Config-Files/DNS-Server-config-file.txt), [NGMunia : IOS 15.7](https://github.com/NGMunia/Dual-ISP-failover-with-Policy-NAT/blob/HEAD/Backup_Configs/GATEWAY-ROUTER), [suhaibasaeed : IOS 15.5](https://github.com/suhaibasaeed/Ansible-for-Network-Automation/blob/HEAD/week9%20-%20NAPALM-Ansible/BUP/ios/cisco1.txt) |
+
 ### Pas encore vérifié
 
 - Les messages `%LINK` et `%LINEPROTO` des interfaces VLAN (SVI).
+- Les noms : chaque serveur est essayé 3 fois, 3 s chaque fois (`ip domain
+  timeout` 3 et `ip domain retry` 2, de mémoire), soit 9 s quand personne ne
+  répond ; une réponse « nom inconnu » (NXDOMAIN) arrête la recherche. Avec
+  plusieurs serveurs, IOS les essaie l'un après l'autre et les écrit à la suite
+  (« (8.8.8.8) (8.8.4.4) [OK] ») : déduit d'un journal où « (255.255.255.255) »
+  revient sur la ligne suivante. La ligne vide avant « Translating » n'a été vue
+  que pour un `ping` dont le nom est trouvé ; le labo la met aussi quand il ne
+  l'est pas, et pour `traceroute`. Le nom de « Tracing the route to » est celui
+  qui a été demandé (avec le domaine par défaut).
+- `ip host` : au plus 8 adresses par ligne ; un nom vaut pour toutes les casses ;
+  la `running-config` et `show hosts` gardent l'ordre de saisie. Les aides des
+  valeurs `ip host ?` et `ip domain name ?` ne sont pas connues (vides dans le
+  labo). `no ip name-server` sans adresse les retire toutes ; `no ip host NOM`
+  suffit ; un septième serveur est refusé par une ligne du labo.
+- Un nom appris par DNS est gardé le temps (TTL) de la réponse, puis disparaît de
+  `show hosts` (au lieu d'y rester « EX ») ; son âge est compté en heures.
+- `show hosts` sur IOS XE (sa table est différente) : le labo le dit.
 - Loopbacks : le moment des messages (le labo écrit `%LINK` tout de suite et
   `%LINEPROTO` une seconde après, comme pour un port) ; `no interface loopback 0`
   n'écrit rien dans le labo ; un paquet routé vers une autre adresse du réseau
@@ -251,8 +274,31 @@ Le PC parle français par défaut (un Windows français) ou anglais.
 | Client DHCP : 4, 8 puis 16 s (± 1 s) entre deux DHCPDISCOVER ; renouvellement à la moitié du bail (T1) auprès du serveur, puis à 7/8 (T2) en broadcast ; une nouvelle demande après la moitié du temps restant, au moins 60 s | [RFC 2131, sections 4.1 et 4.4.5](https://www.rfc-editor.org/rfc/rfc2131) |
 | `ping` en français : « Envoi d’une requête 'Ping'  … avec 32 octets de données : », « Réponse de … : octets=32 temps=14 ms TTL=128 », les statistiques | [WheelR00t : TP 3](https://github.com/WheelR00t/Tp3/blob/HEAD/Tp3.md) |
 
+| `ping` vers un nom en français : « Envoi d’une requête 'ping' sur www.thinkerview.com [188.114.96.7] avec 32 octets de données : » (« ping » en minuscules, « sur »), les statistiques pour l'adresse ; `tracert` : « Détermination de l’itinéraire vers www.ynov.com [172.67.74.226] » puis « avec un maximum de 30 sauts : » | [AxelPore : TP 1](https://github.com/AxelPore/R-seauB2/blob/HEAD/TP1B1.MD), [Nan0uche : TP 1](https://github.com/Nan0uche/b2-network/blob/HEAD/TP-1/tp1.md) |
+| En anglais : « Pinging %1 [%2] with %3 bytes of data: », « Ping request could not find host %1. Please check the name and try again. », « Tracing route to %1 [%2] » puis « over a maximum of %3 hops: », « Unable to resolve target system name %1. » ; `ping` et `tracert` montrent le nom canonique (au bout des CNAME) | [Windows XP : ping, localmsg.mc](https://github.com/tongzx/nt5src/blob/HEAD/Source/XPSP1/NT/net/tcpip/commands/ping/localmsg.mc), [ping.c](https://github.com/tongzx/nt5src/blob/HEAD/Source/XPSP1/NT/net/tcpip/commands/ping/ping.c), [tracert, localmsg.mc](https://github.com/tongzx/nt5src/blob/HEAD/Source/XPSP1/NT/net/tcpip/commands/tracert/localmsg.mc), [tracert.c](https://github.com/tongzx/nt5src/blob/HEAD/Source/XPSP1/NT/net/tcpip/commands/tracert/tracert.c) |
+| Le client DNS avec un serveur : la même question à 0, 1, 2, 4 et 8 s, abandon à 10 s | [Microsoft : DNS client resolution timeouts](https://github.com/MicrosoftDocs/SupportArticles-docs/blob/HEAD/support/windows-server/networking/dns-client-resolution-timeouts.md) |
+| `nslookup` en français : « Serveur :   dns.google », « Address:  8.8.8.8 », une ligne vide, « Réponse ne faisant pas autorité : », « Nom :    … », « Addresses:  » puis les suivantes sous la première (IPv6 d'abord), « Address:  » pour une seule, « Aliases:  » pour un CNAME ; sans cette ligne pour une adresse (PTR) ; « Serveur :   UnKnown » ; « *** UnKnown ne parvient pas à trouver … : Non-existent domain » ; « DNS request timed out. » et « timeout was 2 seconds. » (en anglais), « *** Le délai de la requête sur UnKnown est dépassé. », « … : No response from server » | [AxelPore : TP 1](https://github.com/AxelPore/R-seauB2/blob/HEAD/TP1B1.MD), [LouLFBV : TP 1](https://github.com/LouLFBV/tp-reseaux/blob/HEAD/TP1/tp1.md), [Deyykoo : TP 1](https://github.com/Deyykoo/TP-RESEAU-B2/blob/HEAD/TP1/TP1.md), [MrTryNity : TP 1](https://github.com/MrTryNity/cours_de_reseau_n-1/blob/HEAD/TP1/README.md), [LucasVellinPatche : TP 1](https://github.com/LucasVellinPatche/Reseau/blob/HEAD/TpB1/TP1.md), [Solarfresh33 : TP 1](https://github.com/Solarfresh33/TP-Reseaux2324/blob/HEAD/TP1/README.md), [BTS La Salle Avignon](https://github.com/bts-lasalle-avignon-ressources/guide-reseaux/blob/HEAD/docs/interface-windows.md) |
+| `nslookup` en anglais : « Server:  dns.google », « Non-authoritative answer: », « Name:    … », « *** UnKnown can't find …: Non-existent domain », « *** Request to UnKnown timed-out » ; un serveur muet : une attente pour son nom, puis 4 pour un nom (A et AAAA, deux fois chacune), 1 pour une adresse | [KhomZ : lab 1](https://github.com/KhomZ/BE-Computer-Overall-Notes/blob/HEAD/BE%20Computer/Semester/Sem-VII/Computer%20Networks%20%28CMP%20335%29/Laboratory-Tasks/Lab-Works/cn-lab1.txt), [freemansoft](https://github.com/freemansoft/vnet-p2s-vpn-bastion-azure/blob/HEAD/README.md), [Abdullah-Mian : lab 2](https://github.com/Abdullah-Mian/6th-Semester/blob/HEAD/DCCN%20%28LAB%29/LAB-2%20DCCN.txt) |
+
 ### Pas encore vérifié
 
+- Les noms : la phrase française de `ping` et de `tracert` pour un nom
+  introuvable (« La requête Ping n'a pas pu trouver l'hôte » n'est citée qu'en
+  partie) : le labo dit ce qui se passe. Avec plusieurs serveurs DNS, Windows
+  interroge aussi les suivants ; le labo n'interroge que le premier. Seul le type
+  A est demandé pour `ping` et `tracert` (le PC n'a pas d'adresse IPv6). Un nom
+  sans point prend le suffixe DNS du DHCP ; sans suffixe, `localhost` et le nom
+  du PC, Windows répondrait par LLMNR, NetBIOS ou IPv6 : le labo le dit. Le cache
+  garde une réponse le temps de son TTL ; `ipconfig /displaydns` et `/flushdns`
+  ne sont pas simulés. Ctrl+C pendant la recherche affiche « ^C ».
+- `nslookup` : le nom de type A puis AAAA, deux essais chacun ; une adresse, un
+  essai ; un nom sans point, deux essais de type A puis « No response from
+  server » (vu une fois) ; 2 s par essai. Un autre code d'erreur que « nom
+  inconnu », une réponse sans adresse, aucun serveur DNS, un serveur donné par
+  son nom, le mode interactif et les options : le labo le dit. Sous les
+  adresses, Windows écrit une tabulation et deux espaces (vu dans des sorties
+  redirigées vers un fichier) ; le labo met les 10 espaces que la console
+  affiche.
 - Les messages de `ipconfig /renew` et `/release` d'un Windows français (échec,
   adresse fixe, câble débranché, adresse déjà libérée) : le labo dit ce qui se
   passe à leur place. « temps<1ms » de `ping` en français.
@@ -310,9 +356,17 @@ système) entre dans le labo tel quel. Le reste est un choix du labo, écrit ici
   commande `ping` pour une erreur), le labo part de 255.
 - Il ne transporte que ce dont la réponse peut revenir : une source dans son
   réseau (une adresse privée doit être traduite par le NAT du routeur, comme
-  chez un vrai fournisseur) et une destination publique. Seuls les échos ICMP
-  et les sondes UDP de traceroute (ports 33434 à 33534) sortent ; le reste est
-  jeté, avec une note du labo en simulation.
+  chez un vrai fournisseur) et une destination publique. Les échos ICMP, les
+  sondes UDP de traceroute (ports 33434 à 33534) et les autres datagrammes UDP
+  (une question DNS à 8.8.8.8…) sortent ; le reste (TCP…) est jeté, avec une
+  note du labo en simulation.
+- Un datagramme UDP part d'un vrai socket de cet ordinateur, un par flux
+  (adresses et ports du labo, destination), fermé après 30 s sans trafic, comme
+  le NAT d'une box ; au plus 64 flux à la fois. Ce qui revient entre dans le
+  labo avec le temps mesuré et, sous Linux, le TTL reçu (sinon 255) moins 1 ; un
+  « port injoignable » revient comme le message ICMP du même nom. Les tests
+  l'envoient à un serveur DNS de la machine (`tests/test_internet_dns.py`) et,
+  chaque nuit, au vrai 8.8.8.8 (`tests/test_real_dns.py`).
 - Là où cet ordinateur n'envoie que des échos (Windows, macOS, Linux sans
   socket ping), une sonde UDP de traceroute part comme un écho avec le même
   TTL : les routeurs du chemin y répondent de même, et l'écho de la
@@ -337,6 +391,7 @@ octets bruts, transportés tels quels.
 | Un Hello OSPF d'IOS : précédence 6 (0xC0), TTL 1, options 0x12, bloc LLS (somme 0xFFF6, options 0x1 LR) ; refait à partir de ses champs, il a les mêmes sommes de contrôle qu'un vrai (IP 0xC9C4, OSPF 0xB78F) | [Capture d'un vrai routeur IOS (Wireshark)](https://github.com/PeterLW/ECE461-Internetworking/blob/HEAD/lab3/exec_6/exec6_pc3_wireshark), [RFC 5613](https://www.rfc-editor.org/rfc/rfc5613) |
 | Les données d'un écho de `ping` sous Windows : « abcdefghijklmnopqrstuvwabcdefghi », répété ; la réponse renvoie les données reçues | [lole-s : Wireshark et ping](https://github.com/lole-s/testing_2026/blob/HEAD/Eje_2_Redes_de_Datos/2-6_Instalacion_y_uso_inicial_Wireshark.md), [metaping](https://github.com/usiqwerty/metaping/blob/HEAD/metaping/ping.py), [RFC 792](https://www.rfc-editor.org/rfc/rfc792) |
 | Les données d'un écho de `ping` IOS : le motif 0xABCD, et pas de bit DF | [ccna60d : ping étendu, « Data pattern [0xABCD]: », « Set DF bit in IP header? [no]: »](https://github.com/gnu4cn/ccna60d/blob/HEAD/src/d13/ping_traceroute.md) |
+| DNS : en-tête, questions, enregistrements, noms compressés par des pointeurs ; un message que le labo réécrirait autrement garde ses propres octets | [RFC 1035, section 4](https://www.rfc-editor.org/rfc/rfc1035) ; de vraies réponses de 8.8.8.8 et les questions d'Alpine de `tests/captures/real.pcap` relues bit pour bit |
 | VXLAN sans somme de contrôle UDP | [RFC 7348, section 5](https://www.rfc-editor.org/rfc/rfc7348) |
 
 ### Pas encore vérifié
@@ -352,10 +407,12 @@ octets bruts, transportés tels quels.
 
 Le labo le dit quand l'élève le demande :
 
-- IPv6 (les lignes IPv6 de `ipconfig` sont absentes), DNS et la résolution de
-  noms (`ping PC2`, `ping google.com`).
-- Par le nuage Internet : TCP (le web), DNS et tout UDP autre que les sondes de
-  traceroute.
+- IPv6 (les lignes IPv6 de `ipconfig` sont absentes ; `nslookup` montre les
+  adresses IPv6 que le serveur donne, mais le PC ne les utilise pas).
+- Un serveur DNS dans le labo (`ip dns server` d'IOS, un PC serveur) ; LLMNR et
+  NetBIOS (`ping PC2` sans suffixe DNS) ; le nom de chaque saut (PTR) dans
+  `tracert` et `traceroute` : ils affichent les adresses.
+- Par le nuage Internet : TCP (le web).
 - L'adresse 169.254.x.x (APIPA) qu'un Windows se donne quand aucun serveur DHCP
   ne répond : `ipconfig` affiche une ligne du labo à la place.
 - Le relais DHCP (`ip helper-address`) et les commandes d'un pool DHCP autres que
@@ -401,7 +458,7 @@ Le labo le dit quand l'élève le demande :
   routeur, mais ce labo ne la simule pas. » au lieu d'un faux « % Invalid
   input ». Là où le vrai appareil propose plus de choix que le labo n'en
   connaît, `?` le dit aussi.
-- Sur le PC : `netstat`, `route`, `nslookup`, `netsh`, `pathping` et les
+- Sur le PC : `netstat`, `route`, `netsh`, `pathping` et les
   commandes de fichiers (`dir`, `cd`…). Telnet, lui, n'est pas installé sur un
   Windows 10 ou 11 neuf : le vrai message « n'est pas reconnu » est affiché.
 - Sur un `tracert` sans route, le texte exact de Windows n'est pas connu : le

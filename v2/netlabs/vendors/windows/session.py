@@ -7,7 +7,7 @@ arguments, in any case (`IPCONFIG /ALL`, `ipconfig/all` and `ping.exe` work too)
 from __future__ import annotations
 
 from ...cli.reply import Reply
-from . import commands, ipconfig, probes
+from . import commands, ipconfig, nslookup, probes
 from .commands import lab
 from .text import TEXTS
 
@@ -18,6 +18,7 @@ PROGRAMS = {
     'help': commands.help_text,
     'hostname': commands.hostname,
     'ipconfig': ipconfig.ipconfig,
+    'nslookup': nslookup.nslookup,
     'ping': probes.ping,
     'tracert': probes.tracert,
     'ver': commands.ver,
@@ -28,7 +29,7 @@ PROGRAMS = {
 NOT_SIMULATED = frozenset('''
     assoc attrib break call cd chdir chkdsk cipher clip color copy curl date del dir doskey
     echo endlocal erase find findstr for ftp ftype getmac goto if md mkdir mklink more move
-    nbtstat net netsh netstat nslookup path pathping pause popd powershell prompt pushd rd reg
+    nbtstat net netsh netstat path pathping pause popd powershell prompt pushd rd reg
     ren rename rmdir robocopy route sc set setlocal shift shutdown sort ssh start systeminfo
     taskkill tasklist time timeout title tree type verify vol where whoami wmic xcopy
 '''.split())

@@ -24,7 +24,7 @@ from .text import SIMULATION
 FLIGHT = 0.45  # seconds an envelope takes along its cable
 PLAY_EVERY = 1000  # ms between two steps in play mode
 HOLD = 50  # ms between two looks while a step waits for the real Internet
-SHOWN = ('ARP', 'DHCP', 'ICMP', 'OSPF', 'UDP', 'VXLAN')
+SHOWN = ('ARP', 'DHCP', 'DNS', 'ICMP', 'OSPF', 'UDP', 'VXLAN')
 
 
 class Envelopes:
