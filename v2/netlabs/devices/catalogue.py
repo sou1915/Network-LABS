@@ -11,13 +11,13 @@ class Model:
 
     id: str
     label: str
-    kind: str  # 'router', 'switch', 'pc' or 'internet'
-    system: str  # 'ios', 'windows' or 'none' (nothing to type into)
+    kind: str  # 'router', 'firewall', 'switch', 'pc' or 'internet'
+    system: str  # 'ios', 'fortios', 'windows' or 'none' (nothing to type into)
     ports: tuple[tuple[str, int], ...]  # (name, speed in Mbit/s)
     oui: int  # the vendor prefix of its MAC addresses
     prefix: str  # first letters of its name in the lab: R1, SW1, PC1
     hostname: str  # its name when it leaves the factory
-    version: str = ''  # its IOS release, as `version` in its configuration: 15.1, 17.3
+    version: str = ''  # its system's release: IOS 15.1, 17.3; FortiOS 7.4.4
     xe: bool = False  # IOS XE rather than IOS: its own commands and layouts
 
 
@@ -55,6 +55,17 @@ MODELS = {
             hostname='Router',
             version='17.3',
             xe=True,
+        ),
+        Model(
+            id='fortigate-vm',
+            label='FortiGate-VM',
+            kind='firewall',
+            system='fortios',
+            ports=tuple((f'port{n}', 1000) for n in range(1, 9)),
+            oui=QEMU_OUI,  # a FortiGate-VM on KVM: its cards are QEMU's
+            prefix='FGT',
+            hostname='FortiGate-VM64-KVM',
+            version='7.4.4',
         ),
         Model(
             id='cisco-2960',

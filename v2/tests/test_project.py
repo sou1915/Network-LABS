@@ -98,7 +98,7 @@ class RoundTripTest(unittest.TestCase):
     def test_the_file_is_utf8_json(self):
         two_networks().save(self.path)
         data = json.loads(Path(self.path).read_text(encoding='utf-8'))
-        self.assertEqual((data['format'], data['version']), (FORMAT, 3))
+        self.assertEqual((data['format'], data['version']), (FORMAT, 4))
         self.assertFalse(os.path.exists(self.path + '.tmp'))
 
     def test_a_pc_on_dhcp_asks_again_when_the_lab_opens(self):
@@ -152,6 +152,37 @@ class RoundTripTest(unittest.TestCase):
         router['ios']['running'].insert(5, 'ip routing bogus')
         again = from_dict(data)
         self.assertEqual(again.refused, [('R1', 'ip routing bogus')])
+
+    def test_a_fortigate_keeps_its_configuration_and_password(self):
+        project = Project()
+        project.add('fortigate-vm', 'FGT1', (200, 100))
+        session = project.systems['FGT1'].session()
+        session.start()
+        for line in ('admin', '', 'secret', 'secret', 'config system interface',
+                     'edit port2', 'set ip 192.168.1.99/24', 'set allowaccess ping', 'end',
+                     'config firewall address', 'edit LAN', 'set subnet 192.168.1.0/24', 'end'):
+            session.execute(line)
+        project.save(self.path)
+        again = load(self.path)
+        self.assertEqual(again.refused, [])
+        system = again.systems['FGT1']
+        self.assertEqual(system.config_lines(), project.systems['FGT1'].config_lines())
+        self.assertEqual(str(again.devices['FGT1'].interface('port2').address),
+                         '192.168.1.99/24')
+        self.assertIn('LAN', again.devices['FGT1'].firewall.objects.addresses)
+        self.assertTrue(system.password_matches('secret'))
+        self.assertFalse(system.password_matches(''))
+
+    def test_lines_fortios_refuses_are_reported(self):
+        project = Project()
+        project.add('fortigate-vm', 'FGT1')
+        data = project.to_dict()
+        data['devices'][0]['fortios']['config'].append('set bogus 1')
+        self.assertEqual(from_dict(data).refused, [('FGT1', 'set bogus 1')])
+        data['devices'][0]['fortios']['password'] = 12
+        with self.assertRaises(ProjectError) as caught:
+            from_dict(data)
+        self.assertEqual(caught.exception.code, 'bad-fortios')
 
     def test_renaming_a_pc_renames_its_computer(self):
         project = two_networks()

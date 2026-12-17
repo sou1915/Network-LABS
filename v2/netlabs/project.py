@@ -15,12 +15,14 @@ from ipaddress import IPv4Address, IPv4Interface
 from .devices.host import AddressError
 from .lab import Lab, LabError, rename_key
 from .net.mac import Mac
+from .vendors.fortios.system import FortiosSystem
 from .vendors.ios.running import config_text
 from .vendors.ios.system import IosSystem
 from .vendors.windows.system import LANGUAGES, WindowsSystem
 
 FORMAT = 'network-labs-2'
-VERSION = 3  # 2: a PC can obtain its address by DHCP; 3: the Internet node
+VERSION = 4  # 2: a PC can obtain its address by DHCP; 3: the Internet node;
+# 4: the FortiGate
 SUFFIX = '.netlab'
 
 
@@ -62,6 +64,8 @@ class Project:
             system = IosSystem(device)
         elif device.model.system == 'windows':
             system = WindowsSystem(device, language)
+        elif device.model.system == 'fortios':
+            system = FortiosSystem(device)
         else:
             system = NoSystem()
         self.systems[device.name] = system
@@ -101,6 +105,8 @@ class Project:
                 'modified': system.dirty,
                 'methods': dict(system.settings.methods),
             }
+        if isinstance(system, FortiosSystem):  # FortiOS saves each change as it is made
+            data['fortios'] = {'config': system.config_lines(), 'password': system.password}
         if device.kind == 'switch':
             data['vlans'] = {str(vlan): name for vlan, name in sorted(device.vlans.items())}
         if device.kind == 'internet':
@@ -166,6 +172,8 @@ def from_dict(data) -> Project:
     for number, entry in enumerate(devices, 1):
         if 'ios' in entry:
             _boot(project, entry)
+        if 'fortios' in entry:
+            _boot_fortios(project, entry)
     return project
 
 
@@ -282,6 +290,25 @@ def _boot(project: Project, entry: dict) -> None:
     if isinstance(methods, dict):
         system.settings.methods.update(
             {key: value for key, value in methods.items() if value in ('manual', 'NVRAM')})
+
+
+def _boot_fortios(project: Project, entry: dict) -> None:
+    """Start a FortiGate on its saved configuration, with its admin's password."""
+    name = entry['name']
+    fortios = entry['fortios']
+    system = project.systems[name]
+    if not isinstance(fortios, dict) or not isinstance(system, FortiosSystem):
+        raise ProjectError('bad-fortios', name=name)
+    lines = fortios.get('config', [])
+    password = fortios.get('password')
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        raise ProjectError('bad-fortios', name=name)
+    if password is not None and not (isinstance(password, str) and len(password) == 64):
+        raise ProjectError('bad-fortios', name=name)
+    for line in system.boot(lines):
+        project.refused.append((name, line))
+    system.password = password
+    system.dirty = False
 
 
 def _lines(value, name: str) -> str | None:

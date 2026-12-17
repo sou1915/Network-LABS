@@ -290,6 +290,8 @@ class IpStack:
             return
         if self.translator is not None:
             packet = self.translator.inbound(packet, interface)
+            if packet is None:
+                return  # a firewall dropped it
         if self.owner(packet.dst) is not None:
             self._deliver(packet, interface)
         elif packet.dst in (BROADCAST_IP, interface.address.network.broadcast_address):

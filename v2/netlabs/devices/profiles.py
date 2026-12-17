@@ -35,3 +35,8 @@ WINDOWS = Profile(
     unreachable_interval=0, proxy_arp=False, local_routes=False, reply_delay=50,
     forward_delay=0, loopback=True,
 )
+FORTIOS = Profile(  # see docs/FIDELITY.md: TTL 255 seen in Fortinet's own examples
+    ttl=255, forwards=True, queues_while_resolving=True, arp_tries=3, arp_interval=SECOND,
+    unreachable_interval=0, proxy_arp=False, local_routes=False, reply_delay=100,
+    forward_delay=30,
+)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Callable
 
 from .devices.catalogue import MODELS, Model
+from .devices.fortigate import FortiGate
 from .devices.host import Host
 from .devices.internet import Internet
 from .devices.router import Router
@@ -15,7 +16,8 @@ from .engine.port import Link, Port, connect, disconnect
 from .engine.scheduler import SECOND
 from .net.mac import MacPool
 
-KINDS = {'router': Router, 'switch': Switch, 'pc': Host, 'internet': Internet}
+KINDS = {'router': Router, 'firewall': FortiGate, 'switch': Switch, 'pc': Host,
+         'internet': Internet}
 
 
 class LabError(ValueError):

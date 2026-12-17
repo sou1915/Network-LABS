@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 3,
+ "version": 4,
  "notes": [
   "R1 filtre le trafic : sa liste d’accès 110, en entrée de GigabitEthernet0/0, refuse les ping de PC3 vers le réseau 192.168.2.0.",
   "Depuis PC1 puis PC3 : ping 192.168.2.10.",

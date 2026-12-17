@@ -342,6 +342,61 @@ Le PC parle français par défaut (un Windows français) ou anglais.
   redemande une adresse (DHCPDISCOVER) au lieu de redemander l'ancienne comme un
   Windows qui redémarre.
 
+## FortiOS 7.4.4 (pare-feu FortiGate-VM)
+
+Les sources sont la documentation de Fortinet pour FortiOS 7.4.4
+(*Administration Guide* et *CLI Reference*) ; quelques pages plus anciennes
+sont citées quand la 7.4.4 ne montre pas la sortie.
+
+### Vérifié
+
+| Ce qui est affiché | Source |
+| --- | --- |
+| Premier login : `admin` sans mot de passe, puis « You are forced to change your password, please input a new password. », `New Password:`, `Confirm Password:`, « Welcome ! » | [Fortinet : Password change prompt on first login (6.2.1)](https://docs.fortinet.com/document/fortigate/6.2.0/new-features/440354/password-change-prompt-on-first-login-6-2-1), [Fortinet : Default administrator password](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/99980/default-administrator-password) |
+| Invites `FGT # `, `FGT (interface) # `, `FGT (port1) # ` ; `config`, `edit`, `set`, `unset`, `append`, `select`, `unselect`, `clear`, `next`, `end`, `abort`, `delete`, `purge`, `show`, `get` et leurs descriptions dans `?` ; `edit` d'une entrée nouvelle : « new entry 'LAN' added » ; abréviations (`g sy stat`) | [Fortinet : Using the CLI](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/498634/using-the-cli), [Fortinet : Subcommands](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/627485/subcommands), [Fortinet : Command syntax](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/508024/command-syntax), [Fortinet 6.0 : Sub-commands](https://docs.fortinet.com/document/fortigate/6.0.0/handbook/753045/sub-commands) |
+| Erreurs « Command parse error before 'test' », « value parse error before '300.1.1.1/24' », « Command fail. Return code -61 », codes -56 et -651 | [Fortinet : CLI error codes](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/403690/cli-error-codes), [Fortinet : Default administrator password](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/99980/default-administrator-password) |
+| `show` : blocs `config … end`, `edit "port1"` puis `next`, quatre espaces par niveau, noms entre guillemets, seules les valeurs changées (`show full-configuration` : toutes) ; `| grep` et ses options | [Fortinet : Example CLI configuration](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/848299/example-cli-configuration), [Fortinet : Interface settings](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/574723/interface-settings), [Fortinet : CLI basics](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/896276/cli-basics) |
+| Champs et valeurs par défaut : `system interface` (`mode static`, `status up`, `role undefined`, `mtu 1500`, liste d'`allowaccess`), `router static` (`distance 10`, `priority 1`), `firewall policy` (`action deny`, `nat disable`, `logtraffic utm`), `firewall address`, `firewall service custom`, `system dns` (`timeout 5`, `retry 2`), `system global` (`admintimeout 5`) | [CLI Reference 7.4.4 : config system interface](https://docs.fortinet.com/document/fortigate/7.4.4/cli-reference/317104469/config-system-interface), [CLI Reference 7.4.4 : config router static](https://docs.fortinet.com/document/fortigate/7.4.4/cli-reference/200835411/config-router-static), [CLI Reference 7.4.4 : config firewall policy](https://docs.fortinet.com/document/fortigate/7.4.4/cli-reference/333889629/config-firewall-policy), [CLI Reference 7.4.4 : config firewall address](https://docs.fortinet.com/document/fortigate/7.4.4/cli-reference/306021697/config-firewall-address), [CLI Reference 7.4.4 : config firewall service custom](https://docs.fortinet.com/document/fortigate/7.4.4/cli-reference/198499981/config-firewall-service-custom), [CLI Reference 7.4.4 : config system dns](https://docs.fortinet.com/document/fortigate/7.4.4/cli-reference/190194324/config-system-dns), [CLI Reference 7.4.4 : config system global](https://docs.fortinet.com/document/fortigate/7.4.4/cli-reference/339914554/config-system-global) |
+| Politiques : la première qui correspond, de haut en bas ; sans politique, le paquet est jeté (politique implicite 0) ; les réponses d'une session passent sans politique ; `set nat enable` prend l'adresse de l'interface de sortie | [Fortinet : Policies](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/118003/policies), [Fortinet : Implicit rule](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/216765/implicit-rule), [Fortinet : Source NAT](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/188051/source-nat), [Fortinet : Dynamic SNAT](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/29961/dynamic-snat) |
+| Les chemins de `config` d'un vrai FortiGate (`config firewall vip`, `config router ospf`…) : le labo dit qu'ils ne sont pas simulés au lieu d'une erreur | [FortiOS 7.4.4 CLI Reference (sommaire)](https://docs.fortinet.com/document/fortigate/7.4.4/cli-reference/84566/fortios-cli-reference) |
+| `get router info routing-table all` : la légende, « Routing table for VRF=0 », `S*      0.0.0.0/0 [10/0] via 203.0.113.1, port1`, `C       192.168.1.0/24 is directly connected, port2` | [Fortinet : Routing concepts](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/139692/routing-concepts), [Fortinet : Verifying routing table contents in NAT mode](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/221343/verifying-routing-table-contents-in-nat-mode) |
+| `get system arp` : en-tête `Address           Age(min)   Hardware Addr      Interface` et ses lignes | [Fortinet : ARP table](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/473534/arp-table) |
+| `execute ping` : 5 échos de 56 octets, « PING x (x): 56 data bytes », `64 bytes from x: icmp_seq=0 ttl=255 time=0.3 ms`, statistiques ; `execute ping-options` ; `execute traceroute` : « traceroute to x (x), 32 hops max, 84 byte packets » | [Fortinet : Running ping and traceroute](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/982816/running-ping-and-traceroute), [CLI Reference 6.0 : ping](https://docs.fortinet.com/document/fortigate/6.0.0/cli-reference/59946/ping) |
+| `get system status` : ses lignes (Version, Serial-Number, Hostname, Operation Mode: NAT, Current virtual domain…) ; FortiOS 7.4.4 est le build 2662, et « Branch point » le montre | [CLI Reference 6.0 : system status](https://docs.fortinet.com/document/fortigate/6.0.0/cli-reference/869664/system-status), [FortiOS 7.4.4 Release Notes](https://docs.fortinet.com/document/fortigate/7.4.4/fortios-release-notes/760203/introduction-and-supported-models) |
+| `diagnose sniffer packet <interface> '<filtre>' <verbose> <nombre> <a\|l>` ; en-tête `interfaces=[port1]` et `filters=[…]` ; temps relatif en secondes à six décimales | [Fortinet : Performing a sniffer trace or packet capture](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/680228/performing-a-sniffer-trace-or-packet-capture) |
+| `diagnose debug flow filter addr`, `trace start 10`, `diagnose debug enable` ; les messages `id=20085 trace_id=1 msg="…"` : « vd-root:0 received a packet(proto=1, 10.10.10.12:1->192.168.2.5:2048) from port1. type=8, code=0, id=1, seq=128. », « allocate a new session-… », « find a route: gw-… via port6 », « Check policy between port2 -> port1 », « find SNAT: IP-…, port-… », « Allowed by Policy-3: SNAT », « SNAT a->b:p », « Find an existing session, id-…, reply direction », « DNAT a:p->b:p », « Denied by forward policy check (policy 0) » | [Fortinet : Debugging the packet flow](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/54688/debugging-the-packet-flow), [Fortinet : Local-in policy](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/363127/local-in-policy), [Fortinet : Verifying the correct firewall policy is being used](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/525166/verifying-the-correct-firewall-policy-is-being-used) |
+| `diagnose sys session list` : « session info: proto=… », « orgin->sink: … », « hook=post dir=org act=snat … », `policy_id=` ; `diagnose sys session clear` | [Fortinet : Using a session table](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/562859/using-a-session-table), [Fortinet : CGNAT, diagnose](https://docs.fortinet.com/document/fortigate/7.2.5/fortinet-carrier-grade-nat-field-reference-architecture-guide/762859/general-diagnose-commands) |
+| Console : `?` et Tab, Ctrl+A/E, Ctrl+B/F (un mot), Ctrl+P/N, Ctrl+D, Ctrl+C (abandonne ; hors de `config`, ferme la connexion) ; à `--More--` : Entrée = une ligne, Q = arrêter, autre touche = une page | [Fortinet : CLI basics](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/896276/cli-basics) |
+
+### Pas encore vérifié
+
+- 8 ports `port1` à `port8`, le nom d'hôte `FortiGate-VM64-KVM`, l'OUI QEMU des
+  adresses MAC, le numéro de série `FGVMEV…` (tiré du nom) ; dans `get system
+  status`, la date `240514 (GA.F)`, « Current HA mode: standalone », l'heure.
+- Les services prédéfinis du labo (`ALL`, `ALL_TCP`, `ALL_UDP`, `ALL_ICMP`, `PING`,
+  `DNS`, `HTTP`, `HTTPS`, `SSH`, `TRACEROUTE`) : un vrai FortiGate en a bien plus.
+- « Attribute 'srcaddr' MUST be set. » avec le code -56 ; « entry not found in
+  datasource » avec le code -3 ; le code -651 pour une valeur refusée ;
+  « Login incorrect » ; le message quand on supprime un objet utilisé (le labo
+  écrit sa propre ligne).
+- `edit 0` qui prend le numéro libre suivant à `next`.
+- La mise en page de `?` (le labo ne montre pas la description des tables) ;
+  le `?` écrit à l'écran ; l'historique de 100 commandes.
+- Les lignes du sniffer pour ICMP, UDP et ARP (forme de tcpdump), « 6 packets
+  received by filter » et « 0 packets dropped by kernel » à la fin.
+- Le sous-ensemble des lignes de `diagnose sys session list` et « total session
+  N » ; les durées de vie des sessions (ICMP 60 s, UDP 180 s, autres 3600 s).
+- Les ports que garde le SNAT : le labo garde celui du client quand il est libre,
+  un vrai FortiGate en choisit souvent un autre.
+- Debug flow : les champs `func=` et `line=` ne sont pas écrits ; « Allowed by
+  Policy-1: » sans NAT ; un paquet au TTL épuisé jeté avant la politique ; 100
+  paquets suivis quand `trace start` n'a pas de nombre.
+- Un ping vers l'adresse d'une autre interface du FortiGate (arrivé par port2
+  pour l'adresse de port1) : le labo ne répond pas.
+- `execute traceroute` envoie des sondes UDP ; le ping du FortiGate attend 2 s
+  une réponse ; le FortiGate garde les paquets pendant sa résolution ARP (trois
+  essais, une seconde d'écart) et ne fait pas de proxy ARP.
+
 ## Le nuage Internet
 
 Ce qui vient du vrai Internet est réel : la sonde part de cet ordinateur avec
@@ -458,6 +513,15 @@ Le labo le dit quand l'élève le demande :
   routeur, mais ce labo ne la simule pas. » au lieu d'un faux « % Invalid
   input ». Là où le vrai appareil propose plus de choix que le labo n'en
   connaît, `?` le dit aussi.
+- Sur le FortiGate : seuls `config system interface|global|dns`, `config router
+  static`, `config firewall address|addrgrp|service custom|service group|policy`,
+  `get system status|arp`, `get router info routing-table all`, `execute
+  ping|ping-options|traceroute`, `diagnose sniffer packet`, `diagnose debug flow`
+  et `diagnose sys session list|clear` sont simulés. Les VIP (DNAT), les pools
+  d'adresses, les profils de sécurité (antivirus, IPS, filtrage web), les
+  VDOM, le VPN, SD-WAN, HA, le DHCP, le routage dynamique, `move`, `clone`,
+  `rename`, les horaires autres que `always`, et l'accès par HTTPS ou SSH
+  (`allowaccess` ne compte que pour `ping`) ne le sont pas : le labo le dit.
 - Sur le PC : `netstat`, `route`, `netsh`, `pathping` et les
   commandes de fichiers (`dir`, `cd`…). Telnet, lui, n'est pas installé sur un
   Windows 10 ou 11 neuf : le vrai message « n'est pas reconnu » est affiché.

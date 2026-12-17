@@ -74,6 +74,9 @@ class SampleTest(unittest.TestCase):
                       ping(lab, 'PC1', '192.168.3.10'))  # before OSPF has the routes
         lab.lab.run(70)
         self.assertIn('Réponse de 192.168.3.10 : octets=32', ping(lab, 'PC1', '192.168.3.10'))
+        lab = load(str(ROOT / 'labs/10-fortigate.netlab'))
+        self.assertIn('reçus = 3, perdus = 1', ping(lab, 'PC1', '10.2.2.10'))  # R1 ARPs
+        self.assertEqual(len(lab.devices['FGT1'].firewall.live()), 1)
 
 
 if __name__ == '__main__':
