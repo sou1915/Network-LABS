@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from ipaddress import IPv4Address
 
-from ..net.packets import Icmp, Ipv4, Udp
+from ..net.packets import TCP_ACK, TCP_RST, Icmp, Ipv4, tcp_flags, transport_ports
 
 HOST = IPv4Address('0.0.0.0')  # the wildcard of a single host
 ANY = IPv4Address('255.255.255.255')  # the wildcard of `any`
@@ -116,11 +116,14 @@ class ExtendedEntry:
             return False
         payload = packet.payload
         if self.sports or self.dports or self.established:
-            if self.established or not isinstance(payload, Udp):
-                return False  # the lab carries no TCP: nothing is an established connection
-            if self.sports and not self.sports.match(payload.sport):
+            ports = transport_ports(packet)
+            if ports is None:
                 return False
-            if self.dports and not self.dports.match(payload.dport):
+            if self.established and not tcp_flags(packet) & (TCP_ACK | TCP_RST):
+                return False
+            if self.sports and not self.sports.match(ports[0]):
+                return False
+            if self.dports and not self.dports.match(ports[1]):
                 return False
         if self.icmp is not None:
             kind, code = self.icmp

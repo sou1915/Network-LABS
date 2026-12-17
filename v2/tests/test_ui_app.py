@@ -21,6 +21,7 @@ from tkinter import ttk
 from helpers import FakeInternet, tk_root
 
 from netlabs.engine.scheduler import SECOND
+from netlabs.net import pcap, wire
 from netlabs.ui import theme
 from netlabs.ui.app import App
 from netlabs.ui.text import HINTS, SIMULATION, UNTITLED
@@ -222,6 +223,26 @@ class ClockTest(WorkbenchCase):
         self.app._mode_chosen()
         self.assertIsNone(panel.listening)
         self.assertEqual(panel.message.cget('text'), SIMULATION['off'])
+
+    def test_the_list_saved_as_a_capture(self):
+        self.app.open_sample(SAMPLES / '01-deux-pc.netlab')
+        panel = self.app.simulation
+        self.app.mode.set('simulation')
+        self.app._mode_chosen()
+        self.assertEqual(panel.save_capture('unused.pcap'), 0)
+        self.assertEqual(panel.message.cget('text'), SIMULATION['nothing_captured'])
+        window = self.app.open_device('PC1')
+        window.terminal.type('ping -n 1 192.168.1.11\n')
+        self.app.poll()
+        while panel.step():
+            pass
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'ping.pcap'
+            self.assertEqual(panel.save_capture(str(path)), 8)
+            records = pcap.load(path.read_bytes())
+        self.assertEqual(len(records), 8)
+        self.assertEqual(wire.decode(records[0][1]).payload.target_ip.exploded, '192.168.1.11')
+        self.assertEqual(panel.message.cget('text'), SIMULATION['captured'].format(count=8))
 
     def test_a_step_waits_for_the_real_internet_without_freezing(self):
         self.app.open_sample(SAMPLES / '06-internet.netlab')

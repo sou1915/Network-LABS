@@ -134,10 +134,12 @@ class Ping(_Job):
     def __init__(self, stack: IpStack, dst: IPv4Address, *, count: int = 5,
                  timeout: int = 2 * SECOND, data: int = 72, interval: int = 0,
                  ttl: int | None = None, wait_on_failure: bool = True,
-                 on_probe: ProbeHandler | None = None) -> None:
+                 on_probe: ProbeHandler | None = None, pattern: bytes | None = None) -> None:
         super().__init__(stack, dst, timeout, interval, on_probe)
         self.count = count
         self.data = data
+        # the data's bytes: PATTERN repeated (None: zeros)
+        self.content = (pattern * (data // len(pattern) + 1))[:data] if pattern else None
         self.ttl = ttl
         self.wait_on_failure = wait_on_failure
 
@@ -145,7 +147,7 @@ class Ping(_Job):
         if self.done:
             return
         seq = len(self.probes)
-        echo = Icmp(ICMP_ECHO_REQUEST, 0, self.ident, seq, self.data)
+        echo = Icmp(ICMP_ECHO_REQUEST, 0, self.ident, seq, self.data, content=self.content)
         probe = Probe(seq, self.clock.now, self.ttl)
         self._launch(probe, PROTO_ICMP, echo, self.ttl, self.wait_on_failure)
 

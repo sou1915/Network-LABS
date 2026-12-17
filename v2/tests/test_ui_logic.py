@@ -6,13 +6,16 @@ import struct
 import unittest
 import zlib
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
+from pathlib import Path
 
 from helpers import cable, pc, two_lans
 
 from netlabs.devices.apps import Ping, Traceroute
 from netlabs.engine.events import Hop, Note
 from netlabs.lab import Lab
+from netlabs.net import pcap, wire
 from netlabs.net.mac import Mac
+from netlabs.net.packets import protocol_name
 from netlabs.ui import explain, icons
 from netlabs.ui.pc_settings import FormError, classful_mask, read_settings
 
@@ -131,6 +134,21 @@ class WordingTest(unittest.TestCase):
             self.assertTrue(text.startswith('R1'), text)
             self.assertNotIn('{', text)
         self.assertEqual(set(SAMPLE_DATA), set(explain.NOTES))
+
+    def test_what_the_lab_does_not_read_in_words(self):
+        records = pcap.load((Path(__file__).parent / 'captures/real.pcap').read_bytes())
+        said = {}
+        for _, data in records:
+            frame = wire.decode(data)
+            said.setdefault(protocol_name(frame), (explain.summary(frame), explain.details(frame)))
+        summary, details = said['TCP']
+        self.assertRegex(summary, r'^TCP [\d.]+:\d+ → [\d.]+:\d+, TTL \d+$')
+        self.assertIn('\nTCP\n  Port source : ', details)
+        self.assertIn('octets que le labo transporte sans les lire', details)
+        summary, details = said['LLC']
+        self.assertRegex(summary, r'^LLC : \d+ octets que le labo transporte sans les lire$')
+        self.assertIn('(IEEE 802.3)', details)
+        self.assertTrue(said['IGMP'][0].startswith('IGMP '))
 
     def test_a_dhcp_exchange_in_words(self):
         lab = Lab()

@@ -34,7 +34,8 @@ Debian, Tk s'installe avec `sudo apt install python3-tk`.
    votre place et les montre.
 4. **Simulation** (en haut à droite) : l'horloge du labo s'arrête. Lancez un
    `ping`, puis « Suivant » : chaque trame est dessinée sur son câble et
-   expliquée en français.
+   expliquée en français. « Enregistrer (.pcap) » écrit les trames de la liste
+   dans une capture que Wireshark ouvre.
 
 Clic droit sur un équipement ou un câble : renommer, supprimer, débrancher.
 Les projets s'enregistrent dans des fichiers `.netlab`.
@@ -52,6 +53,19 @@ La fenêtre du nuage dit si votre ordinateur peut envoyer ces sondes. Windows et
 macOS le permettent sans droits d'administrateur ; sous Linux, il faut les
 « ping sockets », ouverts sur la plupart des distributions (sinon :
 `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"`).
+
+## De vrais octets
+
+Chaque trame du labo s'écrit en vrais octets, tels qu'une carte réseau les met
+sur le câble : longueurs et sommes de contrôle calculées, complétée par des
+zéros jusqu'à 60 octets. Dans l'autre sens, le labo lit les octets d'une vraie
+trame sans en perdre un seul : ce qu'il ne lit pas (TCP, IPv6, IS-IS…), il le
+transporte tel quel. C'est la base pour brancher de vraies machines virtuelles
+au labo.
+
+Les tests le vérifient sur des captures de vraies machines (Alpine, FRRouting)
+et, sous Linux en root, face au vrai noyau par une interface TAP : le noyau ne
+répond à l'ARP, à l'écho et à l'UDP du labo que si chaque champ est juste.
 
 ## VXLAN
 
@@ -153,7 +167,9 @@ python tools/check_style.py
 ```
 
 Les tests des fenêtres demandent Tk et un écran (ils sont sautés sinon). Sous
-Linux sans écran : `xvfb-run -a python -m unittest discover -s tests`.
+Linux sans écran : `xvfb-run -a python -m unittest discover -s tests`. Les
+tests face au vrai noyau Linux (`tests/test_wire_linux.py`) demandent root :
+`sudo python -m unittest discover -s tests -p test_wire_linux.py`.
 
 ## Comment c'est construit
 

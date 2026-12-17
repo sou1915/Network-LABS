@@ -196,7 +196,8 @@ class Internet(Device):
         """The packet the answer is, as this router passes it into the lab (its TTL counted)."""
         body = sent.payload
         if answer.kind == REPLY and isinstance(body, Icmp):
-            message = Icmp(ICMP_ECHO_REPLY, 0, body.ident, body.seq, body.data)
+            message = Icmp(ICMP_ECHO_REPLY, 0, body.ident, body.seq, body.data,
+                           content=body.content)
         elif answer.kind == REPLY:  # a UDP probe that went out as an echo request
             message = Icmp(ICMP_UNREACHABLE, UNREACHABLE_PORT, quoted=sent)
         elif answer.kind == EXCEEDED:

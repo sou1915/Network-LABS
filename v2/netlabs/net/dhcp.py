@@ -1,8 +1,9 @@
 """DHCP messages (RFC 2131) as objects: BOOTP's header and the options the lab uses.
 
 `size` counts the fixed header, the magic cookie, the options carried and the end option,
-padded to the 300 bytes a BOOTP message has at least (RFC 1542, 2.1). Options a real client
-adds and the lab does not model (parameter request list, vendor class) are not counted.
+padded to the 300 bytes a BOOTP message has at least (RFC 1542, 2.1). A message that came from
+outside the lab keeps the options the lab does not read (parameter request list, vendor
+class...), their order and its length.
 """
 
 from __future__ import annotations
@@ -50,6 +51,12 @@ class Dhcp:
     routers: tuple[IPv4Address, ...] = ()  # option 3
     dns: tuple[IPv4Address, ...] = ()  # option 6
     domain: str | None = None  # option 15
+    secs: int = 0
+    hops: int = 0
+    boot: bytes = b''  # the sname and file fields (192 bytes), when not all zeros
+    extra: tuple[tuple[int, bytes], ...] = ()  # options the lab does not read, as they came
+    order: tuple[int, ...] = ()  # the options' codes as they came (0: a pad), end excluded
+    length: int = 0  # its length when it came from outside: padding after the end option
 
     @property
     def name(self) -> str:
@@ -69,7 +76,8 @@ class Dhcp:
         options += sum(2 + 4 * len(addresses) for addresses in (self.routers, self.dns)
                        if addresses)
         options += sum(2 + len(text.encode()) for text in (self.hostname, self.domain) if text)
-        return max(MINIMUM, HEADER + COOKIE + options)
+        options += sum(2 + len(value) for _, value in self.extra) + self.order.count(0)
+        return max(self.length or MINIMUM, HEADER + COOKIE + options)
 
 
 def client_id(mac: Mac) -> str:

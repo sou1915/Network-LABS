@@ -37,7 +37,7 @@ world     le vrai Internet : de vraies sondes (ping, traceroute) depuis cet ordi
   |
 engine    horloge à événements, ports, câbles
   |
-net       adresses MAC et IPv4, trames et paquets
+net       adresses MAC et IPv4, trames et paquets, leurs vrais octets et les captures
 ```
 
 Une couche n'importe que les couches du dessous. `net`, `engine`, `world` et
@@ -53,6 +53,10 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
 - Chaque trame traverse les câbles. Chaque équipement applique la vraie logique :
   apprentissage des adresses MAC, VLAN 802.1Q, négociation DTP, ARP, table de
   routage (préfixe le plus long, distance administrative), TTL, ICMP.
+- Les trames sont des objets. `net/wire.py` les écrit en vrais octets (longueurs
+  et sommes de contrôle calculées) et relit une vraie trame sans perdre un bit :
+  ce qu'aucun objet ne décrit reste en octets bruts (`Raw`), qu'un switch
+  transmet et qu'un routeur route tels quels. `net/pcap.py` en fait des captures.
 - Les comportements réels sortent du moteur au lieu d'être écrits à la main :
   le premier écho perdu d'un ping IOS (`.!!!!`) vient de la résolution ARP, et
   le `U.U.U` vient de la limite d'un ICMP « unreachable » toutes les 500 ms.

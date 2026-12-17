@@ -10,9 +10,11 @@ from __future__ import annotations
 import math
 import time
 import tkinter as tk
-from tkinter import ttk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
 
 from ..engine.events import Hop
+from ..net import pcap, wire
 from . import theme
 from .canvas import ICON
 from .explain import (DROPS, details, milliseconds, note_text, protocol_of, summary,
@@ -113,6 +115,8 @@ class SimulationPanel(ttk.Frame):
         self.play_button = ttk.Button(bar, text=SIMULATION['play'], command=self.toggle_play)
         self.play_button.pack(side='left', padx=4)
         ttk.Button(bar, text=SIMULATION['clear'], command=self.clear).pack(side='left')
+        ttk.Button(bar, text=SIMULATION['capture'], command=self.save_capture).pack(
+            side='left', padx=4)
         shown = ttk.Frame(self)
         shown.grid(row=3, column=0, sticky='we', pady=(6, 0))
         ttk.Label(shown, text=SIMULATION['show']).pack(side='left')
@@ -259,7 +263,8 @@ class SimulationPanel(ttk.Frame):
         """Add event INDEX to the list, unless its protocol is hidden."""
         event = self.events[index]
         protocol = protocol_of(event)
-        if protocol is not None and not self.filters[protocol].get():
+        shown = self.filters.get(protocol)
+        if shown is not None and not shown.get():
             return
         tag = f'e{index}'
         when = milliseconds(_time(event) - self.origin)
@@ -277,6 +282,28 @@ class SimulationPanel(ttk.Frame):
             self.shown.append((kind, note_text(event)))
         log.configure(state='disabled')
         log.see('end')
+
+    def save_capture(self, path: str | None = None) -> int:
+        """Save the frames of the list as a pcap capture; how many were saved."""
+        hops = [event for event in self.events if isinstance(event, Hop)]
+        if not hops:
+            self.message.configure(text=SIMULATION['nothing_captured'])
+            return 0
+        path = path or filedialog.asksaveasfilename(
+            parent=self, title=SIMULATION['capture_title'], defaultextension='.pcap',
+            filetypes=[(SIMULATION['capture_type'], '*.pcap')],
+            initialdir=str(Path(self.app.path).parent) if self.app.path else str(Path.home()),
+            initialfile=f'{self.app.name}.pcap')
+        if not path:
+            return 0
+        data = pcap.dump((hop.sent, wire.encode(hop.frame)) for hop in hops)
+        try:
+            Path(path).write_bytes(data)
+        except OSError as error:
+            messagebox.showerror(SIMULATION['capture_title'], str(error), parent=self)
+            return 0
+        self.message.configure(text=SIMULATION['captured'].format(count=len(hops)))
+        return len(hops)
 
     def _refill(self) -> None:
         self.shown = []

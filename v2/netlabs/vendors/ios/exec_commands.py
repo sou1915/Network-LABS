@@ -17,6 +17,7 @@ CONFIGURE = 'Enter configuration commands, one per line.  End with CNTL/Z.'
 MARKS = {'reply': '!', 'unreachable': 'U', 'host-unreachable': 'U', 'ttl-exceeded': '&'}
 FLAGS = {0: '!N', 1: '!H', 2: '!P', 13: '!A'}
 TRIES = 3  # passwords IOS asks before giving up
+PING_DATA = b'\xab\xcd'  # the default data pattern of an echo ("Data pattern [0xABCD]:")
 
 
 def idle(session) -> str:
@@ -125,7 +126,7 @@ def ping(session, parsed):
     if not is_ipv4(target):
         return _unknown_host(session, target)
     job = OutputJob()
-    probe = Ping(session.device.stack, IPv4Address(target),
+    probe = Ping(session.device.stack, IPv4Address(target), pattern=PING_DATA,
                  on_probe=lambda done: job.write(MARKS.get(done.outcome, '.')))
     probe.on_done = lambda: job.finish('\n' + success_rate(probe.probes))
     job.stop = probe.abort
