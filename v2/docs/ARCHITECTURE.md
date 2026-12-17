@@ -134,6 +134,9 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
 - En simulation, « Suivant » fait avancer le labo jusqu'aux trames suivantes
   (`Lab.step_frames`). Chaque trame et chaque note sont expliquées en français
   par `ui/explain.py`.
+- Tk dessine ses boutons, onglets et champs carrés : chacun reçoit une image de
+  rectangle aux coins ronds (`ui/skins.py`), dessinée aux couleurs du thème et
+  étirée à sa taille sans toucher aux coins, comme les coins du Studio.
 - Les dessins des équipements, en perspective et en dégradés comme ceux du
   Studio (`ui/art.py`), sont calculés en Python (`ui/icons.py`, PNG lissé) :
   aucun fichier image, et un dessin net sur un écran dense.

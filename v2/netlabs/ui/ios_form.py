@@ -74,9 +74,11 @@ class IosForm(ttk.Frame):
         self.content.grid(row=0, column=1, sticky='nsew')
         ttk.Label(self, text=IOS['commands'], style='Heading.TLabel').grid(
             row=1, column=1, sticky='w', pady=(8, 2))
-        self.transcript = tk.Text(self, width=60, height=9, font=look.mono, wrap='char',
+        box = theme.box(self, look)
+        box.grid(row=2, column=1, sticky='nsew')
+        self.transcript = tk.Text(box, width=60, height=9, font=look.mono, wrap='char',
                                   foreground=theme.TEXT, state='disabled', **theme.FIELD)
-        self.transcript.grid(row=2, column=1, sticky='nsew')
+        self.transcript.grid(row=0, column=0, sticky='nsew')
         self.columnconfigure(1, weight=1)
         self.rowconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)

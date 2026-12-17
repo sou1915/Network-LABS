@@ -142,10 +142,12 @@ class SimulationPanel(ttk.Frame):
 
     def _log(self) -> None:
         look = self.app.look
-        self.log = tk.Text(self, wrap='word', height=14, font=look.font, cursor='arrow',
+        box = theme.box(self, look)
+        box.grid(row=2, column=0, sticky='nsew')
+        self.log = tk.Text(box, wrap='word', height=14, font=look.font, cursor='arrow',
                            foreground=theme.TEXT, padx=look.px(8), pady=look.px(6),
                            spacing1=look.px(3), state='disabled', **theme.FIELD)
-        self.log.grid(row=2, column=0, sticky='nsew')
+        self.log.grid(row=0, column=0, sticky='nsew')
         self.log.tag_configure('time', foreground=theme.MUTED, font=look.small)
         self.log.tag_configure('frame', font=look.bold)
         self.log.tag_configure('body', lmargin1=look.px(18), lmargin2=look.px(18))
@@ -158,10 +160,12 @@ class SimulationPanel(ttk.Frame):
         self.log.bind('<Button-1>', self._chosen)
         ttk.Label(self, text=SIMULATION['details'], style='Heading.TLabel').grid(
             row=4, column=0, sticky='w', pady=(8, 2))
-        self.details = tk.Text(self, height=8, font=look.mono, wrap='word',
+        box = theme.box(self, look)
+        box.grid(row=5, column=0, sticky='nsew')
+        self.details = tk.Text(box, height=8, font=look.mono, wrap='word',
                                foreground=theme.TEXT, padx=look.px(6), pady=look.px(4),
                                state='disabled', **theme.FIELD)
-        self.details.grid(row=5, column=0, sticky='nsew')
+        self.details.grid(row=0, column=0, sticky='nsew')
         self._say_details(SIMULATION['pick'])
 
     # ---- starting and stopping ----

@@ -90,6 +90,12 @@ class SwitchTest(unittest.TestCase):
         except tkinter.TclError:
             pass
 
+    def middle(self, skin: str) -> str:
+        """The colour in the middle of one of the round pictures."""
+        image = self.app.look.skins.images[skin]
+        red, green, blue = image.get(image.width() // 2, image.height() // 2)
+        return f'#{red:02x}{green:02x}{blue:02x}'
+
     def show_everything(self):
         """A device chosen, its window open on its form, and a frame in the simulation."""
         from types import SimpleNamespace
@@ -113,12 +119,14 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual(self.root.cget('background'), theme.DARK['BACKGROUND'])
         self.assertEqual(self.app.schema.canvas.cget('background'), theme.DARK['CANVAS'])
         self.assertEqual(ttk.Style(self.root).lookup('TButton', 'background'),
-                         theme.DARK['DIM'])
+                         theme.DARK['PANEL'])  # behind the round corners
+        self.assertEqual(self.middle('button'), theme.DARK['DIM'])
         self.assertEqual(colours_left(self.root, light - dark), [])
         self.assertEqual(preferences.load(), {'theme': 'dark'})
         self.app.header.theme_button.invoke()
         self.assertEqual(self.app.look.name, 'light')
         self.assertEqual(colours_left(self.root, dark - light), [])
+        self.assertEqual(self.middle('button'), theme.LIGHT['DIM'])
         self.assertEqual(preferences.load(), {'theme': 'light'})
 
     def test_a_new_window_opens_in_the_chosen_theme(self):

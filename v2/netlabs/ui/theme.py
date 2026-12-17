@@ -9,6 +9,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from .icons import rounded
+from .skins import Skins
 
 # The Studio's light colours (studio.css, :root.light); use() swaps in the dark ones.
 BACKGROUND = '#ecf1fa'  # the page, between the cards
@@ -56,12 +57,20 @@ SANS = ('Inter', 'Segoe UI Variable Text', 'Segoe UI', 'SF Pro Text', 'Helvetica
 
 
 def _field() -> dict:
-    """A tk.Text on a card."""
-    return {'background': CANVAS, 'borderwidth': 0, 'relief': 'flat', 'highlightthickness': 1,
-            'highlightbackground': BORDER, 'highlightcolor': BORDER}
+    """A tk.Text on a card, inside a box(): the box draws its round edge."""
+    return {'background': CANVAS, 'borderwidth': 0, 'relief': 'flat', 'highlightthickness': 0}
 
 
 FIELD = _field()
+
+
+def box(parent: tk.Misc, look: Theme) -> ttk.Frame:
+    """A frame with round corners for a tk.Text made with FIELD; the text fills it, clear
+    of the corners."""
+    frame = ttk.Frame(parent, style='Box.TFrame', padding=look.px(4))
+    frame.rowconfigure(0, weight=1)
+    frame.columnconfigure(0, weight=1)
+    return frame
 
 
 def use(name: str) -> None:
@@ -147,6 +156,7 @@ class Theme:
         self.large = (family, size + 6, 'bold')
         self.mono = (mono, size + 1)
         self.mono_small = (mono, max(size - 1, 7))
+        self.skins = Skins(root, self.px)
         self._style(root)
 
     def switch(self, root: tk.Misc, name: str) -> None:
@@ -168,6 +178,8 @@ class Theme:
         if 'clam' in style.theme_names():
             style.theme_use('clam')  # the one built-in theme that takes these colours
             self._clam_sizes(style)
+        self.skins.paint({name: globals()[name] for name in NAMES})
+        self.skins.install(style)  # round corners
         root.configure(background=BACKGROUND)
         flat = {'bordercolor': BORDER, 'lightcolor': PANEL, 'darkcolor': PANEL}
         style.configure('.', font=self.font, background=PANEL, foreground=TEXT,
@@ -185,15 +197,17 @@ class Theme:
                         foreground=MUTED)
         style.configure('Mono.TLabel', font=self.mono_small)
         style.configure('Brand.TLabel', font=(self.large[0], self.large[1] - 1, 'bold'))
-        style.configure('Badge.TLabel', font=self.small, foreground=BLUE, background=GLOW,
+        style.configure('Badge.TLabel', font=self.small, foreground=BLUE,
                         padding=(self.px(8), self.px(2)))
+        style.configure('Tile.TLabel', padding=self.px(6))
         style.configure('Error.TLabel', foreground=ERROR)
         style.configure('Success.TLabel', foreground=SUCCESS)
         style.configure('TLabelframe.Label', font=self.bold)
         self._buttons(style)
         self._tabs(style)
-        style.configure('TEntry', padding=(self.px(6), self.px(4)))
-        style.map('TEntry', bordercolor=[('focus', BLUE)], lightcolor=[('focus', BLUE)])
+        style.configure('TEntry', padding=(self.px(10), self.px(5)))
+        style.configure('TCombobox', padding=(self.px(10), self.px(5)), background=PANEL,
+                        arrowcolor=MUTED, **_edges(PANEL))
         style.configure('TScrollbar', background=DIM, troughcolor=PANEL, arrowcolor=MUTED,
                         gripcount=0, **_edges(DIM))
         style.map('TScrollbar', background=[('active', BORDER)],
@@ -204,37 +218,28 @@ class Theme:
                         **_edges(BACKGROUND))
 
     def _buttons(self, style: ttk.Style) -> None:
-        pad = (self.px(14), self.px(6))
-        style.configure('TButton', background=DIM, padding=pad, font=self.bold, **_edges(DIM))
-        style.map('TButton', foreground=[('disabled', MUTED), ('active', BLUE)],
-                  bordercolor=[('active', BLUE)], background=[('pressed', GLOW)])
+        """Their shapes and state colours are skins.py's pictures; the window behind each is
+        the card's colour, which shows at the round corners."""
+        on_card = {'background': PANEL, **_edges(PANEL)}
+        style.configure('TButton', padding=(self.px(14), self.px(6)), font=self.bold, **on_card)
+        style.map('TButton', foreground=[('disabled', MUTED), ('active', BLUE)], background=[])
         for name in ('Small.TButton', 'Small.Accent.TButton'):
             style.configure(name, font=self.font, padding=(self.px(9), self.px(4)))
         style.configure('Icon.TButton', padding=(self.px(9), self.px(7)))
-        style.configure('Accent.TButton', background=MINT, foreground='#092828',
-                        **_edges(MINT))
-        style.map('Accent.TButton', background=[('disabled', DIM), ('active', '#8fffe0')],
-                  foreground=[('disabled', MUTED), ('active', '#092828')],
-                  bordercolor=[('disabled', DIM), ('active', MINT)],
-                  lightcolor=[('disabled', DIM)], darkcolor=[('disabled', DIM)])
-        style.configure('Palette.TButton', background=PANEL, padding=(self.px(4), self.px(6)),
-                        font=self.small, justify='center', **_edges(PANEL))
-        style.map('Palette.TButton', background=[('active', DIM)],
-                  bordercolor=[('active', BORDER)], foreground=[('active', TEXT)])
-        style.configure('Pill.Toolbutton', background=PANEL, foreground=MUTED, font=self.bold,
-                        padding=(self.px(14), self.px(7)), **_edges(PANEL))
-        style.map('Pill.Toolbutton', background=[('selected', TINT), ('active', DIM)],
-                  foreground=[('selected', ACCENT), ('active', BLUE)],
-                  bordercolor=[('selected', TINT), ('active', DIM)],
-                  lightcolor=[('selected', TINT), ('active', DIM)],
-                  darkcolor=[('selected', TINT), ('active', DIM)])
-        style.configure('Chip.Toolbutton', background=DIM, foreground=MUTED, font=self.small,
-                        padding=(self.px(8), self.px(3)), anchor='center', **_edges(DIM))
-        style.map('Chip.Toolbutton', background=[('selected', TINT), ('active', GLOW)],
-                  foreground=[('selected', ACCENT), ('active', BLUE)],
-                  bordercolor=[('selected', TINT), ('active', GLOW)],
-                  lightcolor=[('selected', TINT), ('active', GLOW)],
-                  darkcolor=[('selected', TINT), ('active', GLOW)])
+        style.configure('Accent.TButton', foreground='#092828')
+        style.map('Accent.TButton', foreground=[('disabled', MUTED), ('active', '#092828')],
+                  background=[])
+        style.configure('Palette.TButton', padding=(self.px(4), self.px(6)), font=self.small,
+                        justify='center', **on_card)
+        style.map('Palette.TButton', foreground=[('active', TEXT)], background=[])
+        style.configure('Pill.Toolbutton', foreground=MUTED, font=self.bold,
+                        padding=(self.px(14), self.px(7)), **on_card)
+        style.map('Pill.Toolbutton', foreground=[('selected', ACCENT), ('active', BLUE)],
+                  background=[])
+        style.configure('Chip.Toolbutton', foreground=MUTED, font=self.small,
+                        padding=(self.px(8), self.px(3)), anchor='center', **on_card)
+        style.map('Chip.Toolbutton', foreground=[('selected', ACCENT), ('active', BLUE)],
+                  background=[])
         for name in ('TCheckbutton', 'TRadiobutton'):
             style.map(name, background=[('active', PANEL)], indicatorbackground=[
                 ('selected', ACCENT), ('active', DIM)], indicatorforeground=[('selected', PANEL)])
@@ -260,10 +265,8 @@ class Theme:
         style.configure('TNotebook.Tab', background=PANEL, foreground=MUTED, font=self.bold,
                         padding=pad, borderwidth=0, **_edges(PANEL))
         style.map('TNotebook.Tab', padding=[('selected', pad)],  # clam's map makes it shorter
-                  background=[('selected', TINT), ('active', DIM)],
-                  foreground=[('selected', ACCENT), ('active', BLUE)],
-                  lightcolor=[('selected', TINT)], bordercolor=[('selected', TINT)],
-                  expand=[('selected', (0, 0, 0, 0))])
+                  background=[], foreground=[('selected', ACCENT), ('active', BLUE)],
+                  expand=[('selected', (0, 0, 0, 0))])  # the round picture shows the state
 
     def _clam_sizes(self, style: ttk.Style) -> None:
         """clam draws its check boxes, radio dots and arrows at a size in pixels: on a denser

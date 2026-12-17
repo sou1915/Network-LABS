@@ -43,10 +43,8 @@ class Inspector(ttk.Frame):
         top = ttk.Frame(self)
         top.grid(row=0, column=0, sticky='we')
         top.columnconfigure(1, weight=1)
-        tile = tk.Frame(top, background=theme.GLOW, padx=look.px(6), pady=look.px(6))
-        tile.grid(row=0, column=0, rowspan=2, padx=(0, look.px(12)))
-        ttk.Label(tile, image=self.app.schema.picture(device.model, PICTURE),
-                  background=theme.GLOW).pack()
+        ttk.Label(top, image=self.app.schema.picture(device.model, PICTURE),
+                  style='Tile.TLabel').grid(row=0, column=0, rowspan=2, padx=(0, look.px(12)))
         ttk.Label(top, text=device.name, style='Large.TLabel').grid(row=0, column=1,
                                                                     sticky='sw')
         ttk.Label(top, text=MODEL_LABELS[device.model.id].replace('\n', ' '),
@@ -78,9 +76,7 @@ class Inspector(ttk.Frame):
             row=3, column=0, sticky='w', pady=(0, look.px(6)))
         shown = [row for row in rows if row[2] != 'free' or row[4]]
         for number, (port, light, state, peer, address) in enumerate(shown, 4):
-            card = tk.Frame(self, background=theme.PANEL, highlightthickness=1,
-                            highlightbackground=theme.BORDER, padx=look.px(10),
-                            pady=look.px(7))
+            card = ttk.Frame(self, style='Card.TFrame', padding=(look.px(10), look.px(7)))
             card.grid(row=number, column=0, sticky='we', pady=look.px(3))
             card.columnconfigure(1, weight=1)
             tk.Label(card, text='●', foreground=light, background=theme.PANEL,
