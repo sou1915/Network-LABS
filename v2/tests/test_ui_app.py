@@ -228,7 +228,7 @@ class ClockTest(WorkbenchCase):
         """The capture button and every protocol fit in the panel, whatever the fonts."""
         panel = self.app.simulation
         room = int(self.app.side.cget('width')) - 2 * self.app.look.px(8)
-        self.assertGreaterEqual(room, self.app.look.px(400))
+        self.assertGreaterEqual(room, self.app.look.px(340))
         for row in panel.rows:
             self.assertLessEqual(row.winfo_reqwidth(), room)
         self.assertEqual(len(panel.rows[1].grid_slaves()), 1 + len(panel.filters))
@@ -292,10 +292,10 @@ class ThemeTest(unittest.TestCase):
         look.scale = 2.0  # a screen at 192 dpi
         style = ttk.Style(root)
         look._clam_sizes(style)
-        self.assertEqual(str(style.lookup('TRadiobutton', 'indicatorsize')), '20')
+        self.assertEqual(str(style.lookup('TRadiobutton', 'indicatorsize')), '22')
         self.assertEqual(str(style.lookup('TCheckbutton', 'indicatormargin')), '2 2 8 2')
         self.assertEqual(str(style.lookup('TCombobox', 'arrowsize')), '28')
-        self.assertEqual(str(style.lookup('Vertical.TScrollbar', 'arrowsize')), '28')
+        self.assertEqual(str(style.lookup('Vertical.TScrollbar', 'arrowsize')), '24')
 
 
 if __name__ == '__main__':

@@ -21,16 +21,16 @@ from ..project import SUFFIX, Project, ProjectError, load
 from . import theme
 from .canvas import Schema
 from .device_window import DeviceWindow
+from .header import Header, menus
+from .inspector import Inspector
 from .simulation import SimulationPanel
 from .text import (ABOUT, APP, CLOCK, DIALOGS, FILE_TYPE, HINTS, MENUS, MODEL_LABELS,
-                   NOTES_TAB, PALETTE, REFUSED, SIMULATION_TAB, TITLE, TOOLS, UNTITLED,
-                   error_text)
+                   INSPECTOR, NOTES_TAB, PALETTE, REFUSED, SIMULATION_TAB, TITLE, TOOLS, UNTITLED,
+                   error_text, summary)
 
 TICK = 20  # ms between two looks at the lab
+PALETTE_ICON = 52  # a palette button's picture, in pixels at 96 dpi
 LONGEST_TICK = 0.25  # seconds: a window that froze for longer does not make the lab jump
-SAMPLES = Path(__file__).resolve().parents[1] / 'samples'
-if not SAMPLES.is_dir():  # running from the source tree
-    SAMPLES = Path(__file__).resolve().parents[2] / 'labs'
 
 
 class App:
@@ -49,11 +49,11 @@ class App:
         self.wall = time.monotonic()
         root.title(APP)
         root.minsize(self.look.px(900), self.look.px(560))
-        self._menus()
-        self._toolbar()
+        self.view = menus(self)
+        self._header()
         self._body()
         self._status()
-        root.rowconfigure(1, weight=1)
+        root.rowconfigure(2, weight=1)
         root.columnconfigure(0, weight=1)
         root.protocol('WM_DELETE_WINDOW', self.quit)
         self._opened()
@@ -61,76 +61,77 @@ class App:
 
     # ---- building the window ----
 
-    def _menus(self) -> None:
-        bar = tk.Menu(self.root)
-        key = 'Command' if self.root.tk.call('tk', 'windowingsystem') == 'aqua' else 'Control'
-        shown = 'Cmd' if key == 'Command' else 'Ctrl'
-        files = tk.Menu(bar, tearoff=0)
-        entries = (('new', self.new, 'n'), ('open', self.open, 'o'), ('save', self.save, 's'))
-        for name, command, letter in entries:
-            files.add_command(label=MENUS[name], command=command,
-                              accelerator=f'{shown}+{letter.upper()}')
-            self.root.bind(f'<{key}-{letter}>', lambda event, run=command: run())
-        samples = tk.Menu(files, tearoff=0)
-        for path in sorted(SAMPLES.glob(f'*{SUFFIX}')) if SAMPLES.is_dir() else []:
-            samples.add_command(label=path.stem, command=lambda chosen=path: self.open_sample(
-                chosen))
-        files.insert_cascade(2, label=MENUS['samples'], menu=samples)
-        files.add_command(label=MENUS['save_as'], command=self.save_as)
-        files.add_separator()
-        files.add_command(label=MENUS['quit'], command=self.quit, accelerator=f'{shown}+Q')
-        self.root.bind(f'<{key}-q>', lambda event: self.quit())
-        bar.add_cascade(label=MENUS['file'], menu=files)
-        self.view = tk.Menu(bar, tearoff=0)
-        bar.add_cascade(label=MENUS['view'], menu=self.view)
-        helps = tk.Menu(bar, tearoff=0)
-        helps.add_command(label=MENUS['about'], command=self.about)
-        bar.add_cascade(label=MENUS['help'], menu=helps)
-        self.root.configure(menu=bar)
-
-    def _toolbar(self) -> None:
-        self.toolbar = bar = ttk.Frame(self.root, padding=(8, 6))
-        bar.grid(row=0, column=0, sticky='we')
-        for tool in ('select', 'cable'):
-            ttk.Radiobutton(bar, text=TOOLS[tool], value=tool, variable=self.tool,
-                            style='Toolbutton', command=self._tool_chosen).pack(side='left')
-        for mode in ('simulation', 'realtime'):
-            ttk.Radiobutton(bar, text=TOOLS[mode], value=mode, variable=self.mode,
-                            style='Toolbutton', command=self._mode_chosen).pack(side='right')
+    def _header(self) -> None:
+        Header(self.root, self).grid(row=0, column=0, sticky='we')
+        tk.Frame(self.root, background=theme.BORDER, height=1).grid(row=1, column=0,
+                                                                    sticky='we')
 
     def _body(self) -> None:
-        panes = ttk.PanedWindow(self.root, orient='horizontal')
-        panes.grid(row=1, column=0, sticky='nsew', padx=6)
-        palette = ttk.Frame(panes, padding=(4, 6))
-        self.schema = Schema(panes, self)
+        """Three cards side by side: the palette, the diagram, the instructions and the
+        simulation."""
+        look = self.look
+        panes = ttk.PanedWindow(self.root, orient='horizontal', style='Page.TPanedwindow')
+        panes.grid(row=2, column=0, sticky='nsew', padx=look.px(12), pady=(look.px(12), 0))
+        palette, diagram, side = (theme.Card(panes, look, padding) for padding in (8, 14, 8))
+        self._diagram(diagram.body)
+        self._palette(palette.body)
+        self.side = ttk.Notebook(side.body)
+        self.side.pack(fill='both', expand=True)
+        self.notes = tk.Text(self.side, wrap='word', font=look.font, background=theme.PANEL,
+                             foreground=theme.TEXT, borderwidth=0, highlightthickness=0,
+                             padx=look.px(12), pady=look.px(10), spacing1=look.px(3),
+                             spacing3=look.px(3), undo=True)
+        self.inspector = Inspector(self.side, self)
+        self.simulation = SimulationPanel(self.side, self)
+        self.side.add(self.notes, text=NOTES_TAB)
+        self.side.add(self.inspector, text=INSPECTOR['tab'])
+        self.side.add(self.simulation, text=SIMULATION_TAB)
+        self.side.configure(width=max(look.px(360), self.simulation.least_width()))
+        palette.fit()
+        side.fit()
+        panes.add(palette, weight=0)
+        panes.add(diagram, weight=1)
+        panes.add(side, weight=0)
+
+    def _palette(self, body) -> None:
+        ttk.Label(body, text=PALETTE, style='Heading.TLabel').pack(
+            anchor='w', padx=self.look.px(4), pady=(0, self.look.px(6)))
+        for model_id, label in MODEL_LABELS.items():
+            ttk.Button(body, text=label, compound='top', style='Palette.TButton',
+                       image=self.schema.picture(MODELS[model_id], PALETTE_ICON),
+                       command=lambda chosen=model_id: self.schema.set_tool('place', chosen)
+                       ).pack(fill='x', pady=1)
+
+    def _diagram(self, body) -> None:
+        """The lab's name and size, the tools, and the diagram under them."""
+        look = self.look
+        top = ttk.Frame(body)
+        top.pack(fill='x', pady=(0, look.px(10)))
+        self.heading = ttk.Label(top, style='Large.TLabel')
+        self.heading.grid(row=0, column=0, sticky='w')
+        self.summary = ttk.Label(top, style='Muted.TLabel')
+        self.summary.grid(row=1, column=0, sticky='w')
+        tools = ttk.Frame(top)
+        tools.grid(row=0, column=1, rowspan=2, sticky='e')
+        top.columnconfigure(0, weight=1)
+        for tool in ('select', 'cable'):
+            ttk.Radiobutton(tools, text=TOOLS[tool], value=tool, variable=self.tool,
+                            style='Pill.Toolbutton', command=self._tool_chosen).pack(
+                side='left', padx=(look.px(4), 0))
+        self.schema = Schema(body, self)
+        self.schema.frame.pack(fill='both', expand=True)
         for variable, label in ((self.schema.show_ports, 'ports'),
                                 (self.schema.show_addresses, 'addresses')):
             self.view.add_checkbutton(label=MENUS[label], variable=variable,
                                       command=self.schema.redraw)
-        ttk.Label(palette, text=PALETTE, style='Heading.TLabel').pack(anchor='w', pady=(0, 6))
-        for model_id, label in MODEL_LABELS.items():
-            ttk.Button(palette, text=label, compound='top', style='Palette.TButton',
-                       image=self.schema.picture(MODELS[model_id], 40),
-                       command=lambda chosen=model_id: self.schema.set_tool('place', chosen)
-                       ).pack(fill='x', pady=2)
-        side = ttk.Notebook(panes, width=self.look.px(430))
-        self.notes = tk.Text(side, wrap='word', font=self.look.font, background=theme.PANEL,
-                             borderwidth=0, padx=10, pady=8, undo=True)
-        self.simulation = SimulationPanel(side, self)
-        side.add(self.notes, text=NOTES_TAB)
-        side.add(self.simulation, text=SIMULATION_TAB)
-        side.configure(width=max(self.look.px(430), self.simulation.least_width()))
-        self.side = side
-        panes.add(palette, weight=0)
-        panes.add(self.schema.frame, weight=1)
-        panes.add(side, weight=0)
 
     def _status(self) -> None:
-        bar = ttk.Frame(self.root, padding=(10, 4))
-        bar.grid(row=2, column=0, sticky='we')
-        self.hint = ttk.Label(bar, style='Muted.TLabel')
+        bar = ttk.Frame(self.root, style='Page.TFrame',
+                        padding=(self.look.px(18), self.look.px(6)))
+        bar.grid(row=3, column=0, sticky='we')
+        self.hint = ttk.Label(bar, style='PageMuted.TLabel')
         self.hint.pack(side='left')
-        self.clock = ttk.Label(bar, style='Muted.TLabel')
+        self.clock = ttk.Label(bar, style='PageMuted.TLabel')
         self.clock.pack(side='right')
 
     # ---- time ----
@@ -156,6 +157,7 @@ class App:
             window.poll()
         self.simulation.flush()
         self.schema.refresh()
+        self.selection_drawn()
         now = self.project.lab.clock.now / SECOND
         self.clock.configure(text=CLOCK.format(time=f'{now:.1f}'.replace('.', ',')))
         self.ticks += 1
@@ -336,6 +338,9 @@ class App:
     def update_title(self) -> None:
         star = ' *' if self.modified else ''
         self.root.title(TITLE.format(name=self.name, star=star))
+        lab = self.project.lab
+        self.heading.configure(text=self.name + star)
+        self.summary.configure(text=summary(len(lab.devices), len(lab.links)))
 
     def update_hint(self) -> None:
         schema, lab = self.schema, self.project.lab
@@ -355,6 +360,16 @@ class App:
         else:
             text = HINTS['ready']
         self.hint.configure(text=text)
+
+    def selection_drawn(self) -> None:
+        """The diagram was drawn: the side panel shows the chosen device as it is now."""
+        kind, thing = self.schema.selected or (None, None)
+        self.inspector.show(thing if kind == 'device' else None)
+
+    def device_chosen(self) -> None:
+        """A click chose a device: its panel comes forward, unless the simulation is shown."""
+        if self.side.select() != str(self.simulation):
+            self.side.select(self.inspector)
 
     def tool_changed(self) -> None:
         """The diagram's tool changed (a palette button, Escape, a cable laid)."""

@@ -190,13 +190,24 @@ ABOUT = ('Network LABS 2 – version {version}\n\n'
          'PC Windows, trames suivies une par une.\n\n'
          'Licence GPL-3.0 ou ultérieure.')
 
+BRAND = 'Network LABS'
 TOOLS = {'select': 'Sélection', 'cable': 'Câble', 'realtime': 'Temps réel',
-         'simulation': 'Simulation'}
+         'simulation': 'Simulation', 'badge': 'V2'}
+BUTTONS = {'open': 'Ouvrir…', 'save': 'Enregistrer'}
 PALETTE = 'Équipements'
 MODEL_LABELS = {'cisco-2911': 'Routeur\nCisco 2911', 'cisco-csr1000v': 'Routeur\nCisco CSR1000V',
                 'cisco-2960': 'Switch\nCatalyst 2960',
                 'pc': 'PC', 'server': 'Serveur', 'internet': 'Internet'}
 NOTES_TAB = 'Consignes'
+INSPECTOR = {
+    'tab': 'Équipement',
+    'empty': 'Cliquez sur un équipement du schéma : ses interfaces, leur câble et leur adresse '
+             's’affichent ici.',
+    'console': 'Console', 'settings': 'Configuration', 'interfaces': 'INTERFACES',
+    'up': 'actif', 'down': 'inactif', 'free': 'sans câble',
+    'other': '1 autre port sans câble', 'others': '{count} autres ports sans câble',
+    'systems': {'ios': 'Cisco IOS', 'windows': 'Windows', 'none': 'Internet réel'},
+}
 SIMULATION_TAB = 'Simulation'
 
 HINTS = {
@@ -253,3 +264,9 @@ SIMULATION = {
     'done': 'Plus rien ne circule : toutes les trames sont arrivées.',
     'internet': 'En attente de la réponse du vrai Internet…',
 }
+
+
+def summary(devices: int, links: int) -> str:
+    """'3 équipements · 2 liaisons': the size of a lab (French plurals start at 2)."""
+    return (f'{devices} équipement{"s" if devices > 1 else ""} · '
+            f'{links} liaison{"s" if links > 1 else ""}')

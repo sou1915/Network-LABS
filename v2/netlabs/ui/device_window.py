@@ -10,6 +10,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
+from . import theme
 from .internet_form import InternetForm
 from .ios_form import IosForm
 from .pc_form import PcForm
@@ -56,7 +57,7 @@ class DeviceWindow:
         self.system = app.project.systems[device.name]
         look = app.look
         self.top = tk.Toplevel(app.root)
-        self.top.configure(background='#eef1f5')
+        self.top.configure(background=theme.PANEL)
         height = 700 if device.kind == 'internet' else 600  # its router commands, whole
         self.top.geometry(f'{look.px(900)}x{look.px(height)}')
         self.top.minsize(look.px(640), look.px(420))

@@ -11,12 +11,13 @@ from pathlib import Path
 from helpers import cable, pc, two_lans
 
 from netlabs.devices.apps import Ping, Traceroute
+from netlabs.devices.catalogue import MODELS
 from netlabs.engine.events import Hop, Note
 from netlabs.lab import Lab
 from netlabs.net import pcap, wire
 from netlabs.net.mac import Mac
 from netlabs.net.packets import protocol_name
-from netlabs.ui import explain, icons
+from netlabs.ui import art, explain, icons
 from netlabs.ui.pc_settings import FormError, classful_mask, read_settings
 
 # What each decision carries, as the engine sends it.
@@ -253,25 +254,30 @@ class WordingTest(unittest.TestCase):
 class PictureTest(unittest.TestCase):
 
     def test_png_files(self):
-        for picture in icons.PICTURES:
-            data = icons.png(picture, 32)
+        for name, picture in art.PICTURES.items():
+            data = icons.png(name, 44)
             self.assertEqual(data[:8], b'\x89PNG\r\n\x1a\n')
             width, height = struct.unpack('>II', data[16:24])
-            self.assertEqual((width, height), (32, 32))
+            self.assertEqual((width, height), (44, icons.height_of(picture, 44)))
+        self.assertEqual(icons.height_of(art.PICTURES['router'], 110), 90)
 
     def test_soft_edges(self):
-        rows = icons.render(icons.PICTURES['router'], 40)
-        self.assertEqual(rows[0][0][3], 0)  # a corner outside the disc is transparent
-        self.assertEqual(rows[20][4][3], 255)  # inside it, opaque
+        rows = icons.render(art.PICTURES['router'], 55)
+        self.assertEqual(rows[0][0][3], 0)  # a corner outside the drawing is transparent
+        self.assertEqual(rows[22][27][3], 255)  # the router's middle is opaque
         alphas = {pixel[3] for row in rows for pixel in row}
         self.assertTrue(any(0 < alpha < 255 for alpha in alphas))  # partly covered edges
 
     def test_pixels_survive_encoding(self):
-        rows = icons.render(icons.PICTURES['pc'], 16)
+        rows = icons.render(art.PICTURES['pc'], 16)
         data = icons.encode(rows)
         raw = zlib.decompress(data[data.index(b'IDAT') + 4:-16])
-        self.assertEqual(len(raw), 16 * (1 + 16 * 4))
+        self.assertEqual(len(raw), len(rows) * (1 + 16 * 4))
         self.assertEqual(tuple(raw[1:5]), rows[0][0])
+
+    def test_every_model_has_a_picture(self):
+        for model in MODELS.values():
+            self.assertIn(art.picture_of(model), art.PICTURES)
 
 
 class PcSettingsTest(unittest.TestCase):

@@ -1,8 +1,10 @@
-"""Device pictures with smooth edges, drawn without an image library.
+"""Pictures with smooth edges, drawn without an image library.
 
-Each picture is a list of polygons in a 100 x 100 box, painted in order. A picture is
-sampled 4 x 4 times per pixel and the samples are averaged, so edges are soft at any size;
-the result is a PNG image, which Tk shows as it is.
+A picture is a list of shapes in its own box of units (its view), painted in order. A shape
+is a region (one polygon, or several painted alike) and its paint: a colour, a colour with
+an opacity, or a gradient. Each pixel is sampled 4 x 4 times and the samples are averaged,
+so edges are soft at any size; the result is a PNG image, which Tk shows as it is. The
+pictures themselves are in art.py.
 """
 
 from __future__ import annotations
@@ -10,23 +12,38 @@ from __future__ import annotations
 import math
 import struct
 import zlib
+from dataclasses import dataclass
 from functools import lru_cache
+from typing import NamedTuple
 
 SAMPLES = 4  # per pixel, in each direction
 Point = tuple[float, float]
 
-ROUTER = '#1b5e9b'
-SWITCH = '#2a77b5'
-CASE = '#3c4a57'
-SCREEN = '#cfe2f5'
-SLOT = '#71808d'
-LIGHT = '#43b05c'
-WHITE = '#ffffff'
-CLOUD = '#5f93c9'
+
+@dataclass(frozen=True)
+class Gradient:
+    """Colours spread evenly from the top left corner of a box toward (X2, Y2), in units
+    of that box, as SVG's linearGradient does. The box is the shape's own, unless BOX
+    (x0, y0, x1, y1) gives one that several shapes share."""
+    stops: tuple[str, ...]
+    x2: float = 0.85
+    y2: float = 0.7
+    box: tuple[float, float, float, float] | None = None
+
+
+class Picture(NamedTuple):
+    view: tuple[float, float]  # width and height of its box of units
+    shapes: list
 
 
 def ellipse(cx: float, cy: float, rx: float, ry: float, steps: int = 64) -> list[Point]:
-    angles = [2 * math.pi * step / steps for step in range(steps)]
+    return arc(cx, cy, rx, ry, 0, 360, steps)[:-1]
+
+
+def arc(cx: float, cy: float, rx: float, ry: float, start: float, end: float,
+        steps: int = 32) -> list[Point]:
+    """Points of an ellipse from angle START to END, in degrees (90 is the bottom)."""
+    angles = [math.radians(start + (end - start) * step / steps) for step in range(steps + 1)]
     return [(cx + rx * math.cos(angle), cy + ry * math.sin(angle)) for angle in angles]
 
 
@@ -36,82 +53,87 @@ def rounded(x0: float, y0: float, x1: float, y1: float, r: float) -> list[Point]
                (x0 + r, y0 + r, 180))
     points = []
     for cx, cy, start in corners:
-        for step in range(9):
-            angle = math.radians(start + 90 * step / 8)
-            points.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
+        points += arc(cx, cy, r, r, start, start + 90, 8)
     return points
 
 
-def arrow(x0: float, y0: float, x1: float, y1: float, shaft: float = 9, head: float = 24,
-          length: float = 17) -> list[Point]:
-    """An arrow from (X0, Y0) to its tip (X1, Y1)."""
-    size = math.hypot(x1 - x0, y1 - y0)
-    ux, uy = (x1 - x0) / size, (y1 - y0) / size
-    nx, ny = -uy, ux
-    bx, by = x1 - ux * length, y1 - uy * length  # where the head starts
-    s, h = shaft / 2, head / 2
-    return [(x0 + nx * s, y0 + ny * s), (bx + nx * s, by + ny * s), (bx + nx * h, by + ny * h),
-            (x1, y1), (bx - nx * h, by - ny * h), (bx - nx * s, by - ny * s),
-            (x0 - nx * s, y0 - ny * s)]
+def transform(points: list[Point], a: float, b: float, c: float, d: float, e: float = 0,
+              f: float = 0) -> list[Point]:
+    """POINTS moved by the matrix (a b c d e f), as SVG's matrix() moves them."""
+    return [(a * x + c * y + e, b * x + d * y + f) for x, y in points]
 
 
-# Round for a router, flat for a switch and a cloud for the Internet, as on network diagrams.
-PICTURES = {
-    'router': [
-        (ellipse(50, 50, 46, 46), ROUTER),
-        (arrow(24, 24, 45, 45), WHITE),
-        (arrow(76, 76, 55, 55), WHITE),
-        (arrow(57, 43, 79, 21), WHITE),
-        (arrow(43, 57, 21, 79), WHITE),
-    ],
-    'switch': [
-        (rounded(4, 20, 96, 80, 12), SWITCH),
-        (arrow(18, 39, 82, 39), WHITE),
-        (arrow(82, 61, 18, 61), WHITE),
-    ],
-    'pc': [
-        (rounded(6, 8, 94, 70, 7), CASE),
-        (rounded(13, 15, 87, 63, 2), SCREEN),
-        ([(42, 70), (58, 70), (62, 84), (38, 84)], CASE),
-        (rounded(24, 83, 76, 92, 4), CASE),
-    ],
-    'server': [
-        (rounded(26, 4, 74, 96, 7), CASE),
-        (rounded(34, 15, 66, 22, 2), SLOT),
-        (rounded(34, 28, 66, 35, 2), SLOT),
-        (rounded(34, 41, 66, 48, 2), SLOT),
-        (ellipse(50, 80, 5, 5, 24), LIGHT),
-    ],
-    'internet': [
-        (rounded(6, 48, 94, 80, 16), CLOUD),
-        (ellipse(31, 52, 19, 17), CLOUD),
-        (ellipse(54, 42, 24, 23), CLOUD),
-        (ellipse(76, 55, 16, 15), CLOUD),
-    ],
-}
+def rotate(points: list[Point], degrees: float) -> list[Point]:
+    cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return transform(points, cos, sin, -sin, cos)
 
 
-def picture_of(model) -> str:
-    """The picture a device model is drawn with."""
-    return model.id if model.kind == 'pc' else model.kind
+def stroke(points: list[Point], width: float, closed: bool = False) -> list[list[Point]]:
+    """A line of WIDTH along POINTS, with round joins and ends: a region of polygons."""
+    pairs = list(zip(points, points[1:] + points[:1] if closed else points[1:]))
+    half = width / 2
+    region = [ellipse(x, y, half, half, 12) for x, y in points]
+    for (x0, y0), (x1, y1) in pairs:
+        length = math.hypot(x1 - x0, y1 - y0)
+        if length:
+            nx, ny = (y0 - y1) / length * half, (x1 - x0) / length * half
+            region.append([(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny),
+                           (x0 - nx, y0 - ny)])
+    return region
+
+
+def dashes(start: Point, end: Point, on: float, off: float) -> list[list[Point]]:
+    """The dashes of a dashed line from START to END, each as a pair of points."""
+    (x0, y0), (x1, y1) = start, end
+    length = math.hypot(x1 - x0, y1 - y0)
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    found, at = [], 0.0
+    while at < length:
+        stop = min(at + on, length)
+        found.append([(x0 + ux * at, y0 + uy * at), (x0 + ux * stop, y0 + uy * stop)])
+        at = stop + off
+    return found
 
 
 @lru_cache(maxsize=None)
-def png(picture: str, size: int) -> bytes:
-    """PICTURE drawn on SIZE x SIZE pixels, as a PNG file with transparency."""
-    return encode(render(PICTURES[picture], size))
+def png(name: str, width: int) -> bytes:
+    """Picture NAME (art.py), WIDTH pixels wide, as a PNG file with transparency."""
+    from .art import PICTURES
+    return encode(render(PICTURES[name], width))
 
 
-def render(shapes, size: int) -> list[list[tuple[int, int, int, int]]]:
-    """Rows of RGBA pixels: SHAPES, (polygon, '#rrggbb') pairs, painted in order."""
-    width = size * SAMPLES
-    grid = [[0] * width for _ in range(width)]
-    scale = width / 100
-    colours = [(0, 0, 0)]
-    for index, (polygon, colour) in enumerate(shapes, 1):
-        colours.append(tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5)))
-        _fill(grid, [(x * scale, y * scale) for x, y in polygon], index)
-    return _average(grid, colours, size)
+def height_of(picture: Picture, width: int) -> int:
+    view_width, view_height = picture.view
+    return max(1, round(width * view_height / view_width))
+
+
+def render(picture: Picture, width: int) -> list[list[tuple[int, int, int, int]]]:
+    """Rows of RGBA pixels: PICTURE drawn WIDTH pixels wide."""
+    height = height_of(picture, width)
+    scale = width * SAMPLES / picture.view[0]  # samples per unit
+    grid = [[0] * (width * SAMPLES) for _ in range(height * SAMPLES)]
+    paints = [None]
+    for index, (region, paint) in enumerate(picture.shapes, 1):
+        polygons = region if isinstance(region[0], list) else [region]
+        paints.append(_paint(paint, polygons))
+        for polygon in polygons:
+            _fill(grid, [(x * scale, y * scale) for x, y in polygon], index)
+    return _average(grid, paints, width, height, SAMPLES / scale)
+
+
+def _paint(paint, polygons: list[list[Point]]):
+    """PAINT made ready: (colour, opacity), or (gradient, opacity, box)."""
+    if isinstance(paint, Gradient):
+        points = [point for polygon in polygons for point in polygon]
+        box = paint.box or (min(x for x, _ in points), min(y for _, y in points),
+                            max(x for x, _ in points), max(y for _, y in points))
+        return [_rgb(stop) for stop in paint.stops], 1.0, (paint, box)
+    colour, opacity = (paint, 1.0) if isinstance(paint, str) else paint
+    return _rgb(colour), opacity, None
+
+
+def _rgb(colour: str) -> tuple[int, int, int]:
+    return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
 
 
 def _fill(grid: list[list[int]], points: list[Point], index: int) -> None:
@@ -131,25 +153,45 @@ def _fill(grid: list[list[int]], points: list[Point], index: int) -> None:
                 grid[row][first:last] = [index] * (last - first)
 
 
-def _average(grid: list[list[int]], colours: list, size: int) -> list[list[tuple]]:
+def _colour(paint, x: float, y: float) -> tuple[int, int, int]:
+    """PAINT's colour at the point (X, Y) of the picture's box."""
+    colours, _, gradient = paint
+    if gradient is None:
+        return colours
+    spec, (x0, y0, x1, y1) = gradient
+    u = (x - x0) / ((x1 - x0) or 1)
+    v = (y - y0) / ((y1 - y0) or 1)
+    along = (u * spec.x2 + v * spec.y2) / (spec.x2 ** 2 + spec.y2 ** 2)
+    along = min(1.0, max(0.0, along)) * (len(colours) - 1)
+    low = min(int(along), len(colours) - 2)
+    part = along - low
+    return tuple(round(a + (b - a) * part) for a, b in zip(colours[low], colours[low + 1]))
+
+
+def _average(grid, paints: list, width: int, height: int, unit: float) -> list[list[tuple]]:
+    """Each pixel: the colours of its samples, weighted by their opacity. UNIT: the size of
+    a pixel in the picture's units."""
     rows = []
     area = SAMPLES * SAMPLES
-    for y in range(size):
+    for y in range(height):
         band = grid[y * SAMPLES:(y + 1) * SAMPLES]
         row = []
-        for x in range(size):
-            red = green = blue = count = 0
+        for x in range(width):
+            counts: dict[int, int] = {}
             for line in band:
                 for index in line[x * SAMPLES:(x + 1) * SAMPLES]:
                     if index:
-                        r, g, b = colours[index]
-                        red += r
-                        green += g
-                        blue += b
-                        count += 1
-            if count:
-                row.append((red // count, green // count, blue // count,
-                            round(255 * count / area)))
+                        counts[index] = counts.get(index, 0) + 1
+            red = green = blue = weight = 0.0
+            for index, count in counts.items():
+                paint = paints[index]
+                r, g, b = _colour(paint, (x + 0.5) * unit, (y + 0.5) * unit)
+                share = count * paint[1]
+                red, green, blue = red + r * share, green + g * share, blue + b * share
+                weight += share
+            if weight:
+                row.append((round(red / weight), round(green / weight), round(blue / weight),
+                            round(255 * weight / area)))
             else:
                 row.append((0, 0, 0, 0))
         rows.append(row)

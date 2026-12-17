@@ -1,4 +1,5 @@
-"""Colours, fonts and sizes of the workbench."""
+"""Colours, fonts and sizes of the workbench: the Studio's light look (fusion/studio), white
+cards with round corners on a pale blue-grey page, mint for what is chosen."""
 
 from __future__ import annotations
 
@@ -7,27 +8,39 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-BACKGROUND = '#eef1f5'
-PANEL = '#ffffff'
-CANVAS = '#fbfcfd'
-TEXT = '#1f2933'
-MUTED = '#66788a'
-BORDER = '#d5dce4'
-ACCENT = '#1d6fd1'
-SELECTED = '#dbe9fb'
-CABLE = '#3a4651'
-UP = '#22a447'
-DOWN = '#d64545'
-ERROR = '#c62828'
-SUCCESS = '#2e7d32'
-PROTOCOLS = {'ARP': '#e0a100', 'DHCP': '#c2185b', 'DNS': '#6d4c41', 'ICMP': '#7c4dff',
+from .icons import rounded
+
+BACKGROUND = '#ecf1fa'  # the page, between the cards
+PANEL = '#ffffff'  # a card
+DIM = '#f0f4fa'  # a button, a field
+CANVAS = '#f8fbff'  # the diagram
+DOT = '#d5e1f1'  # the diagram's grid
+TEXT = '#112243'
+MUTED = '#566780'
+BORDER = '#dce4f0'
+ACCENT = '#00765f'  # chosen: text
+TINT = '#d7f8ef'  # chosen: background
+MINT = '#56e9c3'  # the main button
+BLUE = '#436bdb'
+GLOW = '#e3ebff'
+SELECTED = GLOW
+CABLE = '#1f8a72'
+UP = '#12b886'
+DOWN = '#d6455d'
+ERROR = '#b62c4f'
+SUCCESS = '#00765f'
+FIELD = {'background': CANVAS, 'borderwidth': 0, 'relief': 'flat', 'highlightthickness': 1,
+         'highlightbackground': BORDER, 'highlightcolor': BORDER}  # a tk.Text on a card
+PROTOCOLS = {'ARP': '#d99a00', 'DHCP': '#c2185b', 'DNS': '#6d4c41', 'ICMP': '#7c4dff',
              'OSPF': '#ef6c00', 'UDP': '#00897b', 'VXLAN': '#1565c0'}
-DROPPED = '#d64545'
+DROPPED = '#d6455d'
 
 # A console: white on black, as PuTTY or Windows Terminal show it.
 CONSOLE = {'ios': ('#111417', '#e6e6e6'), 'windows': ('#0c0c0c', '#cccccc')}
-MONOSPACE = ('Cascadia Mono', 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Liberation Mono',
-             'Courier New')
+MONOSPACE = ('Cascadia Mono', 'Consolas', 'Menlo', 'JetBrains Mono', 'DejaVu Sans Mono',
+             'Liberation Mono', 'Courier New')
+SANS = ('Inter', 'Segoe UI Variable Text', 'Segoe UI', 'SF Pro Text', 'Helvetica Neue',
+        'Cantarell', 'Noto Sans', 'DejaVu Sans')
 
 
 def make_dpi_aware() -> None:
@@ -52,12 +65,14 @@ class Theme:
         mono = next((name for name in MONOSPACE if name in families), 'TkFixedFont')
         base = tkfont.nametofont('TkDefaultFont', root)
         size = abs(base.actual('size'))
-        family = base.actual('family')
+        family = next((name for name in SANS if name in families), base.actual('family'))
         self.font = (family, size)
         self.bold = (family, size, 'bold')
         self.small = (family, max(size - 1, 7))
         self.title = (family, size + 3, 'bold')
+        self.large = (family, size + 6, 'bold')
         self.mono = (mono, size + 1)
+        self.mono_small = (mono, max(size - 1, 7))
         self._style(root)
 
     def px(self, value: float) -> int:
@@ -66,32 +81,137 @@ class Theme:
 
     def _style(self, root: tk.Misc) -> None:
         style = ttk.Style(root)
-        if 'clam' in style.theme_names() and sys.platform.startswith('linux'):
-            style.theme_use('clam')  # the default Linux theme looks dated
+        if 'clam' in style.theme_names():
+            style.theme_use('clam')  # the one built-in theme that takes these colours
             self._clam_sizes(style)
         root.configure(background=BACKGROUND)
-        style.configure('.', font=self.font)
-        style.configure('TFrame', background=BACKGROUND)
-        style.configure('Panel.TFrame', background=PANEL)
-        style.configure('TLabel', background=BACKGROUND, foreground=TEXT)
-        style.configure('Panel.TLabel', background=PANEL)
+        flat = {'bordercolor': BORDER, 'lightcolor': PANEL, 'darkcolor': PANEL}
+        style.configure('.', font=self.font, background=PANEL, foreground=TEXT,
+                        troughcolor=DIM, selectbackground=GLOW, selectforeground=TEXT,
+                        fieldbackground=PANEL, focuscolor=BLUE, **flat)
+        style.configure('Page.TFrame', background=BACKGROUND)
+        style.configure('Page.TLabel', background=BACKGROUND)
         style.configure('Muted.TLabel', foreground=MUTED, font=self.small)
+        style.configure('PageMuted.TLabel', background=BACKGROUND, foreground=MUTED,
+                        font=self.small)
         style.configure('Title.TLabel', font=self.title)
+        style.configure('Large.TLabel', font=self.large)
         style.configure('Heading.TLabel', font=self.bold)
+        style.configure('Caps.TLabel', font=(self.small[0], self.small[1], 'bold'),
+                        foreground=MUTED)
+        style.configure('Mono.TLabel', font=self.mono_small)
+        style.configure('Brand.TLabel', font=(self.large[0], self.large[1] - 1, 'bold'))
+        style.configure('Badge.TLabel', font=self.small, foreground=BLUE, background=GLOW,
+                        padding=(self.px(8), self.px(2)))
         style.configure('Error.TLabel', foreground=ERROR)
         style.configure('Success.TLabel', foreground=SUCCESS)
-        style.configure('TLabelframe', background=BACKGROUND)
-        style.configure('TLabelframe.Label', background=BACKGROUND, foreground=TEXT,
-                        font=self.bold)
-        style.configure('TCheckbutton', background=BACKGROUND)
-        style.configure('TRadiobutton', background=BACKGROUND)
-        style.configure('Palette.TButton', padding=(4, 4))
+        style.configure('TLabelframe.Label', font=self.bold)
+        self._buttons(style)
+        self._tabs(style)
+        style.configure('TEntry', padding=(self.px(6), self.px(4)))
+        style.map('TEntry', bordercolor=[('focus', BLUE)], lightcolor=[('focus', BLUE)])
+        style.configure('TScrollbar', background=DIM, troughcolor=PANEL, arrowcolor=MUTED,
+                        gripcount=0, **_edges(DIM))
+        style.map('TScrollbar', background=[('active', BORDER)],
+                  bordercolor=[('active', BORDER)], arrowcolor=[('active', BLUE)])
+        self._menus(root)
+        style.configure('Page.TPanedwindow', background=BACKGROUND)
+        style.configure('Sash', sashthickness=self.px(12), gripcount=0, background=BACKGROUND,
+                        **_edges(BACKGROUND))
+
+    def _buttons(self, style: ttk.Style) -> None:
+        pad = (self.px(14), self.px(6))
+        style.configure('TButton', background=DIM, padding=pad, font=self.bold, **_edges(DIM))
+        style.map('TButton', foreground=[('disabled', MUTED), ('active', BLUE)],
+                  bordercolor=[('active', BLUE)], background=[('pressed', GLOW)])
+        for name in ('Small.TButton', 'Small.Accent.TButton'):
+            style.configure(name, font=self.font, padding=(self.px(9), self.px(4)))
+        style.configure('Accent.TButton', background=MINT, foreground='#092828',
+                        **_edges(MINT))
+        style.map('Accent.TButton', background=[('disabled', DIM), ('active', '#8fffe0')],
+                  foreground=[('disabled', MUTED), ('active', '#092828')],
+                  bordercolor=[('disabled', DIM), ('active', MINT)],
+                  lightcolor=[('disabled', DIM)], darkcolor=[('disabled', DIM)])
+        style.configure('Palette.TButton', background=PANEL, padding=(self.px(4), self.px(6)),
+                        font=self.small, justify='center', **_edges(PANEL))
+        style.map('Palette.TButton', background=[('active', DIM)],
+                  bordercolor=[('active', BORDER)], foreground=[('active', TEXT)])
+        style.configure('Pill.Toolbutton', background=PANEL, foreground=MUTED, font=self.bold,
+                        padding=(self.px(14), self.px(7)), **_edges(PANEL))
+        style.map('Pill.Toolbutton', background=[('selected', TINT), ('active', DIM)],
+                  foreground=[('selected', ACCENT), ('active', BLUE)],
+                  bordercolor=[('selected', TINT), ('active', DIM)])
+        style.configure('Chip.Toolbutton', background=DIM, foreground=MUTED, font=self.small,
+                        padding=(self.px(8), self.px(3)), anchor='center', **_edges(DIM))
+        style.map('Chip.Toolbutton', background=[('selected', TINT), ('active', GLOW)],
+                  foreground=[('selected', ACCENT), ('active', BLUE)],
+                  bordercolor=[('selected', TINT), ('active', GLOW)],
+                  lightcolor=[('selected', TINT), ('active', GLOW)],
+                  darkcolor=[('selected', TINT), ('active', GLOW)])
+        for name in ('TCheckbutton', 'TRadiobutton'):
+            style.map(name, background=[('active', PANEL)], indicatorbackground=[
+                ('selected', ACCENT), ('active', DIM)], indicatorforeground=[('selected', PANEL)])
+
+    def _menus(self, root: tk.Misc) -> None:
+        """Menus drawn by Tk (the menu bar too, except on Windows and macOS) in the page's
+        colours."""
+        for option, value in (('background', PANEL), ('foreground', TEXT),
+                              ('activeBackground', TINT), ('activeForeground', ACCENT),
+                              ('selectColor', ACCENT), ('relief', 'flat'),
+                              ('activeBorderWidth', 0), ('borderWidth', self.px(1))):
+            root.option_add(f'*Menu.{option}', value)
+
+    def _tabs(self, style: ttk.Style) -> None:
+        style.configure('TNotebook', background=PANEL, borderwidth=0,
+                        tabmargins=(self.px(10), self.px(10), self.px(10), 0), **_edges(PANEL))
+        pad = (self.px(14), self.px(6))
+        style.configure('TNotebook.Tab', background=PANEL, foreground=MUTED, font=self.bold,
+                        padding=pad, borderwidth=0, **_edges(PANEL))
+        style.map('TNotebook.Tab', padding=[('selected', pad)],  # clam's map makes it shorter
+                  background=[('selected', TINT), ('active', DIM)],
+                  foreground=[('selected', ACCENT), ('active', BLUE)],
+                  lightcolor=[('selected', TINT)], bordercolor=[('selected', TINT)],
+                  expand=[('selected', (0, 0, 0, 0))])
 
     def _clam_sizes(self, style: ttk.Style) -> None:
         """clam draws its check boxes, radio dots and arrows at a size in pixels: on a denser
         screen, they grow with the text instead of shrinking beside it."""
         margin = tuple(self.px(side) for side in (1, 1, 4, 1))  # clam's own, at 96 dpi
         for name in ('TCheckbutton', 'TRadiobutton'):
-            style.configure(name, indicatorsize=self.px(10), indicatormargin=margin)
-        for name in ('TCombobox', 'TScrollbar'):
-            style.configure(name, arrowsize=self.px(14))
+            style.configure(name, indicatorsize=self.px(11), indicatormargin=margin)
+        style.configure('TCombobox', arrowsize=self.px(14))
+        style.configure('TScrollbar', arrowsize=self.px(12))  # a thin bar
+
+
+def _edges(colour: str) -> dict:
+    """clam's three border colours, all COLOUR: a flat edge."""
+    return {'bordercolor': colour, 'lightcolor': colour, 'darkcolor': colour}
+
+
+class Card(tk.Canvas):
+    """A white card with round corners on the page; its widgets go in `body`."""
+
+    def __init__(self, parent, look: Theme, padding: int = 14) -> None:
+        super().__init__(parent, background=BACKGROUND, highlightthickness=0, borderwidth=0)
+        self.look = look
+        self.radius = look.px(16)
+        self.inset = look.px(max(padding, 6))
+        self.body = ttk.Frame(self)
+        self.window = self.create_window(self.inset, self.inset, window=self.body, anchor='nw')
+        self.bind('<Configure>', self._resized)
+
+    def fit(self) -> None:
+        """Ask for the room the body needs, its padding included."""
+        self.body.update_idletasks()
+        self.configure(width=self.body.winfo_reqwidth() + 2 * self.inset,
+                       height=self.body.winfo_reqheight() + 2 * self.inset)
+
+    def _resized(self, event) -> None:
+        self.delete('card')
+        width, height = event.width - 1, event.height - 1
+        points = rounded(0, 0, width, height, self.radius)
+        self.create_polygon([value for point in points for value in point], fill=PANEL,
+                            outline=BORDER, tags=('card',))
+        self.tag_lower('card')
+        self.itemconfigure(self.window, width=max(1, event.width - 2 * self.inset),
+                           height=max(1, event.height - 2 * self.inset))

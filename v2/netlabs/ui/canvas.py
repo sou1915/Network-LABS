@@ -12,11 +12,14 @@ import tkinter as tk
 from tkinter import ttk
 
 from . import icons, theme
+from .art import picture_of
 from .explain import short
 from .text import SCHEMA
 
-ICON = 48  # a device's picture, in pixels at 96 dpi
+ICON = 76  # a device's picture: its width, in pixels at 96 dpi
+TALL = ICON * 90 / 110  # and its height (art.py draws in 110 x 90)
 MARGIN = 40
+GRID = 22  # between two dots of the diagram's background
 
 
 class Schema:
@@ -26,7 +29,8 @@ class Schema:
         self.app = app
         self.look = app.look
         self.frame = ttk.Frame(parent)
-        self.canvas = tk.Canvas(self.frame, background=theme.CANVAS, highlightthickness=0)
+        self.canvas = tk.Canvas(self.frame, background=theme.CANVAS, highlightthickness=1,
+                                highlightbackground=theme.BORDER, highlightcolor=theme.BORDER)
         across = ttk.Scrollbar(self.frame, orient='horizontal', command=self.canvas.xview)
         down = ttk.Scrollbar(self.frame, orient='vertical', command=self.canvas.yview)
         self.canvas.configure(xscrollcommand=across.set, yscrollcommand=down.set)
@@ -43,6 +47,7 @@ class Schema:
         self.items: dict[int, tuple] = {}
         self.images: dict[str, tk.PhotoImage] = {}
         self.drawn = None  # what the last drawing showed of the lab's state
+        self.dotted = (0, 0)  # how far the background's dots reach
         self.show_ports = tk.BooleanVar(self.canvas, True)
         self.show_addresses = tk.BooleanVar(self.canvas, True)
         self._bind()
@@ -59,6 +64,7 @@ class Schema:
         for key in ('<Delete>', '<BackSpace>'):
             canvas.bind(key, lambda event: self.delete_selected())
         canvas.bind('<Escape>', lambda event: self.set_tool('select'))
+        canvas.bind('<Configure>', lambda event: self._dots())
 
     @property
     def lab(self):
@@ -76,9 +82,28 @@ class Schema:
             self._draw_device(name)
         canvas.tag_raise('packet')
         self.drawn = self._state()
+        self.app.selection_drawn()
         box = canvas.bbox('schema') or (0, 0, 0, 0)
         canvas.configure(scrollregion=(0, 0, box[2] + self.look.px(MARGIN),
                                        box[3] + self.look.px(MARGIN)))
+        self._dots()
+
+    def _dots(self) -> None:
+        """The background's grid of dots, as far as the window or the drawing reaches."""
+        canvas, step = self.canvas, self.look.px(GRID)
+        region = canvas.cget('scrollregion').split() or [0, 0, 0, 0]
+        width = max(canvas.winfo_width(), int(float(region[2])))
+        height = max(canvas.winfo_height(), int(float(region[3])))
+        if width <= self.dotted[0] and height <= self.dotted[1]:
+            return
+        self.dotted = (width + 10 * step, height + 10 * step)
+        canvas.delete('dots')
+        size = max(1, self.look.px(1.2))
+        for x in range(step // 2, self.dotted[0], step):
+            for y in range(step // 2, self.dotted[1], step):
+                canvas.create_rectangle(x, y, x + size, y + size, fill=theme.DOT, width=0,
+                                        tags=('dots',))
+        canvas.tag_lower('dots')
 
     def refresh(self) -> None:
         """Draw again if a port came up or down, or a PC changed its address."""
@@ -96,9 +121,10 @@ class Schema:
         return x * self.look.scale, y * self.look.scale
 
     def picture(self, model, size: int = ICON) -> tk.PhotoImage:
-        key = f'{icons.picture_of(model)}-{size}'
+        """MODEL's picture, SIZE pixels wide at 96 dpi."""
+        key = f'{picture_of(model)}-{size}'
         if key not in self.images:
-            data = base64.b64encode(icons.png(icons.picture_of(model), self.look.px(size)))
+            data = base64.b64encode(icons.png(picture_of(model), self.look.px(size)))
             self.images[key] = tk.PhotoImage(master=self.canvas, data=data)
         return self.images[key]
 
@@ -106,22 +132,24 @@ class Schema:
         canvas, look = self.canvas, self.look
         device = self.lab.devices[name]
         x, y = self.center(name)
-        half = look.px(ICON) / 2
+        wide, high = look.px(ICON) / 2, look.px(TALL) / 2
         items = []
-        if self.selected == ('device', name):
-            pad = look.px(6)
-            items.append(canvas.create_rectangle(
-                x - half - pad, y - half - pad, x + half + pad, y + half + look.px(36),
-                fill=theme.SELECTED, outline=theme.ACCENT, tags=('schema',)))
+        if self.selected == ('device', name):  # a tile with round corners behind it
+            pad = look.px(5)
+            points = icons.rounded(x - wide - pad, y - high - pad, x + wide + pad,
+                                   y + high + pad, look.px(12))
+            items.append(canvas.create_polygon([value for point in points for value in point],
+                                               fill=theme.SELECTED, outline=theme.BLUE,
+                                               width=look.px(1.5), tags=('schema',)))
         items.append(canvas.create_image(x, y, image=self.picture(device.model),
                                          tags=('schema',)))
-        items.append(canvas.create_text(x, y + half + look.px(3), text=name, anchor='n',
+        items.append(canvas.create_text(x, y + high + look.px(4), text=name, anchor='n',
                                         font=look.bold, fill=theme.TEXT, tags=('schema',)))
         address = getattr(device, 'address', None)
         if address is not None and self.show_addresses.get():
-            items.append(canvas.create_text(x, y + half + look.px(20), text=str(address),
-                                            anchor='n', font=look.small, fill=theme.MUTED,
-                                            tags=('schema',)))
+            items.append(canvas.create_text(x, y + high + look.px(22), text=str(address),
+                                            anchor='n', font=look.mono_small,
+                                            fill=theme.MUTED, tags=('schema',)))
         for item in items:
             self.items[item] = ('device', name)
 
@@ -141,9 +169,9 @@ class Schema:
         canvas, look = self.canvas, self.look
         xa, ya, xb, yb = self.cable_ends(link.a.device, link.b.device)
         selected = self.selected == ('link', link)
-        line = canvas.create_line(xa, ya, xb, yb, width=look.px(4 if selected else 2),
-                                  fill=theme.ACCENT if selected else theme.CABLE,
-                                  tags=('schema',))
+        line = canvas.create_line(xa, ya, xb, yb, width=look.px(4 if selected else 2.5),
+                                  fill=theme.BLUE if selected else theme.CABLE,
+                                  capstyle='round', tags=('schema',))
         canvas.tag_lower(line)
         self.items[line] = ('link', link)
         if (xa, ya) == self.center(link.a.device.name):
@@ -154,10 +182,11 @@ class Schema:
         for port, (x, y), (dx, dy) in ((link.a, (xa, ya), (ux, uy)),
                                        (link.b, (xb, yb), (-ux, -uy))):
             lx, ly = x + dx * look.px(6), y + dy * look.px(6)
-            radius = look.px(4)
+            radius = look.px(4.5)
             colour = theme.UP if port.is_up else theme.DOWN
             dot = canvas.create_oval(lx - radius, ly - radius, lx + radius, ly + radius,
-                                     fill=colour, outline=colour, tags=('schema',))
+                                     fill=colour, outline=theme.PANEL, width=look.px(1.5),
+                                     tags=('schema',))
             self.items[dot] = ('link', link)
             if labels:
                 self._port_label(link, port, x + dx * look.px(20), y + dy * look.px(20),
@@ -167,15 +196,16 @@ class Schema:
         """How far from DEVICE's centre a cable in direction (UX, UY) leaves its drawing (the
         picture, and the name and address under it)."""
         look = self.look
-        side = look.px(ICON / 2 + 4)
-        below = look.px(ICON / 2 + 20)
+        side = look.px(ICON / 2 + 2)
+        above = look.px(TALL / 2 + 2)
+        below = look.px(TALL / 2 + 22)
         if getattr(device, 'address', None) is not None and self.show_addresses.get():
-            below += look.px(15)
+            below += look.px(16)
         reach = [side / abs(ux)] if abs(ux) > 1e-6 else []
         if uy > 1e-6:
             reach.append(below / uy)
         elif uy < -1e-6:
-            reach.append(side / -uy)
+            reach.append(above / -uy)
         return min(reach)
 
     def _port_label(self, link, port, x: float, y: float, ux: float, uy: float) -> None:
@@ -235,6 +265,7 @@ class Schema:
         if hit and hit[0] == 'device':
             cx, cy = self.center(hit[1])
             self.drag = [hit[1], x - cx, y - cy, False]
+            self.app.device_chosen()
         self.redraw()
 
     def _motion(self, event) -> None:
@@ -243,9 +274,8 @@ class Schema:
         name, dx, dy, _ = self.drag
         x, y = self._point(event)
         scale = self.look.scale
-        lowest = ICON / 2 + 8
-        self.lab.positions[name] = (max(round((x - dx) / scale), lowest),
-                                    max(round((y - dy) / scale), lowest))
+        self.lab.positions[name] = (max(round((x - dx) / scale), ICON / 2 + 8),
+                                    max(round((y - dy) / scale), TALL / 2 + 8))
         self.drag[3] = True
         self.redraw()
 
