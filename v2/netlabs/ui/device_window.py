@@ -1,7 +1,8 @@
 """The window of one device: its console, and a form for what beginners set first.
 
 An IOS device has its CLI (the console port) and a configuration form; a FortiGate, its
-CLI; a PC has its IP settings and a Command Prompt; the Internet node, its settings alone.
+CLI; a PC has its IP settings and a Command Prompt; an Ubuntu server, its settings and a
+terminal; the Internet node, its settings alone.
 Closing the window hides it: the console keeps its text, as a terminal left open on a real
 console cable.
 """
@@ -14,22 +15,26 @@ from tkinter import ttk
 from . import theme
 from .internet_form import InternetForm
 from .ios_form import IosForm
+from .linux_form import LinuxForm
 from .pc_form import PcForm
 from .terminal import Terminal
-from .text import ABORT_HINT, CMD_CLOSED, CMD_OPEN, TABS, WINDOW_TITLE
+from .text import (ABORT_HINT, CMD_CLOSED, CMD_OPEN, TABS, TERMINAL_CLOSED, TERMINAL_OPEN,
+                   WINDOW_TITLE)
 
 
 class CommandPrompt(ttk.Frame):
-    """A PC's Command Prompt; after `exit` the window is closed and can be opened again."""
+    """A PC's Command Prompt, or a terminal on an Ubuntu server: after `exit` the window is
+    closed and can be opened again."""
 
-    def __init__(self, parent, system, look) -> None:
+    def __init__(self, parent, system, look, closed: str = CMD_CLOSED,
+                 reopen: str = CMD_OPEN) -> None:
         super().__init__(parent)
         self.system = system
         self.terminal = Terminal(self, system.session(), look, on_closed=self._closed)
         self.terminal.pack(fill='both', expand=True)
         self.closed = ttk.Frame(self, padding=24)
-        ttk.Label(self.closed, text=CMD_CLOSED).pack(anchor='w')
-        ttk.Button(self.closed, text=CMD_OPEN, command=self.reopen).pack(anchor='w', pady=8)
+        ttk.Label(self.closed, text=closed).pack(anchor='w')
+        ttk.Button(self.closed, text=reopen, command=self.reopen).pack(anchor='w', pady=8)
 
     def _closed(self) -> None:
         self.terminal.close()
@@ -76,6 +81,13 @@ class DeviceWindow:
             self.form = None
             self.tabs.add(self.console, text=TABS['cli'])
             hint = ABORT_HINT['fortios']
+        elif device.model.system == 'linux':
+            self.form = LinuxForm(self.tabs, device, self.system, app.changed, self._reopen)
+            self.console = CommandPrompt(self.tabs, self.system, look, TERMINAL_CLOSED,
+                                         TERMINAL_OPEN)
+            self.tabs.add(self.console, text=TABS['terminal'])
+            self.tabs.add(self.form, text=TABS['linux'])
+            hint = ABORT_HINT['bash']
         elif device.kind == 'internet':
             self.console = None
             self.form = InternetForm(self.tabs, device, look, app.changed)
@@ -130,4 +142,7 @@ class DeviceWindow:
 
     def _language(self) -> None:
         self.app.changed()
+        self.console.reopen()
+
+    def _reopen(self) -> None:
         self.console.reopen()

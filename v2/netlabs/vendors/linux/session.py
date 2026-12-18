@@ -174,7 +174,7 @@ class LinuxSession:
 
     def _password(self, line: str) -> Reply:
         words, self.asking = self.asking, None
-        if line != self.system.password:
+        if not self.system.password_matches(line):
             self.tries += 1
             if self.tries == SUDO_TRIES:
                 return fail(SUDO_GAVE_UP + '\n')

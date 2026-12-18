@@ -1,9 +1,12 @@
-"""What a Ctrl key does to the line being typed, on an IOS or a FortiOS console.
+"""What a Ctrl key does to the line being typed, on an IOS, a FortiOS or a bash console.
 
 IOS: Ctrl+A/E start/end, B/F a character back/forward, P/N history, U/X delete before the
 cursor, K after it, W the word before it, Z ends configuration mode.
 FortiOS (Administration Guide: CLI basics, Shortcuts and key commands): Ctrl+A/E start/end,
 B/F a word back/forward, P/N history, D deletes the current character, C aborts.
+bash (readline's emacs keys, bash(1)): Ctrl+A/E start/end, B/F a character back/forward, P/N
+history, D deletes the current character (on an empty line: the end of input, a logout),
+K after the cursor, U before it, W the word before it, L clears the screen.
 """
 
 from __future__ import annotations
@@ -12,12 +15,14 @@ HISTORY = {'p': 'older', 'n': 'newer'}
 
 
 def control(kind: str, key: str, line: str, cursor: int):
-    """Ctrl+KEY on LINE with the cursor at CURSOR: the new (line, cursor), the name of
-    what the terminal does ('older', 'newer', 'ctrl_z', 'ctrl_c'), or None (nothing)."""
+    """Ctrl+KEY on LINE with the cursor at CURSOR: the new (line, cursor), the name of what
+    the terminal does ('older', 'newer', 'ctrl_z', 'ctrl_c', 'ctrl_d', 'ctrl_l'), or None."""
     if key in HISTORY:
         return HISTORY[key]
     if kind == 'fortios':
         return _fortios(key, line, cursor)
+    if kind == 'bash':
+        return _bash(key, line, cursor)
     return _ios(key, line, cursor)
 
 
@@ -53,3 +58,13 @@ def _fortios(key: str, line: str, cursor: int):
     if key == 'c':
         return 'ctrl_c'
     return None
+
+
+def _bash(key: str, line: str, cursor: int):
+    if key == 'd':
+        return 'ctrl_d' if not line else (line[:cursor] + line[cursor + 1:], cursor)
+    if key == 'l':
+        return 'ctrl_l'
+    if key in ('u', 'x'):
+        return None if key == 'x' else (line[cursor:], 0)
+    return None if key == 'z' else _ios(key, line, cursor)

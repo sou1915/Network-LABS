@@ -32,6 +32,7 @@ ERRORS = {
     'link-port': 'Câble n° {number} : « {name} » n’a pas de port « {port} ».',
     'bad-ios': '« {name} » : configuration IOS illisible.',
     'bad-fortios': '« {name} » : configuration FortiOS illisible.',
+    'bad-linux': '« {name} » : réglages Ubuntu illisibles.',
 }
 
 REFUSED = '« {name} » : son système a refusé la ligne « {line} » en démarrant.'
@@ -46,16 +47,20 @@ def error_text(error) -> str:
 
 WINDOW_TITLE = '{name} – {model}'
 TABS = {'cli': 'CLI', 'config': 'Configuration', 'ip': 'Configuration IP',
-        'cmd': 'Invite de commandes', 'internet': 'Internet'}
+        'cmd': 'Invite de commandes', 'internet': 'Internet', 'linux': 'Réglages',
+        'terminal': 'Terminal'}
 CMD_CLOSED = 'L’invite de commandes est fermée (commande exit).'
 CMD_OPEN = 'Ouvrir l’invite de commandes'
+TERMINAL_CLOSED = 'La session est fermée (exit, logout ou Ctrl+D).'
+TERMINAL_OPEN = 'Ouvrir une session'
 ABORT_HINT = {'ios': 'Interrompre un ping ou un traceroute : Ctrl+Maj+6, puis X\n'
                      'À « --More-- » : Espace = écran suivant, Entrée = ligne suivante, '
                      'autre touche = arrêter',
               'fortios': 'Interrompre un ping, un traceroute ou le sniffer : Ctrl+C\n'
                          'À « --More-- » : Entrée = ligne suivante, Q = arrêter, '
                          'autre touche = écran suivant',
-              'windows': 'Interrompre une commande : Ctrl+C'}
+              'windows': 'Interrompre une commande : Ctrl+C',
+              'bash': 'Interrompre une commande : Ctrl+C. Flèche haut : l’historique du shell'}
 
 PC = {
     'heading': 'Paramètres IP de {name}',
@@ -90,6 +95,44 @@ PC_ERRORS = {
     'gateway-is-self': 'Network LABS : la passerelle ne peut pas être l’adresse du PC lui-même.',
     'gateway-outside': 'Paramètres appliqués. Attention : la passerelle {gateway} n’est pas '
                        'dans le réseau {network} ; le PC ne pourra pas la joindre.',
+}
+
+LINUX = {
+    'heading': 'Réglages de {name}',
+    'note': 'Ce que netplan donne à systemd-networkd pour la carte enp1s0 : le serveur les '
+            'applique tout de suite. Dans le terminal, « ip a » et « ip r » montrent le '
+            'résultat ; ce que « ip » change est perdu à l’ouverture du projet, comme après '
+            'un redémarrage.',
+    'dhcp': 'Automatique (DHCP)',
+    'manual': 'Manuelle',
+    'address': 'Adresse et préfixe :',
+    'gateway': 'Passerelle :',
+    'dns': 'Serveur DNS :',
+    'apply': 'Appliquer',
+    'applied': 'Réglages appliqués.',
+    'applied_dhcp': 'Réglages appliqués : le serveur demande son adresse à un serveur DHCP '
+                    '(« ip a » la montre, « dynamic »).',
+    'account': 'Compte',
+    'user': 'Utilisateur :',
+    'password': 'Nouveau mot de passe :',
+    'password_note': 'Laissé vide, le mot de passe ne change pas (au départ : ubuntu).',
+    'account_apply': 'Changer le compte',
+    'account_applied': 'Compte changé : la session du terminal recommence avec {user}.',
+    'mac': 'Adresse MAC de enp1s0 : {mac}',
+}
+
+LINUX_ERRORS = {
+    'address': 'Network LABS : « {value} » : il faut une adresse IPv4 et son préfixe '
+               '(exemple : 192.168.1.10/24).',
+    'gateway': 'Network LABS : passerelle « {value} » : ce n’est pas une adresse IPv4.',
+    'dns': 'Network LABS : serveur DNS « {value} » : ce n’est pas une adresse IPv4.',
+    'not-unicast': 'Network LABS : {address} ne peut pas être l’adresse du serveur.',
+    'network-or-broadcast': 'Network LABS : {address} est l’adresse du réseau ou de diffusion '
+                            'de {network}, pas celle du serveur.',
+    'gateway-outside': 'Réglages appliqués. Attention : la passerelle {gateway} n’est pas '
+                       'dans le réseau {network} ; networkd n’ajoute pas la route par défaut.',
+    'user': 'Network LABS : nom d’utilisateur refusé : une lettre minuscule, puis des '
+            'minuscules, des chiffres, « - » ou « _ » (32 caractères au plus), et pas root.',
 }
 
 INTERNET = {
@@ -202,7 +245,8 @@ BUTTONS = {'open': 'Ouvrir…', 'save': 'Enregistrer'}
 PALETTE = 'Équipements'
 MODEL_LABELS = {'cisco-2911': 'Routeur\nCisco 2911', 'cisco-csr1000v': 'Routeur\nCisco CSR1000V',
                 'cisco-2960': 'Switch\nCatalyst 2960', 'fortigate-vm': 'Pare-feu\nFortiGate-VM',
-                'pc': 'PC', 'server': 'Serveur', 'internet': 'Internet'}
+                'pc': 'PC', 'server': 'Serveur', 'ubuntu-server': 'Serveur\nUbuntu',
+                'internet': 'Internet'}
 NOTES_TAB = 'Consignes'
 INSPECTOR = {
     'tab': 'Équipement',
@@ -212,7 +256,7 @@ INSPECTOR = {
     'up': 'actif', 'down': 'inactif', 'free': 'sans câble',
     'other': '1 autre port sans câble', 'others': '{count} autres ports sans câble',
     'systems': {'ios': 'Cisco IOS', 'fortios': 'FortiOS', 'windows': 'Windows',
-                'none': 'Internet réel'},
+                'linux': 'Ubuntu', 'none': 'Internet réel'},
 }
 SIMULATION_TAB = 'Simulation'
 

@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 4,
+ "version": 5,
  "notes": [
   "Deux sites reliés par un réseau routé (WAN), et un seul réseau 192.168.10.0/24 étendu entre eux par VXLAN.",
   "R1 et R2 (CSR1000V, IOS XE) prennent les trames de leur GigabitEthernet2 (service instance 1, bridge-domain 10) et les envoient dans des paquets VXLAN (VNI 6001), de la loopback de l’un à celle de l’autre.",

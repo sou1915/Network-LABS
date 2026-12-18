@@ -1,7 +1,8 @@
 """The workbench's pictures: small isometric appliances, lit from the top left, with a flat
 shadow under each. The router, switch and PC are those of the Studio (fusion/studio/
-devices.js), shape for shape; the server, the firewall (the switch's box, a brick wall on
-top), the Internet cloud and the logo follow them.
+devices.js), shape for shape; the server (Ubuntu's with a shell's prompt on its side), the
+firewall (the switch's box, a brick wall on top), the Internet cloud and the logo follow
+them.
 Each is drawn in a box of 110 x 90 units (the logo: 40 x 40), see icons.py."""
 
 from __future__ import annotations
@@ -144,6 +145,14 @@ def _server() -> list:
     ]
 
 
+def _linux_server() -> list:
+    """The server, with a shell's prompt (>_) on its right side."""
+    side = (1, -10 / 28, 0, 1, 54, 28)  # the right face's own units
+    prompt = stroke(transform([(7, 30), (12, 34), (7, 38)], *side), 2.2) + stroke(
+        transform([(14, 39), (21, 39)], *side), 2.2)
+    return _server() + [(prompt, '#92fff1')]
+
+
 def _cloud() -> list:
     puffs = [ellipse(36, 44, 20, 18), ellipse(58, 34, 25, 24), ellipse(80, 46, 18, 16),
              rounded(14, 42, 98, 66, 12)]
@@ -192,6 +201,7 @@ PICTURES = {
     'switch': Picture((110, 90), _switch()),
     'pc': Picture((110, 90), _pc()),
     'server': Picture((110, 90), _server()),
+    'ubuntu-server': Picture((110, 90), _linux_server()),
     'firewall': Picture((110, 90), _firewall()),
     'internet': Picture((110, 90), _cloud()),
     'logo': Picture((40, 40), _logo()),

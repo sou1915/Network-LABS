@@ -1,8 +1,8 @@
 """A console: what a device prints, and the line being typed.
 
 The screen is a Tk Text. Keys are read one by one and edit the line after the prompt, as on
-a real terminal; what was printed before cannot be edited. The session (IOS, FortiOS or
-Windows) decides what a line does; this widget only shows it:
+a real terminal; what was printed before cannot be edited. The session (IOS, FortiOS,
+Windows or Ubuntu's bash) decides what a line does; this widget only shows it:
 
 - after Enter, the reply's text, then the prompt;
 - a command that prints over time (ping) has a job: its text is added as the lab runs, and
@@ -30,7 +30,8 @@ EDIT_KEYS = ('Return', 'KP_Enter', 'BackSpace', 'Delete', 'Left', 'Right', 'Home
 
 
 class Terminal(ttk.Frame):
-    """A console on SESSION. ON_CLOSED: called when a Windows window is closed (`exit`)."""
+    """A console on SESSION. ON_CLOSED: called when a Windows window or a terminal on Ubuntu
+    is closed (`exit`)."""
 
     def __init__(self, parent, session, look: theme.Theme, on_closed=None) -> None:
         super().__init__(parent)
@@ -133,17 +134,19 @@ class Terminal(ttk.Frame):
         """What Enter printed, then the prompt (or wait for the running command)."""
         if reply.clear:
             self.text.delete('1.0', 'end')
-        if not reply.closed and reply.job is None:
+        if not reply.closed and reply.job is None and not self.profile.stream:
             self._page(reply.text, self._prompt)
             return
-        if reply.text:
-            self._append(reply.text + '\n')
+        if reply.text:  # bash's text is the tty's, newlines included
+            self._append(reply.text if self.profile.stream else reply.text + '\n')
         if reply.closed:
             if self.profile.waits_after_close:
                 self.waiting = True  # "Press RETURN to get started."
             elif self.on_closed is not None:
                 self.on_closed()
             return
+        if reply.job is None:
+            return self._prompt()  # bash: no pager
         self.job = reply.job
         self.poll()
 
@@ -234,12 +237,22 @@ class Terminal(ttk.Frame):
                 self.poll()
         elif self.waiting:
             return
-        elif self.cli:
-            self._line_control(key)
         elif key == 'c' and self.profile.ctrl_c_new_line:
-            self.text.insert('end-1c', '^C\n')  # cmd drops the line and starts a new one
-            self._clear_line()
+            self._interrupt()
+        elif self.profile.line_keys:
+            self._line_control(key)
+
+    def _interrupt(self) -> None:
+        """Ctrl+C at a prompt: cmd and bash drop the line (^C) and start a new one; a sudo
+        asking its password gives up instead (the session's interrupt())."""
+        reply = getattr(self.session, 'interrupt', lambda: None)()
+        self._clear_line()
+        if reply is None:
+            self.text.insert('end-1c', '^C\n')
             self._prompt()
+        else:
+            self._append('\n')
+            self._show(reply)
 
     def _line_control(self, key: str) -> None:
         """A Ctrl key that edits the line (see line_keys.py)."""
@@ -257,6 +270,11 @@ class Terminal(ttk.Frame):
             self._clear_line()
             self._append('\n')
             self._show(self.session.ctrl_c())
+        elif done == 'ctrl_d' and not self.session.hidden:  # bash: the end of input
+            self._show(self.session.leave())
+        elif done == 'ctrl_l':  # bash: a clear screen, the prompt and the line at its top
+            self.text.delete('1.0', 'end')
+            self._prompt()
 
     def _edit(self, keysym: str) -> None:
         if keysym in ('Return', 'KP_Enter'):
@@ -356,14 +374,18 @@ class Terminal(ttk.Frame):
     # ---- history ----
 
     def _history(self) -> str:
-        """The list Up recalls: IOS keeps one for EXEC and one for configuration; the others,
-        one."""
+        """The list Up recalls: IOS keeps one for EXEC and one for configuration; bash, the
+        shell's own (the session keeps it); the others, one."""
+        if self.profile.shell_history:
+            self.recall.lists['shell'] = self.session.history
+            return 'shell'
         if not self.profile.two_histories:
             return 'cmd'
         return 'exec' if self.session.mode in ('user', 'enable') else 'config'
 
     def _remember(self, line: str) -> None:
-        self.recall.remember(self._history(), line)
+        if not self.profile.shell_history:
+            self.recall.remember(self._history(), line)
 
     def _older(self) -> None:
         self._recall(self.recall.older(self._history()))
