@@ -10,7 +10,7 @@ from __future__ import annotations
 from ipaddress import IPv4Address
 
 from ...cli.grammar import is_ipv4
-from ...cli.job import OutputJob
+from ...cli.job import Lines
 from ...cli.reply import Reply
 from ...devices.apps import Ping, Traceroute
 from ...engine.scheduler import MILLISECOND, SECOND
@@ -23,23 +23,6 @@ ANSWERED = ('reply', 'unreachable', 'host-unreachable', 'ttl-exceeded')
 UNREACHABLE = {0: 'net_unreachable', 1: 'host_unreachable', 3: 'port_unreachable'}
 FOREVER = 1 << 32  # ping -t: until Ctrl+C
 PING_DATA = b'abcdefghijklmnopqrstuvwabcdefghi'  # the data of Windows's echo requests
-
-
-class Lines:
-    """An output job written line by line: each line after the first starts a new one."""
-
-    def __init__(self) -> None:
-        self.job = OutputJob()
-        self.started = False
-
-    def put(self, line: str) -> None:
-        self.job.write(('\n' if self.started else '') + line)
-        self.started = True
-
-    def add(self, text: str) -> None:
-        """More text on the current line."""
-        self.job.write(text)
-        self.started = True
 
 
 class Refused(Exception):

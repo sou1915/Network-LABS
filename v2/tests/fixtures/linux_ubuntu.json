@@ -1,0 +1,898 @@
+{
+ "captured": "2026-12-18",
+ "versions": {
+  "bash": "5.2.21-2ubuntu4",
+  "command-not-found": "23.04.0",
+  "iproute2": "6.1.0-1ubuntu6.4",
+  "iputils-ping": "3:20240117-1ubuntu0.1",
+  "iputils-tracepath": "3:20240117-1ubuntu0.1",
+  "netplan.io": "1.1.2-8ubuntu1~24.04.3",
+  "sudo": "1.9.15p5-3ubuntu5.24.04.4",
+  "systemd": "255.4-1ubuntu8.19",
+  "systemd-resolved": "255.4-1ubuntu8.19"
+ },
+ "kernel": "6.18.44-fc-v2836",
+ "macs": {
+  "lpc": "00:e0:4c:12:34:56",
+  "gw0": "00:00:0c:aa:bb:01",
+  "gw1": "00:00:0c:aa:bb:02",
+  "lfar": "00:e0:4c:65:43:21"
+ },
+ "cases": [
+  {
+   "name": "ip_a",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n    inet 192.168.1.10/24 brd 192.168.1.255 scope global enp1s0\n       valid_lft forever preferred_lft forever\n",
+   "status": 0
+  },
+  {
+   "name": "ip_addr_show_dev",
+   "command": "ip addr show dev enp1s0",
+   "user": false,
+   "output": "2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n    inet 192.168.1.10/24 brd 192.168.1.255 scope global enp1s0\n       valid_lft forever preferred_lft forever\n",
+   "status": 0
+  },
+  {
+   "name": "ip_4_a",
+   "command": "ip -4 a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000 link-netns lgw\n    inet 192.168.1.10/24 brd 192.168.1.255 scope global enp1s0\n       valid_lft forever preferred_lft forever\n",
+   "status": 0
+  },
+  {
+   "name": "ip_br_a",
+   "command": "ip -br a",
+   "user": false,
+   "output": "lo               UNKNOWN        127.0.0.1/8 \nenp1s0@if2       UP             192.168.1.10/24 \n",
+   "status": 0
+  },
+  {
+   "name": "ip_link",
+   "command": "ip link",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n",
+   "status": 0
+  },
+  {
+   "name": "ip_br_link",
+   "command": "ip -br link",
+   "user": false,
+   "output": "lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> \nenp1s0@if2       UP             00:e0:4c:12:34:56 <BROADCAST,MULTICAST,UP,LOWER_UP> \n",
+   "status": 0
+  },
+  {
+   "name": "ip_r",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto static \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "ip_neigh_empty",
+   "command": "ip neigh",
+   "user": false,
+   "output": "",
+   "status": 0
+  },
+  {
+   "name": "ping_gw",
+   "command": "ping -c 2 192.168.1.1",
+   "user": false,
+   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n64 bytes from 192.168.1.1: icmp_seq=1 ttl=255 time=0.061 ms\n64 bytes from 192.168.1.1: icmp_seq=2 ttl=255 time=0.043 ms\n\n--- 192.168.1.1 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1022ms\nrtt min/avg/max/mdev = 0.043/0.052/0.061/0.009 ms\n",
+   "status": 0
+  },
+  {
+   "name": "ip_neigh_gw",
+   "command": "ip neigh",
+   "user": false,
+   "output": "192.168.1.1 dev enp1s0 lladdr 00:00:0c:aa:bb:01 REACHABLE \n",
+   "status": 0
+  },
+  {
+   "name": "ping_far",
+   "command": "ping -c 2 10.2.2.10",
+   "user": false,
+   "output": "PING 10.2.2.10 (10.2.2.10) 56(84) bytes of data.\n64 bytes from 10.2.2.10: icmp_seq=1 ttl=63 time=0.033 ms\n64 bytes from 10.2.2.10: icmp_seq=2 ttl=63 time=0.045 ms\n\n--- 10.2.2.10 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1017ms\nrtt min/avg/max/mdev = 0.033/0.039/0.045/0.006 ms\n",
+   "status": 0
+  },
+  {
+   "name": "ip_route_get",
+   "command": "ip route get 10.2.2.10",
+   "user": false,
+   "output": "10.2.2.10 via 192.168.1.1 dev enp1s0 src 192.168.1.10 uid 0 \n    cache \n",
+   "status": 0
+  },
+  {
+   "name": "ping_no_host",
+   "command": "ping -c 2 192.168.1.99",
+   "user": false,
+   "output": "PING 192.168.1.99 (192.168.1.99) 56(84) bytes of data.\nFrom 192.168.1.10 icmp_seq=1 Destination Host Unreachable\nFrom 192.168.1.10 icmp_seq=2 Destination Host Unreachable\n\n--- 192.168.1.99 ping statistics ---\n2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1017ms\npipe 2\n",
+   "status": 1
+  },
+  {
+   "name": "ip_neigh_failed",
+   "command": "ip neigh",
+   "user": false,
+   "output": "192.168.1.99 dev enp1s0 FAILED \n192.168.1.1 dev enp1s0 lladdr 00:00:0c:aa:bb:01 REACHABLE \n",
+   "status": 0
+  },
+  {
+   "name": "ping_no_net",
+   "command": "ping -c 2 10.9.9.9",
+   "user": false,
+   "output": "PING 10.9.9.9 (10.9.9.9) 56(84) bytes of data.\nFrom 192.168.1.1 icmp_seq=1 Destination Net Unreachable\nFrom 192.168.1.1 icmp_seq=2 Destination Net Unreachable\n\n--- 10.9.9.9 ping statistics ---\n2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1018ms\n\n",
+   "status": 1
+  },
+  {
+   "name": "ping_loopback",
+   "command": "ping -c 1 127.0.0.1",
+   "user": false,
+   "output": "PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.\n64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.009 ms\n\n--- 127.0.0.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.009/0.009/0.009/0.000 ms\n",
+   "status": 0
+  },
+  {
+   "name": "ping_self",
+   "command": "ping -c 1 192.168.1.10",
+   "user": false,
+   "output": "PING 192.168.1.10 (192.168.1.10) 56(84) bytes of data.\n64 bytes from 192.168.1.10: icmp_seq=1 ttl=64 time=0.011 ms\n\n--- 192.168.1.10 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.011/0.011/0.011/0.000 ms\n",
+   "status": 0
+  },
+  {
+   "name": "ping_name",
+   "command": "ping -c 1 pc2.lab.test",
+   "user": false,
+   "output": "PING pc2.lab.test (10.2.2.10) 56(84) bytes of data.\n64 bytes from 10.2.2.10: icmp_seq=1 ttl=63 time=0.010 ms\n\n--- pc2.lab.test ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms\n",
+   "status": 0
+  },
+  {
+   "name": "ping_gateway_name",
+   "command": "ping -c 1 _gateway",
+   "user": false,
+   "output": "PING _gateway (192.168.1.1) 56(84) bytes of data.\n64 bytes from _gateway (192.168.1.1): icmp_seq=1 ttl=255 time=0.012 ms\n\n--- _gateway ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.012/0.012/0.012/0.000 ms\n",
+   "status": 0
+  },
+  {
+   "name": "ping_nxdomain",
+   "command": "ping -c 1 nosuch.lab.test",
+   "user": false,
+   "output": "ping: nosuch.lab.test: Name or service not known\n",
+   "status": 2
+  },
+  {
+   "name": "tracepath_far",
+   "command": "tracepath 10.2.2.10",
+   "user": false,
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.054ms \n 1:  _gateway                                              0.011ms \n 2:  10.2.2.10                                             0.012ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
+   "status": 0
+  },
+  {
+   "name": "tracepath_n",
+   "command": "tracepath -n 10.2.2.10",
+   "user": false,
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  192.168.1.1                                           0.093ms \n 1:  192.168.1.1                                           0.003ms \n 2:  10.2.2.10                                             0.010ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
+   "status": 0
+  },
+  {
+   "name": "tracepath_gw",
+   "command": "tracepath 192.168.1.1",
+   "user": false,
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.052ms reached\n 1:  _gateway                                              0.012ms reached\n     Resume: pmtu 1500 hops 1 back 1 \n",
+   "status": 0
+  },
+  {
+   "name": "ping_usage",
+   "command": "ping",
+   "user": false,
+   "output": "ping: usage error: Destination address required\n",
+   "status": 1
+  },
+  {
+   "name": "tracepath_usage",
+   "command": "tracepath",
+   "user": false,
+   "output": "\nUsage\n  tracepath [options] <destination>\n\nOptions:\n  -4             use IPv4\n  -6             use IPv6\n  -b             print both name and IP\n  -l <length>    use packet <length>\n  -m <hops>      use maximum <hops>\n  -n             no reverse DNS name resolution\n  -p <port>      use destination <port>\n  -V             print version and exit\n  <destination>  DNS name or IP address\n\nFor more details see tracepath(8).\n",
+   "status": 255
+  },
+  {
+   "name": "ip_help",
+   "command": "ip help",
+   "user": false,
+   "output": "Usage: ip [ OPTIONS ] OBJECT { COMMAND | help }\n       ip [ -force ] -batch filename\nwhere  OBJECT := { address | addrlabel | amt | fou | help | ila | ioam | l2tp |\n                   link | macsec | maddress | monitor | mptcp | mroute | mrule |\n                   neighbor | neighbour | netconf | netns | nexthop | ntable |\n                   ntbl | route | rule | sr | tap | tcpmetrics |\n                   token | tunnel | tuntap | vrf | xfrm }\n       OPTIONS := { -V[ersion] | -s[tatistics] | -d[etails] | -r[esolve] |\n                    -h[uman-readable] | -iec | -j[son] | -p[retty] |\n                    -f[amily] { inet | inet6 | mpls | bridge | link } |\n                    -4 | -6 | -M | -B | -0 |\n                    -l[oops] { maximum-addr-flush-attempts } | -br[ief] |\n                    -o[neline] | -t[imestamp] | -ts[hort] | -b[atch] [filename] |\n                    -rc[vbuf] [size] | -n[etns] name | -N[umeric] | -a[ll] |\n                    -c[olor]}\n",
+   "status": 255
+  },
+  {
+   "name": "ip_unknown",
+   "command": "ip foo",
+   "user": false,
+   "output": "Object \"foo\" is unknown, try \"ip help\".\n",
+   "status": 1
+  },
+  {
+   "name": "ip_addr_unknown",
+   "command": "ip addr foo",
+   "user": false,
+   "output": "Command \"foo\" is unknown, try \"ip address help\".\n",
+   "status": 255
+  },
+  {
+   "name": "ip_no_device",
+   "command": "ip addr show dev eth9",
+   "user": false,
+   "output": "Device \"eth9\" does not exist.\n",
+   "status": 1
+  },
+  {
+   "name": "addr_exists",
+   "command": "ip addr add 192.168.1.10/24 dev enp1s0",
+   "user": false,
+   "output": "Error: ipv4: Address already assigned.\n",
+   "status": 2
+  },
+  {
+   "name": "addr_no_device",
+   "command": "ip addr add 192.168.1.20/24 dev eth9",
+   "user": false,
+   "output": "Cannot find device \"eth9\"\n",
+   "status": 1
+  },
+  {
+   "name": "addr_bad",
+   "command": "ip addr add 300.1.1.1/24 dev enp1s0",
+   "user": false,
+   "output": "Error: any valid prefix is expected rather than \"300.1.1.1/24\".\n",
+   "status": 1
+  },
+  {
+   "name": "addr_del_missing",
+   "command": "ip addr del 192.168.1.99/24 dev enp1s0",
+   "user": false,
+   "output": "Error: ipv4: Address not found.\n",
+   "status": 2
+  },
+  {
+   "name": "route_exists",
+   "command": "ip route add default via 192.168.1.1",
+   "user": false,
+   "output": "RTNETLINK answers: File exists\n",
+   "status": 2
+  },
+  {
+   "name": "route_bad_gateway",
+   "command": "ip route add 10.9.0.0/16 via 172.16.0.1",
+   "user": false,
+   "output": "Error: Nexthop has invalid gateway.\n",
+   "status": 2
+  },
+  {
+   "name": "route_del_missing",
+   "command": "ip route del 10.9.9.0/24",
+   "user": false,
+   "output": "RTNETLINK answers: No such process\n",
+   "status": 2
+  },
+  {
+   "name": "link_no_device",
+   "command": "ip link set eth9 up",
+   "user": false,
+   "output": "Cannot find device \"eth9\"\n",
+   "status": 1
+  },
+  {
+   "name": "ip_r_added",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto static \n10.9.0.0/16 via 192.168.1.1 dev enp1s0 \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "ip_r_metric",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto static \n10.5.0.0/16 dev enp1s0 scope link \n10.6.0.0/16 via 192.168.1.1 dev enp1s0 metric 50 \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "route_get_link",
+   "command": "ip route get 192.168.1.1",
+   "user": false,
+   "output": "192.168.1.1 dev enp1s0 src 192.168.1.10 uid 0 \n    cache \n",
+   "status": 0
+  },
+  {
+   "name": "route_get_self",
+   "command": "ip route get 192.168.1.10",
+   "user": false,
+   "output": "local 192.168.1.10 dev lo src 192.168.1.10 uid 0 \n    cache <local> \n",
+   "status": 0
+  },
+  {
+   "name": "ip_n_dev",
+   "command": "ip n show dev enp1s0",
+   "user": false,
+   "output": "192.168.1.99 FAILED \n192.168.1.53 lladdr 00:00:0c:aa:bb:01 REACHABLE \n192.168.1.1 lladdr 00:00:0c:aa:bb:01 REACHABLE \n",
+   "status": 0
+  },
+  {
+   "name": "ping_lost",
+   "command": "ping -c 2 10.7.7.7",
+   "user": false,
+   "output": "PING 10.7.7.7 (10.7.7.7) 56(84) bytes of data.\n\n--- 10.7.7.7 ping statistics ---\n2 packets transmitted, 0 received, 100% packet loss, time 1012ms\n\n",
+   "status": 1
+  },
+  {
+   "name": "tracepath_no_host",
+   "command": "tracepath -n 192.168.1.99",
+   "user": false,
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  192.168.1.10                                        3055.981ms !H\n     Resume: pmtu 1500 \n",
+   "status": 0
+  },
+  {
+   "name": "tracepath_no_net",
+   "command": "tracepath 10.9.9.9",
+   "user": false,
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.038ms !N\n 1:  _gateway                                              0.007ms !N\n     Resume: pmtu 1500 \n",
+   "status": 0
+  },
+  {
+   "name": "tracepath_lost",
+   "command": "tracepath -n -m 3 10.7.7.7",
+   "user": false,
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  no reply\n 2:  no reply\n 3:  no reply\n     Too many hops: pmtu 1500\n     Resume: pmtu 1500 \n",
+   "status": 0
+  },
+  {
+   "name": "tracepath_loopback",
+   "command": "tracepath -n 127.0.0.1",
+   "user": false,
+   "output": " 1:  127.0.0.1                                             0.064ms reached\n     Resume: pmtu 65535 hops 1 back 1 \n",
+   "status": 0
+  },
+  {
+   "name": "ping_ttl",
+   "command": "ping -c 1 -t 1 10.2.2.10",
+   "user": false,
+   "output": "PING 10.2.2.10 (10.2.2.10) 56(84) bytes of data.\nFrom 192.168.1.1 icmp_seq=1 Time to live exceeded\n\n--- 10.2.2.10 ping statistics ---\n1 packets transmitted, 0 received, +1 errors, 100% packet loss, time 0ms\n\n",
+   "status": 1
+  },
+  {
+   "name": "ping_small",
+   "command": "ping -c 1 -s 8 192.168.1.1",
+   "user": false,
+   "output": "PING 192.168.1.1 (192.168.1.1) 8(36) bytes of data.\n16 bytes from 192.168.1.1: icmp_seq=1 ttl=255\n\n--- 192.168.1.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\n\n",
+   "status": 0
+  },
+  {
+   "name": "ping_quiet",
+   "command": "ping -c 2 -q 192.168.1.1",
+   "user": false,
+   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n\n--- 192.168.1.1 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1016ms\nrtt min/avg/max/mdev = 0.022/0.039/0.056/0.017 ms\n",
+   "status": 0
+  },
+  {
+   "name": "ping_localhost",
+   "command": "ping -c 1 localhost",
+   "user": false,
+   "output": "PING localhost (127.0.0.1) 56(84) bytes of data.\n64 bytes from localhost (127.0.0.1): icmp_seq=1 ttl=64 time=0.015 ms\n\n--- localhost ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.015/0.015/0.015/0.000 ms\n",
+   "status": 0
+  },
+  {
+   "name": "hostname",
+   "command": "hostname",
+   "user": false,
+   "output": "vm\n",
+   "status": 0
+  },
+  {
+   "name": "hostname_i",
+   "command": "hostname -I",
+   "user": false,
+   "output": "192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "addr_no_dev",
+   "command": "ip addr add 1.2.3.4/24",
+   "user": false,
+   "output": "Not enough information: \"dev\" argument is required.\n",
+   "status": 1
+  },
+  {
+   "name": "addr_garbage",
+   "command": "ip addr add 192.168.1.30/24 dev enp1s0 foo",
+   "user": false,
+   "output": "Error: either \"local\" is duplicate, or \"foo\" is a garbage.\n",
+   "status": 255
+  },
+  {
+   "name": "addr_wildcard",
+   "command": "ip addr add 192.168.1.50 dev enp1s0; ip addr del 192.168.1.50 dev enp1s0",
+   "user": false,
+   "output": "Warning: Executing wildcard deletion to stay compatible with old scripts.\n         Explicitly specify the prefix length (192.168.1.50/32) to avoid this warning.\n         This special behaviour is likely to disappear in further releases,\n         fix your scripts!\n",
+   "status": 0
+  },
+  {
+   "name": "route_bad_prefix",
+   "command": "ip route add 300.0.0.0/8 via 192.168.1.1",
+   "user": false,
+   "output": "Error: any valid prefix is expected rather than \"300.0.0.0/8\".\n",
+   "status": 1
+  },
+  {
+   "name": "route_bad_via",
+   "command": "ip route add 10.0.0.0/8 via 300.1.1.1",
+   "user": false,
+   "output": "Error: inet address is expected rather than \"300.1.1.1\".\n",
+   "status": 1
+  },
+  {
+   "name": "route_no_device",
+   "command": "ip route add 10.0.0.0/8 dev eth9",
+   "user": false,
+   "output": "Cannot find device \"eth9\"\n",
+   "status": 1
+  },
+  {
+   "name": "route_nothing",
+   "command": "ip route add 10.0.0.0/8",
+   "user": false,
+   "output": "RTNETLINK answers: No such device\n",
+   "status": 2
+  },
+  {
+   "name": "route_garbage",
+   "command": "ip route add 10.0.0.0/8 via 192.168.1.1 foo",
+   "user": false,
+   "output": "Error: either \"to\" is duplicate, or \"foo\" is a garbage.\n",
+   "status": 255
+  },
+  {
+   "name": "route_metric_missing",
+   "command": "ip route add 10.0.0.0/8 via 192.168.1.1 metric",
+   "user": false,
+   "output": "Command line is not complete. Try option \"help\"\n",
+   "status": 255
+  },
+  {
+   "name": "route_metric_bad",
+   "command": "ip route add 10.0.0.0/8 via 192.168.1.1 metric x",
+   "user": false,
+   "output": "Error: argument \"x\" is wrong: \"metric\" value is invalid\n\n",
+   "status": 255
+  },
+  {
+   "name": "route_unknown",
+   "command": "ip route foo",
+   "user": false,
+   "output": "Command \"foo\" is unknown, try \"ip route help\".\n",
+   "status": 255
+  },
+  {
+   "name": "link_unknown",
+   "command": "ip link foo",
+   "user": false,
+   "output": "Command \"foo\" is unknown, try \"ip link help\".\n",
+   "status": 255
+  },
+  {
+   "name": "neigh_unknown",
+   "command": "ip neigh foo",
+   "user": false,
+   "output": "Command \"foo\" is unknown, try \"ip neigh help\".\n",
+   "status": 255
+  },
+  {
+   "name": "link_garbage",
+   "command": "ip link set enp1s0 foo",
+   "user": false,
+   "output": "Error: either \"dev\" is duplicate, or \"foo\" is a garbage.\n",
+   "status": 255
+  },
+  {
+   "name": "neigh_no_device",
+   "command": "ip neigh show dev eth9",
+   "user": false,
+   "output": "Cannot find device \"eth9\"\n",
+   "status": 1
+  },
+  {
+   "name": "link_show_no_device",
+   "command": "ip link show eth9",
+   "user": false,
+   "output": "Device \"eth9\" does not exist.\n",
+   "status": 1
+  },
+  {
+   "name": "route_get_bad",
+   "command": "ip route get 300.1.1.1",
+   "user": false,
+   "output": "Error: any valid prefix is expected rather than \"300.1.1.1\".\n",
+   "status": 1
+  },
+  {
+   "name": "route_get_nothing",
+   "command": "ip route get",
+   "user": false,
+   "output": "need at least a destination address\n",
+   "status": 1
+  },
+  {
+   "name": "route_show_bad",
+   "command": "ip route show foo",
+   "user": false,
+   "output": "Error: any valid prefix is expected rather than \"foo\".\n",
+   "status": 1
+  },
+  {
+   "name": "ip_option",
+   "command": "ip -x a",
+   "user": false,
+   "output": "Option \"-x\" is unknown, try \"ip -help\".\n",
+   "status": 255
+  },
+  {
+   "name": "ip_4_br_a",
+   "command": "ip -4 -br a",
+   "user": false,
+   "output": "lo               UNKNOWN        127.0.0.1/8 \nenp1s0@if2       UP             192.168.1.10/24 \n",
+   "status": 0
+  },
+  {
+   "name": "user_addr_add",
+   "command": "ip addr add 192.168.1.20/24 dev enp1s0",
+   "user": true,
+   "output": "RTNETLINK answers: Operation not permitted\n",
+   "status": 2
+  },
+  {
+   "name": "user_link_down",
+   "command": "ip link set enp1s0 down",
+   "user": true,
+   "output": "RTNETLINK answers: Operation not permitted\n",
+   "status": 2
+  },
+  {
+   "name": "user_route_add",
+   "command": "ip route add 10.9.0.0/16 via 192.168.1.1",
+   "user": true,
+   "output": "RTNETLINK answers: Operation not permitted\n",
+   "status": 2
+  },
+  {
+   "name": "user_route_del",
+   "command": "ip route del default",
+   "user": true,
+   "output": "RTNETLINK answers: Operation not permitted\n",
+   "status": 2
+  },
+  {
+   "name": "user_flush",
+   "command": "ip addr flush dev enp1s0",
+   "user": true,
+   "output": "Failed to send flush request: Operation not permitted\n",
+   "status": 255
+  },
+  {
+   "name": "user_ping",
+   "command": "ping -c 1 192.168.1.1",
+   "user": true,
+   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n64 bytes from 192.168.1.1: icmp_seq=1 ttl=255 time=0.051 ms\n\n--- 192.168.1.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.051/0.051/0.051/0.000 ms\n",
+   "status": 0
+  },
+  {
+   "name": "user_route_get",
+   "command": "ip route get 10.2.2.10",
+   "user": true,
+   "output": "10.2.2.10 via 192.168.1.1 dev enp1s0 src 192.168.1.10 uid 1000 \n    cache \n",
+   "status": 0
+  },
+  {
+   "name": "user_hostname_set",
+   "command": "hostname foo",
+   "user": true,
+   "output": "hostname: you must be root to change the host name\n",
+   "status": 1
+  },
+  {
+   "name": "whoami",
+   "command": "whoami",
+   "user": true,
+   "output": "ubuntu\n",
+   "status": 0
+  },
+  {
+   "name": "ip_a_down",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noqueue state DOWN group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n    inet 192.168.1.10/24 brd 192.168.1.255 scope global enp1s0\n       valid_lft forever preferred_lft forever\n",
+   "status": 0
+  },
+  {
+   "name": "ip_r_down",
+   "command": "ip r",
+   "user": false,
+   "output": "",
+   "status": 0
+  },
+  {
+   "name": "ping_down",
+   "command": "ping -c 1 10.2.2.10",
+   "user": false,
+   "output": "ping: connect: Network is unreachable\n",
+   "status": 2
+  },
+  {
+   "name": "tracepath_down",
+   "command": "tracepath -n 10.2.2.10",
+   "user": false,
+   "output": " 1:  send failed\n     Resume: pmtu 65535 \n",
+   "status": 0
+  },
+  {
+   "name": "route_get_down",
+   "command": "ip route get 10.2.2.10",
+   "user": false,
+   "output": "RTNETLINK answers: Network is unreachable\n",
+   "status": 2
+  },
+  {
+   "name": "ip_r_up_again",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto static \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "ip_a_no_carrier",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n",
+   "status": 0
+  },
+  {
+   "name": "ip_r_no_carrier",
+   "command": "ip r",
+   "user": false,
+   "output": "",
+   "status": 0
+  },
+  {
+   "name": "ip_r_carrier_back",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto static \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "ip_a_flushed",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n",
+   "status": 0
+  },
+  {
+   "name": "ip_r_flushed",
+   "command": "ip r",
+   "user": false,
+   "output": "",
+   "status": 0
+  },
+  {
+   "name": "ip_a_manual",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n    inet 192.168.1.10/24 scope global enp1s0\n       valid_lft forever preferred_lft forever\n",
+   "status": 0
+  },
+  {
+   "name": "ip_r_manual",
+   "command": "ip r",
+   "user": false,
+   "output": "192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "ip_r_manual_default",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "manual_ip_a_up_again",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n    inet 192.168.1.10/24 scope global enp1s0\n       valid_lft forever preferred_lft forever\n",
+   "status": 0
+  },
+  {
+   "name": "manual_ip_r_up_again",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto static \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "manual_ip_a_no_carrier",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n",
+   "status": 0
+  },
+  {
+   "name": "manual_ip_r_no_carrier",
+   "command": "ip r",
+   "user": false,
+   "output": "",
+   "status": 0
+  },
+  {
+   "name": "manual_ping_no_carrier",
+   "command": "ping -c 1 -W 1 10.2.2.10",
+   "user": false,
+   "output": "ping: connect: Network is unreachable\n",
+   "status": 2
+  },
+  {
+   "name": "manual_ip_a_carrier_back",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n    inet 192.168.1.10/24 brd 192.168.1.255 scope global enp1s0\n       valid_lft forever preferred_lft forever\n",
+   "status": 0
+  },
+  {
+   "name": "manual_ip_r_carrier_back",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto static \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.10 \n",
+   "status": 0
+  },
+  {
+   "name": "cnf_traceroute",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- traceroute",
+   "user": true,
+   "output": "Command 'traceroute' not found, but can be installed with:\nsudo apt install inetutils-traceroute  # version 2:2.5-3ubuntu4.2, or\nsudo apt install traceroute            # version 1:2.1.5-1\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_ifconfig",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- ifconfig",
+   "user": true,
+   "output": "Command 'ifconfig' not found, but can be installed with:\nsudo apt install net-tools\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_netstat",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- netstat",
+   "user": true,
+   "output": "Command 'netstat' not found, but can be installed with:\nsudo apt install net-tools\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_route",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- route",
+   "user": true,
+   "output": "Command 'route' not found, but can be installed with:\nsudo apt install net-tools\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_arp",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- arp",
+   "user": true,
+   "output": "Command 'arp' not found, but can be installed with:\nsudo apt install net-tools\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_tracert",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- tracert",
+   "user": true,
+   "output": "Command 'tracert' not found, did you mean:\n  command 'tracer' from deb pvm-dev (3.4.6-5)\n  command 'tracert6' from deb ndisc6 (1.0.4-2ubuntu2)\nTry: sudo apt install <deb name>\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_ipconfig",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- ipconfig",
+   "user": true,
+   "output": "Command 'ipconfig' not found, did you mean:\n  command 'iwconfig' from deb wireless-tools (30~pre9-13.1ubuntu4)\n  command 'iconfig' from deb ipmiutil (3.1.9-3)\n  command 'ifconfig' from deb net-tools (2.10-0.1ubuntu4.4)\n  command 'hipconfig' from deb hipcc (5.2.3-12)\nTry: sudo apt install <deb name>\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_xyzzy",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- xyzzy",
+   "user": true,
+   "output": "xyzzy: command not found\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_root_ifconfig",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- ifconfig",
+   "user": false,
+   "output": "Command 'ifconfig' not found, but can be installed with:\napt install net-tools\n",
+   "status": 127
+  },
+  {
+   "name": "cnf_root_tracert",
+   "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- tracert",
+   "user": false,
+   "output": "Command 'tracert' not found, did you mean:\n  command 'tracert6' from deb ndisc6 (1.0.4-2ubuntu2)\n  command 'tracer' from deb pvm-dev (3.4.6-5)\nTry: apt install <deb name>\n",
+   "status": 127
+  },
+  {
+   "name": "bash_hint",
+   "command": "bash -i -c true",
+   "user": true,
+   "output": "To run a command as administrator (user \"root\"), use \"sudo <command>\".\nSee \"man sudo_root\" for details.\n\n",
+   "status": 0
+  },
+  {
+   "name": "sudo_wrong",
+   "command": "sudo -k; sudo ip link set enp1s0 up",
+   "user": true,
+   "output": "[sudo] password for ubuntu: \nSorry, try again.\n[sudo] password for ubuntu: \nSorry, try again.\n[sudo] password for ubuntu: \nsudo: 3 incorrect password attempts\n",
+   "status": 1
+  },
+  {
+   "name": "sudo_right",
+   "command": "sudo -k; sudo ip -br link show enp1s0; sudo ip -br link show lo",
+   "user": true,
+   "output": "[sudo] password for ubuntu: \nSorry, try again.\n[sudo] password for ubuntu: \nenp1s0@if2       UP             00:e0:4c:12:34:56 <BROADCAST,MULTICAST,UP,LOWER_UP> \nlo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> \n",
+   "status": 0
+  },
+  {
+   "name": "sudo_usage",
+   "command": "sudo",
+   "user": true,
+   "output": "usage: sudo -h | -K | -k | -V\nusage: sudo -v [-ABkNnS] [-g group] [-h host] [-p prompt] [-u user]\nusage: sudo -l [-ABkNnS] [-g group] [-h host] [-p prompt] [-U user]\n            [-u user] [command [arg ...]]\nusage: sudo [-ABbEHkNnPS] [-r role] [-t type] [-C num] [-D directory]\n            [-g group] [-h host] [-p prompt] [-R directory] [-T timeout]\n            [-u user] [VAR=value] [-i | -s] [command [arg ...]]\nusage: sudo -e [-ABkNnS] [-r role] [-t type] [-C num] [-D directory]\n            [-g group] [-h host] [-p prompt] [-R directory] [-T timeout]\n            [-u user] file ...\n",
+   "status": 1
+  },
+  {
+   "name": "sudo_not_found",
+   "command": "sudo -k; sudo nosuchcmd",
+   "user": true,
+   "output": "[sudo] password for ubuntu: \nsudo: nosuchcmd: command not found\n",
+   "status": 1
+  },
+  {
+   "name": "sudo_ctrl_c",
+   "command": "sudo -k; sudo true",
+   "user": true,
+   "output": "[sudo] password for ubuntu: \nsudo: a password is required\n",
+   "status": 1
+  },
+  {
+   "name": "nodns_ping_name",
+   "command": "ping -c 1 pc2.lab.test",
+   "user": false,
+   "output": "ping: pc2.lab.test: Temporary failure in name resolution\n",
+   "status": 2
+  },
+  {
+   "name": "nodns_tracepath",
+   "command": "tracepath 10.2.2.10",
+   "user": false,
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.054ms \n 1:  _gateway                                              0.034ms \n 2:  ???                                                   0.052ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
+   "status": 0
+  },
+  {
+   "name": "dhcp_ip_a",
+   "command": "ip a",
+   "user": false,
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\n2: enp1s0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000\n    link/ether 00:e0:4c:12:34:56 brd ff:ff:ff:ff:ff:ff link-netns lgw\n    inet 192.168.1.119/24 metric 100 brd 192.168.1.255 scope global dynamic enp1s0\n       valid_lft 3593sec preferred_lft 3593sec\n",
+   "status": 0
+  },
+  {
+   "name": "dhcp_ip_r",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto dhcp src 192.168.1.119 metric 100 \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.119 metric 100 \n192.168.1.1 dev enp1s0 proto dhcp scope link src 192.168.1.119 metric 100 \n",
+   "status": 0
+  },
+  {
+   "name": "dhcp_far_dns_ip_r",
+   "command": "ip r",
+   "user": false,
+   "output": "default via 192.168.1.1 dev enp1s0 proto dhcp src 192.168.1.119 metric 100 \n8.8.8.8 via 192.168.1.1 dev enp1s0 proto dhcp src 192.168.1.119 metric 100 \n192.168.1.0/24 dev enp1s0 proto kernel scope link src 192.168.1.119 metric 100 \n192.168.1.1 dev enp1s0 proto dhcp scope link src 192.168.1.119 metric 100 \n",
+   "status": 0
+  }
+ ]
+}

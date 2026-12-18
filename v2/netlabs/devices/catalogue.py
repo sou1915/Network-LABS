@@ -12,7 +12,7 @@ class Model:
     id: str
     label: str
     kind: str  # 'router', 'firewall', 'switch', 'pc' or 'internet'
-    system: str  # 'ios', 'fortios', 'windows' or 'none' (nothing to type into)
+    system: str  # 'ios', 'fortios', 'windows', 'linux' or 'none' (nothing to type into)
     ports: tuple[tuple[str, int], ...]  # (name, speed in Mbit/s)
     oui: int  # the vendor prefix of its MAC addresses
     prefix: str  # first letters of its name in the lab: R1, SW1, PC1
@@ -98,6 +98,17 @@ MODELS = {
             oui=PC_OUI,
             prefix='Server',
             hostname='Server',
+        ),
+        Model(
+            id='ubuntu-server',
+            label='Ubuntu Server',
+            kind='pc',
+            system='linux',
+            ports=(('enp1s0', 1000),),  # a KVM virtual machine's virtio card (docs/FIDELITY.md)
+            oui=QEMU_OUI,
+            prefix='Linux',
+            hostname='ubuntu',
+            version='24.04.5 LTS',
         ),
         Model(
             id='internet',

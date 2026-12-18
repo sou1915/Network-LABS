@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address
 from typing import Callable
 
-from ...devices.resolver import Lookup
+from ...devices.resolver import Lookup, answer_of
 from ...engine.scheduler import SECOND
-from ...net.dns import A, CNAME, NO_ERROR
+from ...net.dns import A, NO_ERROR
 
 TIMEOUTS = tuple(seconds * SECOND for seconds in (1, 1, 2, 4, 2))
 LOCAL = ('localhost',)  # names Windows answers itself, with ::1 (IPv6: not simulated)
@@ -51,22 +51,6 @@ def asked_name(device, name: str) -> str | None:
         return name
     found = suffix(device)
     return f'{name}.{found}' if found else None
-
-
-def answer_of(message, asked: str, kind: int = A) -> tuple[str, list, list[str], int]:
-    """(canonical name, addresses of KIND, aliases, shortest TTL) of a response: the CNAME
-    chain is followed from ASKED."""
-    canonical, aliases = asked, []
-    names = {record.name.lower(): record for record in message.answers
-             if record.type == CNAME}
-    while canonical.lower() in names and len(aliases) < 16:
-        record = names[canonical.lower()]
-        aliases.append(record.name)
-        canonical = record.data
-    records = [record for record in message.answers
-               if record.type == kind and record.name.lower() == canonical.lower()]
-    ttl = min((record.ttl for record in records), default=0)
-    return canonical, [record.data for record in records], aliases, ttl
 
 
 def resolve(session, name: str, done: Callable[[str | None, IPv4Address | None], None]):
