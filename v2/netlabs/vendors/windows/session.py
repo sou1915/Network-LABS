@@ -38,6 +38,8 @@ NOT_SIMULATED = frozenset('''
 class WindowsSession:
     """A Command Prompt window on a Windows PC."""
 
+    console = 'windows'  # how the terminal shows it (ui/consoles.py)
+
     hidden = False  # cmd never hides what is typed
 
     def __init__(self, system) -> None:

@@ -126,7 +126,7 @@ class IosConsoleTest(ConsoleCase):
         self.assertTrue(self.screen().endswith('Router>enable\nPassword: '))
         self.keys.press('Return')
         self.assertTrue(self.screen().endswith('Password: \nRouter#'))
-        self.assertNotIn('cisco', self.console.recall['exec'])
+        self.assertNotIn('cisco', self.console.recall.lists['exec'])
 
     def test_messages_cut_in_where_they_come(self):
         self.console.type('enable\nconfigure terminal\ninterface g0/1\nshutdown\n')

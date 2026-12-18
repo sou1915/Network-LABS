@@ -33,6 +33,8 @@ ONCE = ('do', 'exit_mode', 'not_simulated')  # in interface range mode: not once
 class IosSession:
     """A console session on an IOS device."""
 
+    console = 'ios'  # how the terminal shows it (ui/consoles.py)
+
     def __init__(self, system, quiet: bool = False) -> None:
         self.system = system
         self.device = system.device
