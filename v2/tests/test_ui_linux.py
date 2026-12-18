@@ -22,6 +22,11 @@ from netlabs.ui.text import LINUX, LINUX_ERRORS, TERMINAL_CLOSED
 
 SAMPLES = Path(__file__).resolve().parent.parent / 'labs'
 PROMPT = 'ubuntu@SRV1:~$ '
+# the lab's own lines, the programs' errors, and jobs that end (the last: no echo comes back)
+REPLIES = ('ls', 'whoami x', '/usr/bin/ip a', 'a | b', 'pnig', 'ip -s a', 'ip rule', 'sudo -l',
+           'hostname -f', 'hostname foo', 'ifconfig', 'tracert', 'ping -f 1.1.1.1',
+           'tracepath -b 1.1.1.1', 'ping SRV1', 'ping srv', 'ip foo', 'ping -c 1 192.168.1.1',
+           'tracepath -n 192.168.2.10', 'ping -c 1 192.168.1.99')
 
 
 class LinuxWindowTest(unittest.TestCase):
@@ -89,6 +94,22 @@ class LinuxWindowTest(unittest.TestCase):
         self.assertTrue(self.screen().endswith(
             PROMPT + 'whoami\nubuntu\n' + PROMPT + '\n' + PROMPT + 'sudo whoami\n'
             '[sudo] password for ubuntu: \nSorry, try again.\n[sudo] password for ubuntu: '))
+
+    def test_each_reply_ends_where_the_prompt_starts(self):
+        """One newline before the prompt; after "0 received", ping's own blank line too."""
+        lab = self.app.project.lab
+        lab.run(5)
+        for line in REPLIES:
+            self.keys.enter(line)
+            for _ in range(200):
+                if self.terminal.job is None:
+                    break
+                lab.run(0.25)
+                self.terminal.poll()
+            screen = self.screen()
+            self.assertTrue(screen.endswith('\n' + PROMPT), line)
+            blank = screen.endswith('\n\n' + PROMPT)
+            self.assertEqual(blank, line == REPLIES[-1], screen[-200:])
 
     def test_ctrl_c_stops_ping(self):
         self.keys.enter('ping 127.0.0.1')

@@ -113,7 +113,7 @@ Le **serveur Ubuntu** de la palette est un Ubuntu Server 24.04. Son onglet
 « Terminal » s'ouvre connecté (utilisateur `ubuntu`, mot de passe `ubuntu`) sur
 un bash : `ip a`, `ip r`, `ip neigh`, `ping`, `tracepath`, `hostname -I`,
 `sudo`, `history`, Ctrl+C, Ctrl+D, Ctrl+L et les touches de readline. Ses
-textes ont été comparés à ceux d'un vrai Ubuntu 24.04
+textes ont été comparés à ceux des vrais programmes d'Ubuntu 24.04
 (`tests/fixtures/linux_ubuntu.json`). Changer les tables du noyau demande
 root, comme sur le vrai :
 
