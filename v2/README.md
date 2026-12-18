@@ -1,9 +1,9 @@
 # Network LABS 2
 
 Un simulateur de réseau pour apprendre : on pose des routeurs, des switches, un
-pare-feu et des PC, on les relie, on les configure comme les vrais (CLI Cisco IOS
-et IOS XE, CLI FortiOS, invite de commandes Windows) et on regarde les trames
-passer, une par une.
+pare-feu, des PC et des serveurs, on les relie, on les configure comme les vrais
+(CLI Cisco IOS et IOS XE, CLI FortiOS, invite de commandes Windows, terminal bash
+d'Ubuntu Server) et on regarde les trames passer, une par une.
 
 - **Fidèle** : les appareils répondent avec les mots des vrais. Ce que le labo
   ne simule pas (EIGRP, `show version`…), c'est lui qui le dit, en français :
@@ -107,6 +107,28 @@ list`, `diagnose sniffer packet` et `diagnose debug flow` montrent ce qu'il
 fait ; en mode simulation, chaque décision du pare-feu est expliquée. Le lab
 `labs/10-fortigate.netlab` en est un exemple.
 
+## Le serveur Ubuntu
+
+Le **serveur Ubuntu** de la palette est un Ubuntu Server 24.04. Son onglet
+« Terminal » s'ouvre connecté (utilisateur `ubuntu`, mot de passe `ubuntu`) sur
+un bash : `ip a`, `ip r`, `ip neigh`, `ping`, `tracepath`, `hostname -I`,
+`sudo`, `history`, Ctrl+C, Ctrl+D, Ctrl+L et les touches de readline. Ses
+textes ont été comparés à ceux d'un vrai Ubuntu 24.04
+(`tests/fixtures/linux_ubuntu.json`). Changer les tables du noyau demande
+root, comme sur le vrai :
+
+```
+ubuntu@SRV1:~$ ip route add 10.9.0.0/16 via 192.168.1.1
+RTNETLINK answers: Operation not permitted
+ubuntu@SRV1:~$ sudo ip route add 10.9.0.0/16 via 192.168.1.1
+[sudo] password for ubuntu:
+```
+
+L'onglet « Réglages » tient le fichier netplan du serveur (DHCP, ou une
+adresse, une passerelle et un serveur DNS) et le compte. Un projet rouvert
+démarre de ces réglages : ce qu'`ip` a changé est perdu, comme après un
+redémarrage. Le lab `labs/11-linux.netlab` en est un exemple.
+
 ## VXLAN
 
 Le routeur **Cisco CSR1000V** de la palette parle IOS XE 17.3. En plus de ce
@@ -194,6 +216,8 @@ Le dossier `labs/` contient des projets prêts à ouvrir (fichiers `.netlab`) :
 | `07-vxlan.netlab` | Un même réseau sur deux sites, par VXLAN entre deux CSR1000V : `show nve peers`, `show bridge-domain` |
 | `08-acl.netlab` | Une liste d'accès étendue sur R1 : PC1 passe, PC3 est refusé ; `show access-lists` |
 | `09-ospf.netlab` | Trois routeurs reliés par OSPF, en deux areas : `show ip ospf neighbor`, `show ip route ospf`, `show ip ospf database` |
+| `10-fortigate.netlab` | Un FortiGate protège un LAN : politique, NAT, `get router info routing-table all`, `diagnose sys session list` |
+| `11-linux.netlab` | Un serveur Ubuntu derrière un routeur : `ip a`, `ip r`, `ping`, `tracepath`, `sudo` |
 
 Ils sont produits par `python tools/make_samples.py`, comme un élève les ferait :
 équipements, câbles, puis commandes tapées dans les consoles.

@@ -25,13 +25,15 @@ ui        fenêtre Tk : schéma, palette, câbles, fenêtres d'équipement, simu
   |
 project   le fichier .netlab : un labo et le système de chaque équipement
   |
-vendors   ce que l'élève tape : CLI Cisco IOS, CLI FortiOS, invite de commandes Windows
+vendors   ce que l'élève tape : CLI Cisco IOS, CLI FortiOS, invite de commandes Windows,
+          terminal bash d'Ubuntu
   |
 cli       moteur de CLI commun : arbre de commandes, abréviations, ?, erreurs
   |
 lab       un laboratoire : équipements, câbles, horloge, enregistrement
   |
-devices   switch, routeur, pare-feu, PC, nuage Internet : la logique de chaque équipement
+devices   switch, routeur, pare-feu, PC, serveur Linux, nuage Internet : la logique de
+          chaque équipement
   |
 world     le vrai Internet : de vraies sondes (ping, traceroute) et de vrais datagrammes UDP
   |
@@ -87,6 +89,25 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   ping vers le FortiGate lui-même ne reçoit de réponse que si `allowaccess`
   de l'interface où il arrive contient `ping`. `diagnose debug flow` écrit
   ces décisions au moment où le moteur les prend.
+- Le serveur Ubuntu (`devices/linux.py`) tient les tables du noyau Linux
+  (adresses, routes avec leur `proto` et leur métrique, voisins) et fait ce que
+  systemd-networkd fait de ses réglages netplan : l'adresse et la route par
+  défaut quand la carte monte et que le câble est branché, un bail DHCP, tout
+  enlevé quand le câble part. Son terminal (`vendors/linux/`) est un bash :
+  `session.py` (l'invite, `sudo`, chaque shell et son historique, `exit`),
+  `shell.py` (les mots d'une ligne), `programs.py` (les commandes connues),
+  `ip.py`, `ip_show.py` et `ip_change.py` (iproute2), `ping.py` et
+  `tracepath.py` (iputils), `names.py` (systemd-resolved). Une commande qui
+  tourne (`ping`) est un *job* que le terminal lit jusqu'à sa fin ; Ctrl+C
+  l'arrête.
+- Ce bash est comparé au vrai : `tools/capture_linux.py`, lancé en root sur un
+  Ubuntu 24.04, monte le même labo (serveur, routeur, hôte lointain, serveur
+  DNS) dans des espaces de noms réseau, y tape les commandes de
+  `tools/linux_cases.py` et écrit ce que les vrais programmes affichent dans
+  `tests/fixtures/linux_ubuntu.json`. `tests/test_linux_fixtures.py` rejoue
+  chaque commande dans le labo et compare, à part les temps mesurés et les
+  adresses MAC ; un cas que le labo ne peut pas reproduire est rangé dans une
+  liste qui dit pourquoi.
 - Le nuage Internet (`devices/internet.py`) est le routeur du fournisseur
   d'accès. Ce qu'il reçoit pour une adresse publique part sur le vrai Internet
   depuis cet ordinateur (`world/` : socket ping sous Linux, socket ICMP sous
@@ -128,7 +149,10 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
 - Le fichier du projet garde la `running-config` et la `startup-config` de
   chaque IOS, comme un vrai appareil ; d'un FortiGate, ce que `show` écrit et
   l'empreinte (SHA-256) du mot de passe d'admin, et ces lignes sont tapées de
-  nouveau à l'ouverture. Pour un PC en DHCP, il garde ce
+  nouveau à l'ouverture ; d'un serveur Ubuntu, ses réglages netplan, son
+  compte (l'empreinte SHA-256 du mot de passe) et l'historique de bash de
+  chaque utilisateur : il redémarre de ces réglages, et ce qu'`ip` avait changé
+  dans le noyau est perdu, comme après un redémarrage. Pour un PC en DHCP, il garde ce
   choix et pas l'adresse : à l'ouverture, le PC la redemande (les baux du
   routeur ne sont pas enregistrés). Le formulaire de configuration de
   l'interface graphique écrit des commandes IOS et les passe à la même CLI.
@@ -143,8 +167,13 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   Studio : le bouton lune/soleil du bandeau (ou Affichage → Thème sombre) change
   tout ce qui est ouvert, et le choix est gardé pour la fois suivante dans un
   petit fichier de réglages (`ui/preferences.py`). Un double-clic ouvre la fenêtre
-  d'un équipement : sa console (`ui/terminal.py`, la CLI IOS ou FortiOS ou
-  l'invite de commandes) et, sauf pour le FortiGate, un formulaire. Sur IOS et
+  d'un équipement : sa console (`ui/terminal.py`, la CLI IOS ou FortiOS,
+  l'invite de commandes ou bash) et, sauf pour le FortiGate, un formulaire
+  (pour Ubuntu, `ui/linux_form.py` : netplan et le compte). Ce qui change d'une
+  console à l'autre (historique, touches, fin de session) est décrit dans
+  `ui/consoles.py`. Sur bash, une réponse est le texte du terminal, ses fins de
+  ligne comprises, et Haut relit l'historique du shell lui-même (celui de root
+  après `sudo -i`). Sur IOS et
   FortiOS, une longue sortie s'arrête à « --More-- » (`ui/pager.py`, avec les
   touches de chacun), la longueur de l'écran venant de la session (`terminal
   length` sur IOS). Les touches Ctrl de chaque CLI sont dans `ui/line_keys.py`.
@@ -176,7 +205,11 @@ du labo. Dans un arbre, `...` marque les mots que le vrai appareil accepte
 après une commande et que le labo ne lit pas. Sur FortiOS,
 `vendors/fortios/paths.py` liste les 582 chemins de `config` de la *CLI
 Reference* 7.4.4 : `config firewall vip` dit qu'il n'est pas simulé, et
-`config bogus` reste une erreur de FortiOS.
+`config bogus` reste une erreur de FortiOS. Sur Ubuntu,
+`vendors/linux/programs.py` liste les commandes d'un Ubuntu Server neuf (son
+manifeste d'image) : `ls` dit qu'il n'est pas simulé, `ifconfig` donne le vrai
+« Command 'ifconfig' not found, but can be installed with: », et `foo` reste
+« foo: command not found ».
 
 ## Règles de code
 
