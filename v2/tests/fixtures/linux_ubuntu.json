@@ -79,7 +79,7 @@
    "name": "ping_gw",
    "command": "ping -c 2 192.168.1.1",
    "user": false,
-   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n64 bytes from 192.168.1.1: icmp_seq=1 ttl=255 time=0.053 ms\n64 bytes from 192.168.1.1: icmp_seq=2 ttl=255 time=0.045 ms\n\n--- 192.168.1.1 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1020ms\nrtt min/avg/max/mdev = 0.045/0.049/0.053/0.004 ms\n",
+   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n64 bytes from 192.168.1.1: icmp_seq=1 ttl=255 time=0.058 ms\n64 bytes from 192.168.1.1: icmp_seq=2 ttl=255 time=0.066 ms\n\n--- 192.168.1.1 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1016ms\nrtt min/avg/max/mdev = 0.058/0.062/0.066/0.004 ms\n",
    "status": 0
   },
   {
@@ -93,7 +93,7 @@
    "name": "ping_far",
    "command": "ping -c 2 10.2.2.10",
    "user": false,
-   "output": "PING 10.2.2.10 (10.2.2.10) 56(84) bytes of data.\n64 bytes from 10.2.2.10: icmp_seq=1 ttl=63 time=0.037 ms\n64 bytes from 10.2.2.10: icmp_seq=2 ttl=63 time=0.053 ms\n\n--- 10.2.2.10 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1017ms\nrtt min/avg/max/mdev = 0.037/0.045/0.053/0.008 ms\n",
+   "output": "PING 10.2.2.10 (10.2.2.10) 56(84) bytes of data.\n64 bytes from 10.2.2.10: icmp_seq=1 ttl=63 time=0.060 ms\n64 bytes from 10.2.2.10: icmp_seq=2 ttl=63 time=0.073 ms\n\n--- 10.2.2.10 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1014ms\nrtt min/avg/max/mdev = 0.060/0.066/0.073/0.006 ms\n",
    "status": 0
   },
   {
@@ -107,7 +107,7 @@
    "name": "ping_no_host",
    "command": "ping -c 2 192.168.1.99",
    "user": false,
-   "output": "PING 192.168.1.99 (192.168.1.99) 56(84) bytes of data.\nFrom 192.168.1.10 icmp_seq=1 Destination Host Unreachable\nFrom 192.168.1.10 icmp_seq=2 Destination Host Unreachable\n\n--- 192.168.1.99 ping statistics ---\n2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1017ms\npipe 2\n",
+   "output": "PING 192.168.1.99 (192.168.1.99) 56(84) bytes of data.\nFrom 192.168.1.10 icmp_seq=1 Destination Host Unreachable\nFrom 192.168.1.10 icmp_seq=2 Destination Host Unreachable\n\n--- 192.168.1.99 ping statistics ---\n2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1016ms\npipe 2\n",
    "status": 1
   },
   {
@@ -121,35 +121,35 @@
    "name": "ping_no_net",
    "command": "ping -c 2 10.9.9.9",
    "user": false,
-   "output": "PING 10.9.9.9 (10.9.9.9) 56(84) bytes of data.\nFrom 192.168.1.1 icmp_seq=1 Destination Net Unreachable\nFrom 192.168.1.1 icmp_seq=2 Destination Net Unreachable\n\n--- 10.9.9.9 ping statistics ---\n2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1015ms\n\n",
+   "output": "PING 10.9.9.9 (10.9.9.9) 56(84) bytes of data.\nFrom 192.168.1.1 icmp_seq=1 Destination Net Unreachable\nFrom 192.168.1.1 icmp_seq=2 Destination Net Unreachable\n\n--- 10.9.9.9 ping statistics ---\n2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1016ms\n\n",
    "status": 1
   },
   {
    "name": "ping_loopback",
    "command": "ping -c 1 127.0.0.1",
    "user": false,
-   "output": "PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.\n64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.012 ms\n\n--- 127.0.0.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.012/0.012/0.012/0.000 ms\n",
+   "output": "PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.\n64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.028 ms\n\n--- 127.0.0.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.028/0.028/0.028/0.000 ms\n",
    "status": 0
   },
   {
    "name": "ping_self",
    "command": "ping -c 1 192.168.1.10",
    "user": false,
-   "output": "PING 192.168.1.10 (192.168.1.10) 56(84) bytes of data.\n64 bytes from 192.168.1.10: icmp_seq=1 ttl=64 time=0.014 ms\n\n--- 192.168.1.10 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.014/0.014/0.014/0.000 ms\n",
+   "output": "PING 192.168.1.10 (192.168.1.10) 56(84) bytes of data.\n64 bytes from 192.168.1.10: icmp_seq=1 ttl=64 time=0.021 ms\n\n--- 192.168.1.10 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.021/0.021/0.021/0.000 ms\n",
    "status": 0
   },
   {
    "name": "ping_name",
    "command": "ping -c 1 pc2.lab.test",
    "user": false,
-   "output": "PING pc2.lab.test (10.2.2.10) 56(84) bytes of data.\n64 bytes from 10.2.2.10: icmp_seq=1 ttl=63 time=0.016 ms\n\n--- pc2.lab.test ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.016/0.016/0.016/0.000 ms\n",
+   "output": "PING pc2.lab.test (10.2.2.10) 56(84) bytes of data.\n64 bytes from 10.2.2.10: icmp_seq=1 ttl=63 time=0.012 ms\n\n--- pc2.lab.test ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.012/0.012/0.012/0.000 ms\n",
    "status": 0
   },
   {
    "name": "ping_gateway_name",
    "command": "ping -c 1 _gateway",
    "user": false,
-   "output": "PING _gateway (192.168.1.1) 56(84) bytes of data.\n64 bytes from _gateway (192.168.1.1): icmp_seq=1 ttl=255 time=0.008 ms\n\n--- _gateway ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.008/0.008/0.008/0.000 ms\n",
+   "output": "PING _gateway (192.168.1.1) 56(84) bytes of data.\n64 bytes from _gateway (192.168.1.1): icmp_seq=1 ttl=255 time=0.009 ms\n\n--- _gateway ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.009/0.009/0.009/0.000 ms\n",
    "status": 0
   },
   {
@@ -163,21 +163,21 @@
    "name": "tracepath_far",
    "command": "tracepath 10.2.2.10",
    "user": false,
-   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.024ms \n 1:  _gateway                                              0.011ms \n 2:  10.2.2.10                                             0.012ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.023ms \n 1:  _gateway                                              0.010ms \n 2:  10.2.2.10                                             0.014ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
    "status": 0
   },
   {
    "name": "tracepath_n",
    "command": "tracepath -n 10.2.2.10",
    "user": false,
-   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  192.168.1.1                                           0.058ms \n 1:  192.168.1.1                                           0.003ms \n 2:  10.2.2.10                                             0.011ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  192.168.1.1                                           0.055ms \n 1:  192.168.1.1                                           0.002ms \n 2:  10.2.2.10                                             0.012ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
    "status": 0
   },
   {
    "name": "tracepath_gw",
    "command": "tracepath 192.168.1.1",
    "user": false,
-   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.048ms reached\n 1:  _gateway                                              0.014ms reached\n     Resume: pmtu 1500 hops 1 back 1 \n",
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.053ms reached\n 1:  _gateway                                              0.016ms reached\n     Resume: pmtu 1500 hops 1 back 1 \n",
    "status": 0
   },
   {
@@ -317,21 +317,21 @@
    "name": "ping_lost",
    "command": "ping -c 2 10.7.7.7",
    "user": false,
-   "output": "PING 10.7.7.7 (10.7.7.7) 56(84) bytes of data.\n\n--- 10.7.7.7 ping statistics ---\n2 packets transmitted, 0 received, 100% packet loss, time 1022ms\n\n",
+   "output": "PING 10.7.7.7 (10.7.7.7) 56(84) bytes of data.\n\n--- 10.7.7.7 ping statistics ---\n2 packets transmitted, 0 received, 100% packet loss, time 1032ms\n\n",
    "status": 1
   },
   {
    "name": "tracepath_no_host",
    "command": "tracepath -n 192.168.1.99",
    "user": false,
-   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  192.168.1.10                                        3055.290ms !H\n     Resume: pmtu 1500 \n",
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  192.168.1.10                                        3052.919ms !H\n     Resume: pmtu 1500 \n",
    "status": 0
   },
   {
    "name": "tracepath_no_net",
    "command": "tracepath 10.9.9.9",
    "user": false,
-   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.062ms !N\n 1:  _gateway                                              0.017ms !N\n     Resume: pmtu 1500 \n",
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.044ms !N\n 1:  _gateway                                              0.008ms !N\n     Resume: pmtu 1500 \n",
    "status": 0
   },
   {
@@ -345,14 +345,14 @@
    "name": "tracepath_loopback",
    "command": "tracepath -n 127.0.0.1",
    "user": false,
-   "output": " 1:  127.0.0.1                                             0.064ms reached\n     Resume: pmtu 65535 hops 1 back 1 \n",
+   "output": " 1:  127.0.0.1                                             0.133ms reached\n     Resume: pmtu 65535 hops 1 back 1 \n",
    "status": 0
   },
   {
    "name": "tracepath_self",
    "command": "tracepath 192.168.1.10",
    "user": false,
-   "output": " 1:  vm                                                    0.042ms reached\n     Resume: pmtu 65535 hops 1 back 1 \n",
+   "output": " 1:  vm                                                    0.058ms reached\n     Resume: pmtu 65535 hops 1 back 1 \n",
    "status": 0
   },
   {
@@ -373,14 +373,14 @@
    "name": "ping_quiet",
    "command": "ping -c 2 -q 192.168.1.1",
    "user": false,
-   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n\n--- 192.168.1.1 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1010ms\nrtt min/avg/max/mdev = 0.013/0.031/0.049/0.018 ms\n",
+   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n\n--- 192.168.1.1 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1001ms\nrtt min/avg/max/mdev = 0.024/0.039/0.055/0.015 ms\n",
    "status": 0
   },
   {
    "name": "ping_localhost",
    "command": "ping -c 1 localhost",
    "user": false,
-   "output": "PING localhost (127.0.0.1) 56(84) bytes of data.\n64 bytes from localhost (127.0.0.1): icmp_seq=1 ttl=64 time=0.013 ms\n\n--- localhost ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms\n",
+   "output": "PING localhost (127.0.0.1) 56(84) bytes of data.\n64 bytes from localhost (127.0.0.1): icmp_seq=1 ttl=64 time=0.023 ms\n\n--- localhost ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.023/0.023/0.023/0.000 ms\n",
    "status": 0
   },
   {
@@ -583,7 +583,7 @@
    "name": "user_ping",
    "command": "ping -c 1 192.168.1.1",
    "user": true,
-   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n64 bytes from 192.168.1.1: icmp_seq=1 ttl=255 time=0.033 ms\n\n--- 192.168.1.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.033/0.033/0.033/0.000 ms\n",
+   "output": "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.\n64 bytes from 192.168.1.1: icmp_seq=1 ttl=255 time=0.040 ms\n\n--- 192.168.1.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.040/0.040/0.040/0.000 ms\n",
    "status": 0
   },
   {
@@ -793,14 +793,14 @@
    "name": "cnf_tracert",
    "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- tracert",
    "user": true,
-   "output": "Command 'tracert' not found, did you mean:\n  command 'tracert6' from deb ndisc6 (1.0.4-2ubuntu2)\n  command 'tracer' from deb pvm-dev (3.4.6-5)\nTry: sudo apt install <deb name>\n",
+   "output": "Command 'tracert' not found, did you mean:\n  command 'tracer' from deb pvm-dev (3.4.6-5)\n  command 'tracert6' from deb ndisc6 (1.0.4-2ubuntu2)\nTry: sudo apt install <deb name>\n",
    "status": 127
   },
   {
    "name": "cnf_ipconfig",
    "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- ipconfig",
    "user": true,
-   "output": "Command 'ipconfig' not found, did you mean:\n  command 'ifconfig' from deb net-tools (2.10-0.1ubuntu4.4)\n  command 'iconfig' from deb ipmiutil (3.1.9-3)\n  command 'iwconfig' from deb wireless-tools (30~pre9-13.1ubuntu4)\n  command 'hipconfig' from deb hipcc (5.2.3-12)\nTry: sudo apt install <deb name>\n",
+   "output": "Command 'ipconfig' not found, did you mean:\n  command 'hipconfig' from deb hipcc (5.2.3-12)\n  command 'iwconfig' from deb wireless-tools (30~pre9-13.1ubuntu4)\n  command 'ifconfig' from deb net-tools (2.10-0.1ubuntu4.4)\n  command 'iconfig' from deb ipmiutil (3.1.9-3)\nTry: sudo apt install <deb name>\n",
    "status": 127
   },
   {
@@ -814,7 +814,7 @@
    "name": "cnf_pnig",
    "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- pnig",
    "user": true,
-   "output": "Command 'pnig' not found, did you mean:\n  command 'ping' from deb iputils-ping (3:20240117-1ubuntu0.1)\n  command 'ping' from deb inetutils-ping (2:2.5-3ubuntu4.2)\n  command 'pig' from deb bsdgames (2.17-30)\nTry: sudo apt install <deb name>\n",
+   "output": "Command 'pnig' not found, did you mean:\n  command 'pig' from deb bsdgames (2.17-30)\n  command 'ping' from deb iputils-ping (3:20240117-1ubuntu0.1)\n  command 'ping' from deb inetutils-ping (2:2.5-3ubuntu4.2)\nTry: sudo apt install <deb name>\n",
    "status": 127
   },
   {
@@ -835,7 +835,7 @@
    "name": "cnf_root_tracert",
    "command": "/usr/bin/python3.12 /usr/lib/command-not-found -- tracert",
    "user": false,
-   "output": "Command 'tracert' not found, did you mean:\n  command 'tracer' from deb pvm-dev (3.4.6-5)\n  command 'tracert6' from deb ndisc6 (1.0.4-2ubuntu2)\nTry: apt install <deb name>\n",
+   "output": "Command 'tracert' not found, did you mean:\n  command 'tracert6' from deb ndisc6 (1.0.4-2ubuntu2)\n  command 'tracer' from deb pvm-dev (3.4.6-5)\nTry: apt install <deb name>\n",
    "status": 127
   },
   {
@@ -891,7 +891,7 @@
    "name": "nodns_tracepath",
    "command": "tracepath 10.2.2.10",
    "user": false,
-   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.055ms \n 1:  _gateway                                              0.013ms \n 2:  ???                                                   0.023ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
+   "output": " 1?: [LOCALHOST]                      pmtu 1500\n 1:  _gateway                                              0.041ms \n 1:  _gateway                                              0.010ms \n 2:  ???                                                   0.016ms reached\n     Resume: pmtu 1500 hops 2 back 2 \n",
    "status": 0
   },
   {

@@ -195,10 +195,10 @@ class Pc:
         if pid == 0:
             os.execvp('nsenter', self.enter(True) + [command + '; echo "status=$?"'])
         output = b''
-        for answer in answers:
-            output += _read(fd, 3.5)
+        for answer in answers:  # each when sudo asks, however long it takes to (PAM's delay)
+            output += _read(fd, 30, _asking)
             os.write(fd, answer.encode() + (b'' if answer < ' ' else b'\n'))
-        output += _read(fd, 20)  # until the command ends
+        output += _read(fd, 60)  # until the command ends
         if os.waitpid(pid, os.WNOHANG) == (0, 0):  # still asking: stop it
             os.kill(pid, 9)
             os.waitpid(pid, 0)
@@ -210,9 +210,15 @@ class Pc:
         self.keep(name, command, True, text, int(status.strip() or 0))
 
 
-def _read(fd: int, seconds: float) -> bytes:
+def _asking(data: bytes) -> bool:
+    """Whether DATA ends with sudo's question: "[sudo] password for ubuntu: "."""
+    return b'password for ' in data and data.endswith(b': ')
+
+
+def _read(fd: int, seconds: float, done=lambda data: False) -> bytes:
+    """What the terminal FD prints until DONE(it) holds, the command ends or SECONDS pass."""
     data, end = b'', time.time() + seconds
-    while time.time() < end:
+    while time.time() < end and not done(data):
         if select.select([fd], [], [], 0.2)[0]:
             chunk = _chunk(fd)
             if not chunk:
@@ -333,16 +339,18 @@ def main() -> None:
         raise SystemExit(__doc__)
     user, password = (sys.argv[1:] + ['ubuntu', 'ubuntu'][len(sys.argv[1:]):])[:2]
     cases: list[dict] = []
-    scenario(cases, STATIC.format(dns=DNS), None, static, user, password)
-    scenario(cases, STATIC.format(dns=''), None, lambda pc: (
-        pc.run('nodns_ping_name', 'ping -c 1 pc2.lab.test'),
-        pc.run('nodns_tracepath', 'tracepath 10.2.2.10')), user, password)
-    scenario(cases, DHCP, '192.168.1.1', lambda pc: (
-        pc.run('dhcp_ip_a', 'ip a'), pc.run('dhcp_ip_r', 'ip r')), user, password)
-    scenario(cases, DHCP, '8.8.8.8', lambda pc: pc.run('dhcp_far_dns_ip_r', 'ip r'),
-             user, password)
-    for name in ('lpc', 'lgw', 'lfar'):
-        sh(f'ip netns del {name}', check=False)
+    try:
+        scenario(cases, STATIC.format(dns=DNS), None, static, user, password)
+        scenario(cases, STATIC.format(dns=''), None, lambda pc: (
+            pc.run('nodns_ping_name', 'ping -c 1 pc2.lab.test'),
+            pc.run('nodns_tracepath', 'tracepath 10.2.2.10')), user, password)
+        scenario(cases, DHCP, '192.168.1.1', lambda pc: (
+            pc.run('dhcp_ip_a', 'ip a'), pc.run('dhcp_ip_r', 'ip r')), user, password)
+        scenario(cases, DHCP, '8.8.8.8', lambda pc: pc.run('dhcp_far_dns_ip_r', 'ip r'),
+                 user, password)
+    finally:  # a scenario that fails leaves no namespace (nor its links) behind
+        for name in ('lpc', 'lgw', 'lfar'):
+            sh(f'ip netns del {name}', check=False)
     data = {'captured': time.strftime('%Y-%m-%d'), 'versions': versions(),
             'kernel': os.uname().release, 'macs': MACS, 'cases': cases}
     OUT.parent.mkdir(exist_ok=True)
