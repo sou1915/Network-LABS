@@ -108,7 +108,10 @@ TEXTS = {
     'path': "les chemins (« {word} ») ne sont pas simulés : tapez le nom de la commande.",
     'not_simulated': "« {word} » existe sur Ubuntu Server mais n'est pas simulé.",
     'arguments': "« {word} » est simulé sans arguments.",
-    'ip_option': "l'option « {word} » d'ip n'est pas simulée (le lab simule -4 et -br).",
+    'similar': "Ubuntu répondrait « Command '{word}' not found, did you mean: » et les "
+               'commandes proches de sa base command-not-found (dont {near}), que le lab '
+               "n'a pas.",
+    'ip_option': "l'option « {word} » d'ip n'est pas simulée (le lab simule -4, -br et -help).",
     'ip_object': "« ip {object} » existe mais n'est pas simulé : le lab simule ip address, "
                  'ip link, ip route et ip neigh.',
     'ip_syntax': "cette forme d'« ip {object} » n'est pas simulée ; le lab simule : {forms}.",

@@ -2,7 +2,8 @@
 
 glibc reads /etc/hosts first ("hosts: files dns" in /etc/nsswitch.conf: libnss-resolve is not
 installed), then asks systemd-resolved through its stub, 127.0.0.53. resolved answers itself
-for "_gateway" (the default gateway's address, and back), and asks the card's DNS server
+for "_gateway" (the default gateway's address, and back) and for the name of the server's
+own addresses (its hostname, read on a capture), and asks the card's DNS server
 (from DHCP or netplan) the rest; a name with no dot gets the domain DHCP gave. With no DNS
 server it fails at once: "Temporary failure in name resolution"; a name the server does not
 know: "Name or service not known" (tests/fixtures/linux_ubuntu.json). How long resolved waits
@@ -94,6 +95,9 @@ def name_of(device, address: IPv4Address, done: Callable) -> Lookup | None:
         return None
     if address == LOCALHOST:
         done('localhost')
+        return None
+    if any(each.interface.ip == address for each in device.addresses):
+        done(device.hostname)
         return None
     known = servers(device)
     if not known:

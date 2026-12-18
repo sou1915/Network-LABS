@@ -48,7 +48,7 @@ MORE = [
     ('tracepath_no_host', 'tracepath -n 192.168.1.99'), (None, 'sleep 7'),
     ('tracepath_no_net', 'tracepath 10.9.9.9'), (None, 'sleep 7'),
     ('tracepath_lost', 'tracepath -n -m 3 10.7.7.7'), (None, 'sleep 7'),
-    ('tracepath_loopback', 'tracepath -n 127.0.0.1'),
+    ('tracepath_loopback', 'tracepath -n 127.0.0.1'), ('tracepath_self', 'tracepath 192.168.1.10'),
     ('ping_ttl', 'ping -c 1 -t 1 10.2.2.10'), ('ping_small', 'ping -c 1 -s 8 192.168.1.1'),
     ('ping_quiet', 'ping -c 2 -q 192.168.1.1'), ('ping_localhost', 'ping -c 1 localhost'),
     ('hostname', 'hostname'), ('hostname_i', 'hostname -I'),

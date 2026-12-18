@@ -10,16 +10,18 @@ from __future__ import annotations
 
 from ...cli.reply import Reply, fail
 from . import ip, ping, tracepath
-from .text import lab_line
+from .text import NOT_INSTALLED, lab_line
 
 BUILTINS = frozenset('''
-    alias bg bind builtin cd command declare dirs disown echo enable eval exec exit export fc
-    fg getopts hash help history jobs kill let local logout popd printf pushd pwd read
-    readonly return set shift shopt source suspend test times trap type typeset ulimit umask
+    . : [ alias bg bind break builtin caller cd command compgen complete compopt continue
+    declare dirs disown echo enable eval exec exit export false fc fg getopts hash help
+    history jobs kill let local logout mapfile popd printf pushd pwd read readarray readonly
+    return set shift shopt source suspend test times trap true type typeset ulimit umask
     unalias unset wait
-'''.split())
+'''.split())  # bash 5.2's `compgen -b`
 ALIASES = frozenset(('ll', 'la', 'l'))  # /etc/skel/.bashrc
-PROGRAMS_TOO = frozenset(('echo', 'kill', 'printf', 'pwd', 'test'))  # /usr/bin has them too
+# the ones /usr/bin has too
+PROGRAMS_TOO = frozenset(('[', 'echo', 'false', 'kill', 'printf', 'pwd', 'test', 'true'))
 SHELL_ONLY = (BUILTINS - PROGRAMS_TOO) | ALIASES
 NOT_SIMULATED = frozenset('''
     apt apt-get awk bridge cat chmod chown cp curl date df dig dmesg dpkg du ethtool file
@@ -39,6 +41,27 @@ usage: sudo [-ABbEHkNnPS] [-r role] [-t type] [-C num] [-D directory]
 usage: sudo -e [-ABkNnS] [-r role] [-t type] [-C num] [-D directory]
             [-g group] [-h host] [-p prompt] [-R directory] [-T timeout]
             [-u user] file ...'''
+
+
+def similar(word: str) -> list[str]:
+    """The commands the lab knows that command-not-found offers for WORD, a word of 3 letters
+    or more: one letter away from it (dropped, added, changed, or two side by side swapped).
+    Its database has every command of Ubuntu's archive; the lab knows only these."""
+    if len(word) < 3:
+        return []
+    return sorted(name for name in COMMANDS if _one_away(word, name))
+
+
+def _one_away(word: str, name: str) -> bool:
+    if len(word) == len(name):
+        diff = [i for i, (a, b) in enumerate(zip(word, name)) if a != b]
+        if len(diff) == 2 and diff[1] == diff[0] + 1:
+            first, second = diff
+            return word[first] == name[second] and word[second] == name[first]
+        return len(diff) == 1
+    short, long = sorted((word, name), key=len)
+    return len(long) == len(short) + 1 and any(
+        long[:i] + long[i + 1:] == short for i in range(len(long)))
 
 
 def hostname(session, args: list[str]) -> Reply:
@@ -91,3 +114,7 @@ PROGRAMS = {
     'tracepath': tracepath.tracepath,
     'whoami': whoami,
 }
+# the commands command-not-found's database has (bash's own commands and aliases are not;
+# tracert and ipconfig only have commands near them)
+COMMANDS = (frozenset(PROGRAMS) | NOT_SIMULATED | frozenset(
+    name for name, text in NOT_INSTALLED.items() if 'can be installed' in text)) - SHELL_ONLY

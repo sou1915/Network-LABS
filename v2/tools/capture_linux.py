@@ -294,7 +294,7 @@ def commands_not_found(pc: Pc) -> None:
     python = sh('for p in /usr/bin/python3 /usr/bin/python3.12; do $p -c "import apt_pkg" '
                 '2>/dev/null && echo $p && break; done').strip()
     for word in ('traceroute', 'ifconfig', 'netstat', 'route', 'arp', 'tracert', 'ipconfig',
-                 'xyzzy'):
+                 'xyzzy', 'pnig', 'tracpath'):  # the last two: one letter from a command
         pc.run(f'cnf_{word}', f'{python} /usr/lib/command-not-found -- {word}', user=True)
     for word in ('ifconfig', 'tracert'):  # root is told `apt install`, without sudo
         pc.run(f'cnf_root_{word}', f'{python} /usr/lib/command-not-found -- {word}')

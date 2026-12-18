@@ -11,15 +11,16 @@ from netlabs.net.packets import PROTO_UDP, Udp
 
 class DnsServer:
     """Answers A questions from ZONE (name: address, or name: 'alias:other-name' for a
-    CNAME) and PTR questions from the same names; NXDOMAIN for the rest. SILENT: hears but
-    does not answer. AUTHORITY: its answers say they are authoritative."""
+    CNAME) and PTR questions from the same names (unless not REVERSE); NXDOMAIN for the rest.
+    SILENT: hears but does not answer. AUTHORITY: its answers say they are authoritative."""
 
     def __init__(self, host, zone: dict[str, str], ttl: int = 300,
-                 authority: bool = False) -> None:
+                 authority: bool = False, reverse: bool = True) -> None:
         self.stack = host.stack
         self.zone = {name.lower(): value for name, value in zone.items()}
         self.ttl = ttl
         self.authority = authority
+        self.reverse = reverse
         self.silent = False
         self.asked: list[Dns] = []
         host.stack.udp[DNS_PORT] = self._question
@@ -45,11 +46,13 @@ class DnsServer:
     def _exists(self, name: str) -> bool:
         address = reversed_address(name)
         if address is not None:
-            return str(address) in self.zone.values()
+            return self.reverse and str(address) in self.zone.values()
         return name.lower() in self.zone
 
     def _answers(self, name: str, kind: int) -> list[Record]:
         if kind == PTR:
+            if not self.reverse:
+                return []
             address = reversed_address(name)
             names = [n for n, value in self.zone.items() if value == str(address)]
             return [Record(name, PTR, self.ttl, names[0])] if names else []

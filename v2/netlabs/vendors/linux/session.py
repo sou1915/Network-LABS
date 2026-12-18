@@ -145,6 +145,9 @@ class LinuxSession:
         if name in programs.NOT_SIMULATED:
             return fail(lab_line('not_simulated', word=name) + '\n')
         text = NOT_INSTALLED.get(name)
+        if text is None and programs.similar(name):
+            near = ', '.join(f'« {each} »' for each in programs.similar(name))
+            return fail(lab_line('similar', word=name, near=near) + '\n')
         if text is None:
             return fail(NOT_FOUND.format(word=name) + '\n')
         if self.root:  # command-not-found tells root `apt install`, without sudo
@@ -186,7 +189,8 @@ class LinuxSession:
             self.shells.append(self._open('root'))
             return Reply()
         name = words[0]
-        known = name in programs.PROGRAMS or name in programs.NOT_SIMULATED or '/' in name
+        known = (name in programs.PROGRAMS or name in programs.NOT_SIMULATED or '/' in name
+                 or name == 'sudo')
         if not known or name in programs.SHELL_ONLY:  # sudo runs programs, not bash's own
             return fail(f'sudo: {name}: command not found\n')
         was, self.elevated = self.elevated, True
