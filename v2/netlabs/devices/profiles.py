@@ -40,3 +40,8 @@ FORTIOS = Profile(  # see docs/FIDELITY.md: TTL 255 seen in Fortinet's own examp
     unreachable_interval=0, proxy_arp=False, local_routes=False, reply_delay=100,
     forward_delay=30,
 )
+LINUX = Profile(  # Ubuntu 24.04's kernel defaults, read in /proc/sys (docs/FIDELITY.md)
+    ttl=64, forwards=False, queues_while_resolving=True, arp_tries=3, arp_interval=SECOND,
+    unreachable_interval=0, proxy_arp=False, local_routes=False, reply_delay=30,
+    forward_delay=0, loopback=True,
+)

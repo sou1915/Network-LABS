@@ -208,6 +208,11 @@ même commit que le code.
 - OSPF : le moment exact des paquets, des LSA et des calculs SPF ; le labo suit les
   minuteurs par défaut (40 s d'attente sur un réseau broadcast, SPF après 5 s puis
   10 s sur IOS 15, après 50 ms puis 200 ms sur IOS XE).
+- `traceroute` vers une adresse du routeur lui-même : le labo répond au premier
+  saut (« 1 192.168.1.1 1 msec 1 msec 1 msec ») ; `ping` vers elle répond aussi.
+- Un paquet au TTL épuisé reçoit « time exceeded » avant que le routeur cherche
+  sa route (Linux cherche d'abord la route) ; sans route, le routeur répond
+  « net unreachable » (code 0).
 
 ## Cisco IOS XE (routeur CSR1000V, 17.3)
 
@@ -393,9 +398,73 @@ sont citées quand la 7.4.4 ne montre pas la sortie.
   paquets suivis quand `trace start` n'a pas de nombre.
 - Un ping vers l'adresse d'une autre interface du FortiGate (arrivé par port2
   pour l'adresse de port1) : le labo ne répond pas.
+- `execute traceroute` vers une adresse du FortiGate lui-même : le labo répond au
+  premier saut (« 1  192.168.1.99  0.200 ms 0.200 ms 0.200 ms »).
 - `execute traceroute` envoie des sondes UDP ; le ping du FortiGate attend 2 s
   une réponse ; le FortiGate garde les paquets pendant sa résolution ARP (trois
   essais, une seconde d'écart) et ne fait pas de proxy ARP.
+
+## Ubuntu Server 24.04 (terminal bash)
+
+La source principale est une capture : `tools/capture_linux.py`, lancé en root
+sur un Ubuntu 24.04, monte le labo des tests (le serveur, un routeur, un hôte
+lointain, un serveur DNS) dans des espaces de noms réseau et y tape 128
+commandes ; les vrais programmes ont écrit ce que contient
+`tests/fixtures/linux_ubuntu.json` (bash 5.2.21, iproute2 6.1.0, iputils
+20240117, sudo 1.9.15p5, systemd et systemd-resolved 255.4, netplan 1.1.2,
+command-not-found 23.04.0, en paquets de l'archive Ubuntu 24.04).
+`tests/test_linux_fixtures.py` en rejoue 121 dans le labo et compare ligne pour
+ligne, à part les temps mesurés et les adresses MAC. Les 7 autres sont rangées
+dans deux listes, avec la raison : 4 où le routeur de la capture (un Linux)
+répond autrement que le routeur IOS du labo, 3 que le labo ne simule pas (plus
+d'une adresse par carte, les suggestions complètes de command-not-found).
+
+### Vérifié
+
+| Ce qui est affiché | Source |
+| --- | --- |
+| L'invite `ubuntu@SRV1:~$ `, `root@SRV1:~# ` après `sudo -i` (le `PS1` de `/etc/skel/.bashrc`) ; au login, « To run a command as administrator (user "root"), use "sudo <command>". » et « See "man sudo_root" for details. », jusqu'au premier `sudo` réussi | [capture](../tests/fixtures/linux_ubuntu.json), `/etc/skel/.bashrc` et `/etc/bash.bashrc` d'Ubuntu 24.04 |
+| `sudo` : « [sudo] password for ubuntu: » (mot de passe caché), « Sorry, try again. », « sudo: 3 incorrect password attempts », Ctrl+C à la question : « sudo: a password is required » ; le mot de passe gardé 15 minutes par terminal, `sudo -k` ; « sudo: nosuchcmd: command not found » (et de même pour une commande de bash, comme `cd`, qui n'est pas un programme) | [capture](../tests/fixtures/linux_ubuntu.json), [sudoers(5), timestamp_timeout](https://manpages.ubuntu.com/manpages/noble/en/man5/sudoers.5.html) |
+| `ip address`, `ip link`, `ip route`, `ip neigh` : leurs lignes (`proto kernel scope link src`, `proto static`, `proto dhcp src … metric 100`, `dynamic`, `valid_lft`, `REACHABLE`, `FAILED`), `ip route get`, `ip -br`, `ip -4` ; les abréviations dans l'ordre d'iproute2 (`ip a`, `ip link s`, `ip route g`) ; « Command "b" is unknown, try "ip address help". », « Option "-x" is unknown, try "ip -help". », « RTNETLINK answers: Operation not permitted » pour un utilisateur, les erreurs de `ip route add` et `ip address del` | [capture](../tests/fixtures/linux_ubuntu.json) ; l'ordre des options d'`ip` : 47 mots essayés sur le vrai binaire d'iproute2 6.1 |
+| Ce que fait le noyau : la route du préfixe d'une adresse, les routes enlevées par `ip link set down` et par la suppression d'une adresse ; ce que fait systemd-networkd des réglages netplan (adresse, route par défaut, bail DHCP, câble débranché puis rebranché) | [capture](../tests/fixtures/linux_ubuntu.json) |
+| `ping` : « PING x (x) 56(84) bytes of data. », « 64 bytes from x: icmp_seq=1 ttl=64 time=… ms », « From x icmp_seq=N Destination Host Unreachable », les statistiques (`+N errors`, `pipe N`), « ping: connect: Network is unreachable », un nom (« ping: foo: Name or service not known », « Temporary failure in name resolution ») ; la fin après le dernier écho ; Ctrl+C ; les options `-c -i -n -q -s -t -W` | [capture](../tests/fixtures/linux_ubuntu.json), [ping(8) d'Ubuntu 24.04](https://manpages.ubuntu.com/manpages/noble/en/man8/ping.8.html) |
+| `tracepath` : « 1?: [LOCALHOST]  pmtu 1500 », le premier saut montré deux fois, `reached`, `!H`, `asymm N`, « Resume: pmtu P hops N back M », `send failed` sans route, `-n`, `-m` ; `no reply` et `!N` sont vus dans la capture mais pas rejoués (son routeur n'est pas un IOS) | [capture](../tests/fixtures/linux_ubuntu.json), [tracepath(8) d'Ubuntu 24.04](https://manpages.ubuntu.com/manpages/noble/en/man8/tracepath.8.html) |
+| Les noms : systemd-resolved (le nom de chaque adresse qui répond, `???` quand il n'en a pas ; le nom de la machine pour ses propres adresses) | [capture](../tests/fixtures/linux_ubuntu.json) |
+| Une commande inconnue : « foo: command not found » ; une commande d'un paquet absent : « Command 'ifconfig' not found, but can be installed with: » et le paquet ; une faute de frappe : command-not-found cherche les commandes à une lettre près (« did you mean: ») | [capture](../tests/fixtures/linux_ubuntu.json) |
+| bash : les commandes de bash lui-même et les alias de `.bashrc` ; `history` (1000 lignes, `ignoredups:ignorespace` pour root et `ignoreboth` pour un utilisateur, écrit dans `~/.bash_history` à la fin du shell, 2000 lignes au plus) ; `hostname`, `hostname -I`, `whoami` | [capture](../tests/fixtures/linux_ubuntu.json) pour `hostname` et `whoami` ; le reste lu sur le système de la capture : `compgen -b` de bash 5.2, le `.bashrc` de root (base-files) et `/etc/skel/.bashrc` d'Ubuntu 24.04 |
+| Les touches de readline : Ctrl+A/E, Ctrl+B/F, Ctrl+P/N, Ctrl+D (sur une ligne vide : fin de la session), Ctrl+K, Ctrl+U, Ctrl+W, Ctrl+L ; Ctrl+C : `^C` et une nouvelle invite | [bash(1), Readline Command Names](https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html) |
+| Les commandes d'un Ubuntu Server neuf (`ls`, `ssh`, `curl`, `tcpdump`…) : le labo dit qu'il ne les simule pas ; `traceroute`, `ifconfig`, `netstat`, `route`, `arp` ne sont pas installées | [Manifeste de l'image cloud Ubuntu 24.04](https://cloud-images.ubuntu.com/releases/noble/release/), [capture](../tests/fixtures/linux_ubuntu.json) |
+
+### Pas encore vérifié
+
+- La capture a tourné dans un conteneur : les programmes sont ceux d'Ubuntu
+  24.04, mais le noyau (6.18) n'est pas celui d'Ubuntu 24.04 (6.8), et snapd
+  n'y était pas. Un vrai serveur ajoute des paquets snap aux suggestions de
+  command-not-found, et sa base connaît bien plus de commandes que le labo :
+  il les propose, le labo le dit par sa ligne.
+- La carte : une carte virtio de KVM nommée `enp1s0`, une adresse MAC à l'OUI
+  de QEMU (52:54:00), la file `fq_codel` ; ni ligne IPv6 ni `altname`.
+- `ip neigh` : l'ordre des voisins (par adresse) ; un voisin reste REACHABLE
+  30 s (le noyau tire entre 15 et 45 s) ; les états DELAY et PROBE ne sont pas
+  simulés.
+- La limite du nombre de messages ICMP que le noyau envoie n'est pas simulée.
+- Les temps de `ping` et de `tracepath` sont ceux du labo ; les délais de
+  systemd-resolved quand le serveur DNS ne répond pas ne sont pas vérifiés.
+- Après un mauvais mot de passe, `sudo` attend environ 2 s (PAM) : le labo
+  répond tout de suite.
+- Le client DHCP du serveur suit les délais de celui du PC Windows du labo,
+  pas ceux de systemd-networkd.
+- Tab (la complétion) ne fait rien.
+- `exit` d'un shell de login écrit `logout` (bash le fait en mode interactif ;
+  la capture, sans terminal, ne le montre pas).
+- Un voisin passe de REACHABLE à STALE (le nom de l'état vient du noyau ; la
+  capture ne le montre pas).
+- Après le dernier `exit` (ou Ctrl+D), le terminal se ferme : un vrai serveur
+  montrerait de nouveau `login:` ; le bouton de la fenêtre rouvre une session.
+- Les champs de l'onglet « Réglages » sont ceux du labo, pas un vrai fichier
+  netplan ; un projet rouvert démarre de ces réglages et perd ce qu'`ip` a changé.
+- Le mot de passe est gardé sous son empreinte SHA-256 dans le projet (un vrai
+  `/etc/shadow` utilise yescrypt) ; l'élève ne le voit pas.
 
 ## Le nuage Internet
 
@@ -527,3 +596,12 @@ Le labo le dit quand l'élève le demande :
   Windows 10 ou 11 neuf : le vrai message « n'est pas reconnu » est affiché.
 - Sur un `tracert` sans route, le texte exact de Windows n'est pas connu : le
   labo écrit sa propre ligne.
+- Sur le serveur Ubuntu : la syntaxe du shell (tubes, redirections, variables,
+  motifs, `;`, chemins comme `/usr/bin/ip`), les commandes autres que `ip`
+  (address, link, route, neigh), `ping`, `tracepath`, `hostname`, `whoami`,
+  `sudo`, `history`, `clear`, `exit` et `logout` ; plus d'une adresse IPv4 par
+  carte ; IPv6 ; LLMNR (un nom sans domaine) et le nom de la machine
+  elle-même (`ping SRV1`) ; les options de `ping` autres que
+  `-c -i -n -q -s -t -W`, de `tracepath` autres que `-n -m`, de `sudo` autres
+  que `-i` et `-k`. Le labo le dit par sa ligne ; une commande qu'Ubuntu
+  n'a pas reste « command not found ».

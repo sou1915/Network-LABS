@@ -1,6 +1,6 @@
 {
  "format": "network-labs-2",
- "version": 4,
+ "version": 5,
  "notes": [
   "FGT1 protège le LAN 192.168.1.0/24 (port2). Sa politique 1 accepte ce qui va du LAN vers port1 et le traduit (NAT) avec l’adresse de port1, 203.0.113.2 : R1 ne connaît pas le LAN, et répond quand même.",
   "Depuis PC1 : ping 10.2.2.10, puis tracert 10.2.2.10.",

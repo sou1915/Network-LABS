@@ -30,3 +30,37 @@ class OutputJob:
         """Stop the command, as the escape sequence or Ctrl+C does."""
         if self.stop is not None and not self.done:
             self.stop()
+
+
+class Lines:
+    """An output job written line by line: each line after the first starts a new one."""
+
+    def __init__(self) -> None:
+        self.job = OutputJob()
+        self.started = False
+
+    def put(self, line: str) -> None:
+        self.job.write(('\n' if self.started else '') + line)
+        self.started = True
+
+    def add(self, text: str) -> None:
+        """More text on the current line."""
+        self.job.write(text)
+        self.started = True
+
+
+class Stream:
+    """An output job written as a program writes its output; the newline that ends it is left
+    to the terminal, which starts a new line for the prompt."""
+
+    def __init__(self) -> None:
+        self.job = OutputJob()
+        self._newline = False  # a newline written, not passed on yet
+
+    def write(self, text: str) -> None:
+        if not text:
+            return
+        if self._newline:
+            text = '\n' + text
+        self._newline = text.endswith('\n')
+        self.job.write(text[:-1] if self._newline else text)

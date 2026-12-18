@@ -8,6 +8,7 @@ from .devices.catalogue import MODELS, Model
 from .devices.fortigate import FortiGate
 from .devices.host import Host
 from .devices.internet import Internet
+from .devices.linux import LinuxHost
 from .devices.router import Router
 from .devices.switch import Switch
 from .engine.events import Hop
@@ -18,6 +19,7 @@ from .net.mac import MacPool
 
 KINDS = {'router': Router, 'firewall': FortiGate, 'switch': Switch, 'pc': Host,
          'internet': Internet}
+SYSTEMS = {'linux': LinuxHost}  # where a system needs a device of its own
 
 
 class LabError(ValueError):
@@ -59,7 +61,8 @@ class Lab:
                 self.macs.plan(macs)
             except ValueError:
                 raise LabError('mac-taken', name=name) from None
-        device = KINDS[model.kind](self.fabric, name, model, self.macs)
+        kind = SYSTEMS.get(model.system) or KINDS[model.kind]
+        device = kind(self.fabric, name, model, self.macs)
         if macs is not None:
             self.macs.plan([])
             if device.macs() != list(macs):

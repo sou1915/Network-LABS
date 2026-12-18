@@ -315,6 +315,35 @@ def fortigate() -> Project:
     return project
 
 
+def linux() -> Project:
+    project = Project()
+    project.notes = ('SRV1 est un Ubuntu Server 24.04 (réglages : 192.168.1.10/24, passerelle '
+                     '192.168.1.1). Son terminal s’ouvre connecté : utilisateur ubuntu, mot de '
+                     'passe ubuntu.\n'
+                     'Dans le terminal : ip a, ip r, ping -c 4 192.168.2.10, '
+                     'tracepath -n 192.168.2.10.\n'
+                     'Changer les tables du noyau demande root : ip route add 10.9.0.0/16 via '
+                     '192.168.1.1, puis la même ligne après sudo, puis ip r.\n'
+                     'Depuis PC1 : ping 192.168.1.10.')
+    project.add('cisco-2911', 'R1', (400, 80))
+    project.add('cisco-2960', 'SW1', (220, 220))
+    project.add('cisco-2960', 'SW2', (580, 220))
+    server = project.add('ubuntu-server', 'SRV1', (220, 380))
+    server.configure(IPv4Interface('192.168.1.10/24'), IPv4Address('192.168.1.1'))
+    pc(project, 'PC1', (580, 380), '192.168.2.10/24', '192.168.2.1')
+    cable(project, 'R1', 'GigabitEthernet0/0', 'SW1', 'GigabitEthernet0/1')
+    cable(project, 'R1', 'GigabitEthernet0/1', 'SW2', 'GigabitEthernet0/1')
+    cable(project, 'SRV1', 'enp1s0', 'SW1', 'FastEthernet0/1')
+    cable(project, 'PC1', 'Ethernet', 'SW2', 'FastEthernet0/1')
+    typed(project, 'SW1', 'hostname SW1')
+    typed(project, 'SW2', 'hostname SW2')
+    typed(project, 'R1', 'hostname R1', 'interface GigabitEthernet0/0',
+          'ip address 192.168.1.1 255.255.255.0', 'no shutdown',
+          'interface GigabitEthernet0/1', 'ip address 192.168.2.1 255.255.255.0',
+          'no shutdown')
+    return project
+
+
 SAMPLES = {
     '01-deux-pc.netlab': two_pcs,
     '02-deux-reseaux.netlab': two_networks,
@@ -326,6 +355,7 @@ SAMPLES = {
     '08-acl.netlab': acl,
     '09-ospf.netlab': ospf,
     '10-fortigate.netlab': fortigate,
+    '11-linux.netlab': linux,
 }
 
 

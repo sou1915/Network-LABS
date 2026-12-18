@@ -1,8 +1,8 @@
 """A console: what a device prints, and the line being typed.
 
 The screen is a Tk Text. Keys are read one by one and edit the line after the prompt, as on
-a real terminal; what was printed before cannot be edited. The session (IOS, FortiOS or
-Windows) decides what a line does; this widget only shows it:
+a real terminal; what was printed before cannot be edited. The session (IOS, FortiOS,
+Windows or Ubuntu's bash) decides what a line does; this widget only shows it:
 
 - after Enter, the reply's text, then the prompt;
 - a command that prints over time (ping) has a job: its text is added as the lab runs, and
@@ -19,25 +19,25 @@ import tkinter as tk
 from tkinter import ttk
 
 from . import theme
+from .consoles import CONSOLES
 from .line_keys import control
 from .pager import MORE, Pager
+from .recall import Recall
 
 CONTROL = 0x0004
-# IOS: terminal history size 10; cmd: doskey's 50; FortiOS: see docs/FIDELITY.md
-HISTORY = {'ios': 10, 'windows': 50, 'fortios': 100}
 EDIT_KEYS = ('Return', 'KP_Enter', 'BackSpace', 'Delete', 'Left', 'Right', 'Home', 'End',
              'Up', 'Down', 'Tab', 'Escape')
 
 
 class Terminal(ttk.Frame):
-    """A console on SESSION. ON_CLOSED: called when a Windows window is closed (`exit`)."""
+    """A console on SESSION. ON_CLOSED: called when a Windows window or a terminal on Ubuntu
+    is closed (`exit`)."""
 
     def __init__(self, parent, session, look: theme.Theme, on_closed=None) -> None:
         super().__init__(parent)
-        # ios, fortios or windows; self.cli: a network system's CLI (?, Tab, --More--)
-        self.kind = getattr(session, 'console', 'ios' if hasattr(session, 'ctrl_z')
-                            else 'windows')
-        self.cli = self.kind != 'windows'
+        self.profile = CONSOLES[session.console]  # how this system's console behaves
+        self.kind = self.profile.name
+        self.cli = self.profile.cli  # a network system's CLI: ?, Tab, Ctrl keys
         background, foreground = theme.CONSOLE[self.kind]
         self.text = tk.Text(self, width=80, height=24, wrap='char', font=look.mono,
                             background=background, foreground=foreground,
@@ -71,8 +71,7 @@ class Terminal(ttk.Frame):
         self.escape = False  # IOS: Ctrl+Shift+6 stopped a command; an X may follow
         self.pager: Pager | None = None  # an output stopped at --More--
         self.typeahead: list[str] = []  # pasted text waiting for a command to finish
-        self.recall: dict[str, list[str]] = {}
-        self.position: int | None = None
+        self.recall = Recall(self.profile.history)
         self.text.delete('1.0', 'end')
         self.text.mark_set('input', '1.0')
         self._show(session.start())
@@ -135,24 +134,26 @@ class Terminal(ttk.Frame):
         """What Enter printed, then the prompt (or wait for the running command)."""
         if reply.clear:
             self.text.delete('1.0', 'end')
-        if not reply.closed and reply.job is None:
+        if not reply.closed and reply.job is None and not self.profile.stream:
             self._page(reply.text, self._prompt)
             return
-        if reply.text:
-            self._append(reply.text + '\n')
+        if reply.text:  # bash's text is the tty's, newlines included
+            self._append(reply.text if self.profile.stream else reply.text + '\n')
         if reply.closed:
-            if self.cli:
+            if self.profile.waits_after_close:
                 self.waiting = True  # "Press RETURN to get started."
             elif self.on_closed is not None:
                 self.on_closed()
             return
+        if reply.job is None:
+            return self._prompt()  # bash: no pager
         self.job = reply.job
         self.poll()
 
     def _page(self, text: str, then) -> None:
         """TEXT, a screen at a time on IOS and FortiOS, then THEN (the prompt)."""
         self.pager = Pager(text, getattr(self.session, 'page_length', 0), then,
-                           self.kind == 'fortios')
+                           self.profile.pager == 'fortios')
         self._append(self.pager.first())
         self._paging()
 
@@ -230,18 +231,28 @@ class Terminal(ttk.Frame):
         elif key == 'v':
             self._paste_clipboard()
         elif self.job is not None:
-            if key in (('6', 'asciicircum') if self.kind == 'ios' else ('c',)):
+            if key in self.profile.abort:
                 self.job.abort()  # IOS: Ctrl+Shift+6; FortiOS and Windows: Ctrl+C
-                self.escape = self.kind == 'ios'
+                self.escape = self.profile.escape_after_abort
                 self.poll()
         elif self.waiting:
             return
-        elif self.cli:
+        elif key == 'c' and self.profile.ctrl_c_new_line:
+            self._interrupt()
+        elif self.profile.line_keys:
             self._line_control(key)
-        elif key == 'c':
-            self.text.insert('end-1c', '^C\n')  # cmd drops the line and starts a new one
-            self._clear_line()
+
+    def _interrupt(self) -> None:
+        """Ctrl+C at a prompt: cmd and bash drop the line (^C) and start a new one; a sudo
+        asking its password gives up instead (the session's interrupt())."""
+        reply = getattr(self.session, 'interrupt', lambda: None)()
+        self._clear_line()
+        if reply is None:
+            self.text.insert('end-1c', '^C\n')
             self._prompt()
+        else:
+            self._append('\n')
+            self._show(reply)
 
     def _line_control(self, key: str) -> None:
         """A Ctrl key that edits the line (see line_keys.py)."""
@@ -259,6 +270,11 @@ class Terminal(ttk.Frame):
             self._clear_line()
             self._append('\n')
             self._show(self.session.ctrl_c())
+        elif done == 'ctrl_d' and not self.session.hidden:  # bash: the end of input
+            self._show(self.session.leave())
+        elif done == 'ctrl_l':  # bash: a clear screen, the prompt and the line at its top
+            self.text.delete('1.0', 'end')
+            self._prompt()
 
     def _edit(self, keysym: str) -> None:
         if keysym in ('Return', 'KP_Enter'):
@@ -284,7 +300,7 @@ class Terminal(ttk.Frame):
             self._newer()
         elif keysym == 'Tab' and self._helps():
             self._complete()
-        elif keysym == 'Escape' and not self.cli:
+        elif keysym == 'Escape' and self.profile.escape_clears:
             self._clear_line()  # cmd erases the line
             self._render()
 
@@ -294,7 +310,8 @@ class Terminal(ttk.Frame):
         self._render()
 
     def _clear_line(self) -> None:
-        self.line, self.cursor, self.carried, self.position = '', 0, '', None
+        self.line, self.cursor, self.carried = '', 0, ''
+        self.recall.forget()
 
     def _enter(self) -> None:
         line = self.carried + self.line
@@ -356,38 +373,28 @@ class Terminal(ttk.Frame):
 
     # ---- history ----
 
-    def _history(self) -> list[str]:
-        """The commands Up recalls: IOS keeps one list for EXEC and one for configuration;
-        FortiOS and cmd, one."""
-        if self.kind != 'ios':
-            return self.recall.setdefault('cmd', [])
-        exec_mode = self.session.mode in ('user', 'enable')
-        return self.recall.setdefault('exec' if exec_mode else 'config', [])
+    def _history(self) -> str:
+        """The list Up recalls: IOS keeps one for EXEC and one for configuration; bash, the
+        shell's own (the session keeps it); the others, one."""
+        if self.profile.shell_history:
+            self.recall.lists['shell'] = self.session.history
+            return 'shell'
+        if not self.profile.two_histories:
+            return 'cmd'
+        return 'exec' if self.session.mode in ('user', 'enable') else 'config'
 
     def _remember(self, line: str) -> None:
-        history = self._history()
-        history.append(line)
-        del history[:-HISTORY[self.kind]]
+        if not self.profile.shell_history:
+            self.recall.remember(self._history(), line)
 
     def _older(self) -> None:
-        history = self._history()
-        if not history:
-            return
-        position = len(history) if self.position is None else self.position
-        self._recall(history, max(position - 1, 0))
+        self._recall(self.recall.older(self._history()))
 
     def _newer(self) -> None:
-        history = self._history()
-        if self.position is None:
-            return
-        if self.position + 1 >= len(history):
-            self._clear_line()
-            self._render()
-            return
-        self._recall(history, self.position + 1)
+        self._recall(self.recall.newer(self._history()))
 
-    def _recall(self, history: list[str], position: int) -> None:
-        self.line, self.carried = history[position], ''
-        self.cursor = len(self.line)
-        self.position = position
+    def _recall(self, line: str | None) -> None:
+        if line is None:
+            return
+        self.line, self.carried, self.cursor = line, '', len(line)
         self._render()

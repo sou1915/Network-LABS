@@ -24,17 +24,21 @@ class Host(Device):
     """A PC: it answers pings, it does not forward."""
 
     kind = 'pc'
+    profile = WINDOWS  # how its system's IPv4 stack behaves
 
     def __init__(self, fabric, name: str, model: Model, macs: MacPool) -> None:
         super().__init__(fabric, name, model, macs)
         self.hostname = name
         self.nic = next(iter(self.ports.values()))
-        self.stack = IpStack(self, WINDOWS)
-        self.interface = Interface(self.nic.name, self.nic.mac, lambda: self.nic.is_up,
+        self.stack = IpStack(self, self.profile)
+        self.interface = Interface(self.nic.name, self.nic.mac, self._interface_up,
                                    self.nic.send)
         self.stack.add_interface(self.interface)
         self.dns: IPv4Address | None = None
         self.dhcp = DhcpClient(self)
+
+    def _interface_up(self) -> bool:
+        return self.nic.is_up
 
     @property
     def address(self) -> IPv4Interface | None:

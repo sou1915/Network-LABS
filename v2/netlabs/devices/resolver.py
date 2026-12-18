@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address
 from typing import Callable
 
-from ..net.dns import DNS_PORT, A, Dns, query
+from ..net.dns import CNAME, DNS_PORT, A, Dns, query
 from ..net.mac import BROADCAST as BROADCAST_MAC
 from ..net.packets import ETHERTYPE_IPV4, PROTO_UDP, Ipv4, Udp
 from .ipstack import IpStack
@@ -133,3 +133,19 @@ class Lookup:
             del self.stack.udp[self.port]
         if tell and self.on_done is not None:
             self.on_done(result)
+
+
+def answer_of(message, asked: str, kind: int = A) -> tuple[str, list, list[str], int]:
+    """(canonical name, addresses of KIND, aliases, shortest TTL) of a response: the CNAME
+    chain is followed from ASKED."""
+    canonical, aliases = asked, []
+    names = {record.name.lower(): record for record in message.answers
+             if record.type == CNAME}
+    while canonical.lower() in names and len(aliases) < 16:
+        record = names[canonical.lower()]
+        aliases.append(record.name)
+        canonical = record.data
+    records = [record for record in message.answers
+               if record.type == kind and record.name.lower() == canonical.lower()]
+    ttl = min((record.ttl for record in records), default=0)
+    return canonical, [record.data for record in records], aliases, ttl

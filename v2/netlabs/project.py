@@ -1,9 +1,11 @@
 """A project: a lab, the system each device runs, and the .netlab file that keeps them.
 
 The file is JSON. It keeps what a real device keeps (an IOS device's running-config and
-startup-config, a switch's VLANs, a PC's network settings), the MAC addresses of each
-device, where it sits on the canvas, and the cables. Opening a project boots each IOS
-device on its saved running-config, so the CLI checks every line again.
+startup-config, a switch's VLANs, a PC's network settings, an Ubuntu server's netplan
+settings, its user and their shell histories), the MAC addresses of each device, where it
+sits on the canvas, and the cables. Opening a project boots each IOS device on its saved
+running-config, so the CLI checks every line again; an Ubuntu server starts from netplan,
+so what `ip` changed is gone, as after a reboot.
 """
 
 from __future__ import annotations
@@ -18,11 +20,12 @@ from .net.mac import Mac
 from .vendors.fortios.system import FortiosSystem
 from .vendors.ios.running import config_text
 from .vendors.ios.system import IosSystem
+from .vendors.linux.system import LinuxSystem
 from .vendors.windows.system import LANGUAGES, WindowsSystem
 
 FORMAT = 'network-labs-2'
-VERSION = 4  # 2: a PC can obtain its address by DHCP; 3: the Internet node;
-# 4: the FortiGate
+VERSION = 5  # 2: a PC can obtain its address by DHCP; 3: the Internet node;
+# 4: the FortiGate; 5: the Ubuntu server
 SUFFIX = '.netlab'
 
 
@@ -66,6 +69,8 @@ class Project:
             system = WindowsSystem(device, language)
         elif device.model.system == 'fortios':
             system = FortiosSystem(device)
+        elif device.model.system == 'linux':
+            system = LinuxSystem(device)
         else:
             system = NoSystem()
         self.systems[device.name] = system
@@ -81,7 +86,7 @@ class Project:
         rename_key(self.systems, old, new)
         device = self.lab.devices[new]
         if device.kind == 'pc':
-            device.hostname = new  # a PC's name in the lab is its Windows computer name
+            device.hostname = new  # a PC's name in the lab is its computer's (host) name
 
     # ---- writing ----
 
@@ -111,7 +116,9 @@ class Project:
             data['vlans'] = {str(vlan): name for vlan, name in sorted(device.vlans.items())}
         if device.kind == 'internet':
             data['internet'] = {'address': str(device.address)}
-        if device.kind == 'pc':
+        if isinstance(system, LinuxSystem):
+            data['linux'] = _linux(device, system)
+        if isinstance(system, WindowsSystem):
             automatic = device.dhcp.enabled  # its settings come again from DHCP when it opens
             data['windows'] = {
                 'language': system.language,
@@ -133,6 +140,22 @@ class Project:
 
 def _text(value) -> str | None:
     return None if value is None else str(value)
+
+
+def _linux(device, system: LinuxSystem) -> dict:
+    """What the server keeps on its disk: netplan's settings, its user (the password's
+    SHA-256), ~/.sudo_as_admin_successful, each user's ~/.bash_history."""
+    plan = device.netplan
+    return {
+        'dhcp': plan.dhcp,
+        'address': _text(plan.address),
+        'gateway': _text(plan.gateway),
+        'dns': _text(plan.dns[0]) if plan.dns else None,
+        'user': system.user,
+        'password': system.password,
+        'admin_successful': system.admin_successful,
+        'history': dict(system.history_files),
+    }
 
 
 # ---- reading ----
@@ -210,7 +233,9 @@ def _add_device(project: Project, number: int, entry) -> None:
         raise ProjectError(error.code, **error.data) from None
     if device.kind == 'switch':
         _vlans(device, entry.get('vlans', {}))
-    if device.kind == 'pc':
+    if entry.get('linux') is not None:
+        _configure_linux(device, project.systems[name], entry['linux'])
+    elif device.kind == 'pc':
         _configure_pc(device, windows)
     if device.kind == 'internet':
         _configure_internet(device, entry.get('internet') or {})
@@ -240,6 +265,31 @@ def _configure_pc(device, windows: dict) -> None:
                          IPv4Address(dns) if dns else None)
     except (ValueError, AddressError):
         raise ProjectError('bad-pc-address', name=device.name) from None
+
+
+def _configure_linux(device, system, linux) -> None:
+    if not isinstance(system, LinuxSystem) or not isinstance(linux, dict):
+        raise ProjectError('bad-linux', name=device.name)
+    password = linux.get('password')
+    history = linux.get('history', {})
+    if not (isinstance(password, str) and len(password) == 64) or not isinstance(
+            history, dict) or not all(isinstance(lines, list) and all(
+                isinstance(line, str) for line in lines) for lines in history.values()):
+        raise ProjectError('bad-linux', name=device.name)
+    try:
+        system.set_account(str(linux.get('user')), None)
+        if linux.get('dhcp') is not False:
+            device.use_dhcp()
+        else:
+            address, gateway, dns = (linux.get(key) for key in ('address', 'gateway', 'dns'))
+            device.configure(IPv4Interface(address) if address else None,
+                             IPv4Address(gateway) if gateway else None,
+                             IPv4Address(dns) if dns else None)
+    except (ValueError, AddressError):
+        raise ProjectError('bad-linux', name=device.name) from None
+    system.password = password
+    system.admin_successful = linux.get('admin_successful') is True
+    system.history_files = {str(user): list(lines) for user, lines in history.items()}
 
 
 def _configure_internet(device, settings) -> None:

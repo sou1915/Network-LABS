@@ -42,7 +42,7 @@ class Editing:
 class FortiosSession:
     """A console session on a FortiGate."""
 
-    console = 'fortios'  # how the terminal shows it (ui/terminal.py)
+    console = 'fortios'  # how the terminal shows it (ui/consoles.py)
 
     def __init__(self, system, quiet: bool = False) -> None:
         self.system = system

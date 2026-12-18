@@ -12,13 +12,13 @@ from __future__ import annotations
 from ipaddress import IPv4Address
 
 from ...cli.grammar import is_ipv4
+from ...cli.job import Lines
 from ...cli.reply import Reply
-from ...devices.resolver import Lookup
+from ...devices.resolver import Lookup, answer_of
 from ...engine.scheduler import SECOND
 from ...net.dns import AAAA, NAME_ERROR, NO_ERROR, PTR, A, reverse_name
 from . import names
 from .commands import lab
-from .probes import Lines
 from .text import lab_line
 
 TIMEOUT = 2 * SECOND  # « timeout was 2 seconds. »
@@ -175,7 +175,7 @@ class _Asking:
             if result.outcome != 'answer' or result.message.rcode != NO_ERROR:
                 continue
             kind = result.message.questions[0].type
-            name, found, chain, _ = names.answer_of(result.message, self.asked, kind)
+            name, found, chain, _ = answer_of(result.message, self.asked, kind)
             if found:
                 canonical, aliases = name, chain
             addresses[kind] += found

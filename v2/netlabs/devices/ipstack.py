@@ -359,7 +359,7 @@ class IpStack:
             handler = self.udp.get(payload.dport)
             if handler is not None:
                 handler(packet, interface)
-            elif self.owner(packet.dst) is not None:
+            elif self.owner(packet.dst) is not None or self._loopback(packet.dst):
                 self._icmp_error(packet, ICMP_UNREACHABLE, UNREACHABLE_PORT)
 
     def _icmp_error(self, packet: Ipv4, kind: int, code: int) -> None:
@@ -368,6 +368,9 @@ class IpStack:
             return
         if packet.src.is_unspecified or packet.dst.is_multicast or self._broadcast(packet.dst):
             return  # RFC 1812 (4.3.2.7): no error about a broadcast, nor to no one
+        if self.owner(packet.src) is not None or self._loopback(packet.src):
+            self.send(packet.src, PROTO_ICMP, Icmp(kind, code, quoted=packet), packet.dst)
+            return  # our own packet: the answer stays here
         if kind == ICMP_UNREACHABLE and self._rate_limited():
             self.note('icmp.rate-limited', dst=packet.src)
             return
