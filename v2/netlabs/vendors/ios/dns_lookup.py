@@ -14,7 +14,8 @@ from typing import Callable
 
 from ...devices.resolver import BROADCAST, Lookup
 from ...engine.scheduler import SECOND
-from ...net.dns import A, NAME_ERROR, NO_ERROR
+from ...net.dns import A, NAME_ERROR, NO_ERROR, can_ask
+from .text import lab_line
 
 TIMEOUT = 3 * SECOND  # ip domain timeout, each try (not verified: docs/FIDELITY.md)
 TRIES = 3  # the first try, then ip domain retry 2 (not verified)
@@ -59,11 +60,15 @@ def forget_expired(system) -> None:
 
 def translate(session, name: str, job, done: Callable, lead: str = '') -> None:
     """Ask the name servers for NAME, writing what IOS shows to JOB; `done(address)` with the
-    first address, or `done(None)` when no server gave one. LEAD comes before `Translating`."""
+    first address, or `done(None)` when no server gave one. LEAD comes before `Translating`.
+    A name DNS cannot carry ends JOB with the lab's line."""
     system = session.system
     settings = system.settings
     servers = list(settings.name_servers) or [BROADCAST]
     wanted = qualified(settings, name)
+    if not can_ask(wanted):
+        job.finish(lab_line('dns_name', name=wanted))
+        return
     job.write(f'{lead}Translating "{name}"...domain server')
     current = []
 

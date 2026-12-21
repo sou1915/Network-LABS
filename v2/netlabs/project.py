@@ -216,6 +216,8 @@ def _field(entry, number: int, key: str, kind):
 
 def _add_device(project: Project, number: int, entry) -> None:
     name = _field(entry, number, 'name', str)
+    if not name.strip():
+        raise ProjectError('bad-device', number=number, field='name')
     model = _field(entry, number, 'model', str)
     x = _field(entry, number, 'x', (int, float))
     y = _field(entry, number, 'y', (int, float))
@@ -224,6 +226,8 @@ def _add_device(project: Project, number: int, entry) -> None:
     except (ValueError, AttributeError):
         raise ProjectError('bad-macs', name=name) from None
     windows = entry.get('windows') or {}
+    if not isinstance(windows, dict):
+        raise ProjectError('bad-windows', name=name)
     language = windows.get('language', 'fr')
     if language not in LANGUAGES:
         raise ProjectError('bad-language', name=name, language=language)

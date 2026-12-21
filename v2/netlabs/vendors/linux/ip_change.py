@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from ipaddress import IPv4Address, IPv4Network
 
-from ...cli.grammar import is_ipv4
+from ...cli.grammar import is_ipv4, is_number
 from ...cli.reply import Reply, fail
 from ...devices.linux import DEFAULT, Route
 from .ip import FORMS, IP, IpError, interface_of
@@ -141,7 +141,7 @@ def _route(session, words: list[str]) -> tuple:
                 name = value
             elif word == 'to':
                 network = _network(value)
-            elif not value.isdigit() or int(value) > 0xFFFFFFFF:
+            elif not is_number(value) or int(value) > 0xFFFFFFFF:
                 raise IpError(f'Error: argument "{value}" is wrong: "metric" value is '
                               'invalid\n')
             else:

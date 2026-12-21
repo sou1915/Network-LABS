@@ -27,6 +27,9 @@ TEXTS = {
                      'seuls leurs en-têtes le sont.',
     'no-address': 'aucune adresse pour {target} (le message de FortiOS n’est pas encore '
                   'vérifié).',
+    'dns-name': '« {name} » ne tient pas dans une question DNS (lettres sans accent, 63 '
+                'caractères au plus entre deux points) ; la réponse de FortiOS n’est pas '
+                'encore vérifiée.',
     'ping-source': 'la source choisie est notée, mais le labo envoie encore depuis l’adresse '
                    'de l’interface de sortie.',
 }

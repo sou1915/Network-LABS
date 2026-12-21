@@ -18,6 +18,12 @@ LAB_TEXTS = {
     'dhcp_mask': 'ce labo ne prend pas « {mask} » comme masque ; la réponse du vrai routeur '
                  'n’est pas connue.',
     'hostname': 'ce labo ne résout pas les noms (« {name} ») : tapez une adresse IP.',
+    'dns_name': '« {name} » ne tient pas dans une question DNS (lettres sans accent, 63 '
+                'caractères au plus entre deux points) ; la réponse du vrai routeur n’est '
+                'pas connue.',
+    'dns_word': '« {word} » n’est pas une commande. IOS le prendrait pour un nom de machine, '
+                'mais il ne tient pas dans une question DNS (lettres sans accent, 63 '
+                'caractères au plus entre deux points).',
     'telnet': 'ce labo ne simule pas telnet, qui ouvrirait ici une session vers {name}.',
     'name_servers': 'ce labo ne garde que {most} serveurs de noms ; la réponse du vrai '
                     'routeur n’est pas connue.',

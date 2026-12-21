@@ -8,6 +8,7 @@ from helpers import cable, pc, ping, router_port
 
 from netlabs.lab import Lab
 from netlabs.vendors.fortios.system import FortiosSystem
+from netlabs.vendors.fortios.text import lab_line
 
 INTERFACES = ('config system interface', 'edit port1', 'set ip 203.0.113.2 255.255.255.0',
               'set allowaccess ping https ssh', 'set role wan', 'next', 'edit port2',
@@ -244,6 +245,19 @@ class StatusTest(unittest.TestCase):
                                     r'\d+% packet loss$')
         self.assertRegex(lines[-1], r'^round-trip min/avg/max = [\d.]+/[\d.]+/[\d.]+ ms$')
         self.assertRegex(text, r'64 bytes from 203\.0\.113\.1: icmp_seq=\d ttl=255 time=')
+
+    def test_a_name_dns_cannot_carry(self) -> None:
+        for name in ('شو.com', 'x' * 64 + '.com'):
+            for command in ('ping', 'traceroute'):
+                self.assertEqual(self.fgt.type(f'execute {command} {name}'),
+                                 lab_line('dns-name', name=name))
+
+    def test_a_number_is_made_of_0_to_9(self) -> None:
+        self.fgt.type('config firewall policy')
+        for word in ('²', '٣'):
+            self.fgt.type(f'edit {word}')
+            self.assertNotIn('edit', self.fgt.prompt())
+            self.assertTrue(self.fgt.prompt().endswith('(policy) # '), self.fgt.prompt())
 
     def test_ping_options(self) -> None:
         self.fgt.type('execute ping-options repeat-count 2')

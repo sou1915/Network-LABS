@@ -177,6 +177,10 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   FortiOS, une longue sortie s'arrête à « --More-- » (`ui/pager.py`, avec les
   touches de chacun), la longueur de l'écran venant de la session (`terminal
   length` sur IOS). Les touches Ctrl de chaque CLI sont dans `ui/line_keys.py`.
+- Une erreur que personne n'attendait s'affiche dans une fenêtre
+  (`ui/crash.py`) : Tk ne l'écrirait que dans une console, que
+  `NetworkLABS.pyw` n'a pas. Une erreur qui revient à chaque tick n'est
+  montrée qu'une fois.
 - Le formulaire IOS ne change pas l'équipement lui-même : il tape des commandes
   IOS dans une console à lui et les montre sous « Commandes IOS équivalentes ».
   IOS les vérifie donc comme des lignes tapées.

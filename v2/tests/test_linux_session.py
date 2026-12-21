@@ -9,6 +9,7 @@ from linux_fixtures import Bash, server_lab
 from netlabs.net.packets import ICMP_UNREACHABLE, PROTO_UDP, UNREACHABLE_PORT, Icmp, Udp
 from netlabs.vendors.linux import programs
 from netlabs.vendors.linux.ip import option_of
+from netlabs.vendors.linux.text import lab_line
 
 PASSWORD = 'ubuntu'
 
@@ -70,6 +71,13 @@ class ShellTest(unittest.TestCase):
         self.assertIn('64 bytes from pc2.lab.test (10.2.2.10): icmp_seq=1 ttl=63', text)
         self.assertEqual(self.user.run('tracepath nosuch.lab.test'),
                          'tracepath: nosuch.lab.test: Name or service not known\n')
+
+
+    def test_a_name_dns_cannot_carry(self):
+        for name in ('شو.com', 'é.com', 'x' * 64 + '.com', 'a..b'):
+            for command in ('ping -c 1', 'tracepath'):
+                self.assertEqual(self.user.run(f'{command} {name}'),
+                                 lab_line('dns_name', name=name) + '\n')
 
 
 class OwnPacketTest(unittest.TestCase):

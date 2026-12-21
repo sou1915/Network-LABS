@@ -76,6 +76,19 @@ class WindowsNamesTest(unittest.TestCase):
         self.assertEqual(self.en.type('ping web'), lab_line('single_label', name='web') + '\n')
         self.assertEqual(self.server.asked, [])
 
+    def test_a_name_dns_cannot_carry(self):
+        for name in ('شو.com', 'é.com', 'x' * 64 + '.com', 'a..b'):
+            for command in ('ping', 'tracert', 'nslookup'):
+                self.assertEqual(self.en.type(f'{command} {name}'),
+                                 lab_line('dns_name', name=name) + '\n')
+        self.assertEqual(self.en.type('nslookup شو'), lab_line('dns_name', name='شو') + '\n')
+        self.assertEqual(self.server.asked, [])
+
+    def test_a_number_is_made_of_0_to_9(self):
+        for word in ('²', '٣'):
+            self.assertEqual(self.en.type(f'ping -n {word} 192.168.2.10'),
+                             lab_line('option_number', option='n') + '\n')
+
     def test_a_name_with_no_dot_takes_the_suffix(self):
         self.assertIsNone(asked_name(self.pc1, 'web'))
         self.assertEqual(asked_name(self.pc1, 'web.lab.local.'), 'web.lab.local')

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from ipaddress import IPv4Address
 
+from ...cli.grammar import is_number
 from ...cli.job import OutputJob
 from ...cli.reply import Reply
 from ...engine.events import Hop
@@ -85,7 +86,7 @@ def _flow(flow, words: list[str]) -> Reply:
             return Reply()
         if action == 'start':
             count = words[2] if len(words) > 2 else '100'
-            if not count.isdigit():
+            if not is_number(count):
                 return value_error(count)
             flow.remaining = int(count)
             return Reply()
@@ -209,8 +210,8 @@ def sniff(session, words: list[str]) -> Reply:
     except FilterError as error:
         return lab(TEXTS['sniff-filter'].format(error=error))
     numbers = words[2:4]
-    if any(not word.isdigit() for word in numbers):
-        return parse_error(next(word for word in numbers if not word.isdigit()))
+    if any(not is_number(word) for word in numbers):
+        return parse_error(next(word for word in numbers if not is_number(word)))
     verbose = int(numbers[0]) if numbers else 1
     count = int(numbers[1]) if len(numbers) > 1 else 0
     if not 1 <= verbose <= 6:

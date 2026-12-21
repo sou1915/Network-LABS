@@ -32,6 +32,7 @@ ERRORS = {
     'link-port': 'Câble n° {number} : « {name} » n’a pas de port « {port} ».',
     'bad-ios': '« {name} » : configuration IOS illisible.',
     'bad-fortios': '« {name} » : configuration FortiOS illisible.',
+    'bad-windows': '« {name} » : réglages Windows illisibles.',
     'bad-linux': '« {name} » : réglages Ubuntu illisibles.',
 }
 
@@ -293,6 +294,9 @@ DIALOGS = {
     'delete': 'Supprimer {name} et ses câbles ?',
     'refused': 'Lignes refusées à l’ouverture',
     'error': 'Network LABS',
+    'crash': 'Une erreur inattendue s’est produite dans Network LABS (ce n’est pas une '
+             'réponse de l’équipement). Enregistrez votre projet sous un autre nom.\n\n'
+             'Pour la signaler, copiez ces lignes (Ctrl+C sous Windows) :\n\n{details}',
 }
 
 SIMULATION = {

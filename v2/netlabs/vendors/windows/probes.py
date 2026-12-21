@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from ipaddress import IPv4Address
 
-from ...cli.grammar import is_ipv4
+from ...cli.grammar import is_ipv4, is_number
 from ...cli.job import Lines
 from ...cli.reply import Reply
 from ...devices.apps import Ping, Traceroute
 from ...engine.scheduler import MILLISECOND, SECOND
+from ...net.dns import can_ask
 from ...net.packets import UNREACHABLE_ADMIN
 from . import names
 from .commands import lab
@@ -47,7 +48,7 @@ def _parse(args: list[str], usage: str, flags: tuple[str, ...],
                 options[option] = True
             elif option in valued:
                 low, high = valued[option]
-                if index + 1 == len(args) or not args[index + 1].isdigit():
+                if index + 1 == len(args) or not is_number(args[index + 1]):
                     raise Refused('option_number', option=option)
                 value = int(args[index + 1])
                 if not low <= value <= high:
@@ -127,8 +128,11 @@ def _to_target(session, target: str, out: Lines, begin, not_found: str) -> Reply
     low = target.lower()
     if low in names.LOCAL or low == session.device.hostname.lower():
         return lab('names_local', name=target)
-    if names.asked_name(session.device, target) is None:
+    asked = names.asked_name(session.device, target)
+    if asked is None:
         return lab('single_label', name=target)
+    if not can_ask(asked):
+        return lab('dns_name', name=asked)
 
     def done(name: str | None, address: IPv4Address | None) -> None:
         if address is None:

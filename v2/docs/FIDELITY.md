@@ -85,7 +85,11 @@ même commit que le code.
   labo). `no ip name-server` sans adresse les retire toutes ; `no ip host NOM`
   suffit ; un septième serveur est refusé par une ligne du labo.
 - Un nom appris par DNS est gardé le temps (TTL) de la réponse, puis disparaît de
-  `show hosts` (au lieu d'y rester « EX ») ; son âge est compté en heures.
+  `show hosts` (au lieu d'y rester « EX ») ; son âge est compté en heures. Avec un
+  TTL de 0, il ne sert qu'à la commande en cours (RFC 1035).
+- Un nom qui ne tient pas dans une question DNS (lettres accentuées ou arabes, plus
+  de 63 caractères entre deux points, deux points de suite) : le labo le dit, sur
+  chaque système ; ce que les vrais affichent n'est pas connu.
 - `show hosts` sur IOS XE (sa table est différente) : le labo le dit.
 - Loopbacks : le moment des messages (le labo écrit `%LINK` tout de suite et
   `%LINEPROTO` une seconde après, comme pour un port) ; `no interface loopback 0`

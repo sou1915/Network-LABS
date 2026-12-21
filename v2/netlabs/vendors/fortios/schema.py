@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from typing import Any
 
+from ...cli.grammar import is_number
+
 
 @dataclass(frozen=True)
 class Field:
@@ -198,7 +200,7 @@ def parse(spec: Field, words: list[str], known=None):
                 raise BadValue(word, missing=True)
         return tuple(dict.fromkeys(words))
     if kind == 'integer':
-        if len(words) != 1 or not words[0].isdigit():
+        if len(words) != 1 or not is_number(words[0]):
             raise BadValue(words[0])
         number = int(words[0])
         if not spec.low <= number <= spec.high:
@@ -240,7 +242,7 @@ def _with_mask(words: list[str], network: bool):
 def _range(word: str) -> tuple[int, int]:
     low, _, high = word.partition('-')
     high = high.partition(':')[0]  # a source range after ':' is not simulated
-    if not low.isdigit() or (high and not high.isdigit()):
+    if not is_number(low) or (high and not is_number(high)):
         raise BadValue(word)
     first, last = int(low), int(high or low)
     if not 0 <= first <= last <= 65535:

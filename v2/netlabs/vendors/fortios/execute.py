@@ -15,12 +15,13 @@ from __future__ import annotations
 
 from ipaddress import IPv4Address
 
+from ...cli.grammar import is_number
 from ...cli.job import OutputJob
 from ...cli.reply import Reply
 from ...devices.apps import Ping, Traceroute
 from ...devices.resolver import Lookup
 from ...engine.scheduler import MILLISECOND, SECOND
-from ...net.dns import A, NO_ERROR
+from ...net.dns import A, NO_ERROR, can_ask
 from .commands import lab
 from .text import TEXTS, lab_line
 from .words import expand, parse_error, value_error
@@ -58,6 +59,9 @@ def _resolve(session, name: str, job: OutputJob, done) -> None:
         return
     except ValueError:
         pass
+    if not can_ask(name):
+        job.finish(lab_line('dns-name', name=name))
+        return
     device = session.device
     settings = session.cmdb.singles['system dns'].values
     timeout = settings.get('timeout', 5) * SECOND
@@ -170,7 +174,7 @@ def _options(options, words: list[str]) -> Reply:
     limits = {'data-size': (0, 65507), 'interval': (1, 2147483647),
               'repeat-count': (1, 2147483647), 'timeout': (0, 2147483647), 'ttl': (1, 255)}
     low, high = limits[name]
-    if not value.isdigit() or not low <= int(value) <= high:
+    if not is_number(value) or not low <= int(value) <= high:
         return value_error(value)
     setattr(options, name.replace('-', '_'), int(value))
     return Reply()

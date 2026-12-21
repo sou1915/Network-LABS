@@ -23,12 +23,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f'Network LABS : {error}', file=sys.stderr)
         return 1
     from .ui.app import App
+    from .ui.crash import watch
+    watch(root)
     app = App(root)
     width, height = app.look.px(1280), app.look.px(800)
     screen_width, screen_height = root.winfo_screenwidth(), root.winfo_screenheight()
     root.geometry(f'{min(width, screen_width - 40)}x{min(height, screen_height - 80)}+20+20')
     if argv:
-        app.open(argv[0])
+        root.after_idle(app.open, argv[0])
     root.mainloop()
     return 0
 

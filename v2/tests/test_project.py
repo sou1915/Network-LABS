@@ -232,6 +232,14 @@ class BrokenFileTest(unittest.TestCase):
         data = self.valid()
         data['devices'][0]['windows']['address'] = '192.168.1.0/24'
         self.assertEqual(self.error(data).code, 'bad-pc-address')
+        for name in ('', ' '):
+            data = self.valid()
+            data['devices'][2]['name'] = name
+            self.assertEqual(self.error(data).data, {'number': 3, 'field': 'name'})
+        for windows in (True, 1, 'fr', ['fr']):
+            data = self.valid()
+            data['devices'][0]['windows'] = windows
+            self.assertEqual(self.error(data).code, 'bad-windows')
         data = self.valid()
         data['devices'][0]['macs'] = data['devices'][1]['macs']
         self.assertEqual(self.error(data).code, 'mac-taken')

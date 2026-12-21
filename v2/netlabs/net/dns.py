@@ -141,6 +141,14 @@ def reversed_address(name: str) -> IPv4Address | None:
     return IPv4Address('.'.join(reversed(labels[:4])))
 
 
+def can_ask(name: str) -> bool:
+    """Whether a question can carry NAME as it was typed: ASCII, 1 to 63 characters between
+    two dots, 253 in all (RFC 1035, 2.3.4). The root is `.`."""
+    labels = name.removesuffix('.').split('.')
+    return name == '.' or (name.isascii() and name.isprintable() and len(name) <= 253
+                           and all(1 <= len(label) <= 63 for label in labels))
+
+
 def query(ident: int, name: str, kind: int = A) -> Dns:
     """A question as a stub resolver asks it: recursion desired."""
     return Dns(ident, RECURSION_DESIRED, (Question(name, kind),))

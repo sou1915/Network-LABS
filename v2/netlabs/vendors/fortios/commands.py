@@ -3,6 +3,7 @@ diagnose."""
 
 from __future__ import annotations
 
+from ...cli.grammar import is_number
 from ...cli.reply import Reply, fail
 from .schema import TABLES
 from .show import everything, table_lines
@@ -43,7 +44,7 @@ def show(session, words: list[str]) -> Reply:
     if rest:
         if table.single:
             return parse_error(rest[0])
-        key = int(rest[0]) if table.numbered and rest[0].isdigit() else rest[0]
+        key = int(rest[0]) if table.numbered and is_number(rest[0]) else rest[0]
         if key not in cmdb.tables[table.path]:
             return value_error(rest[0], missing=True)
     return Reply('\n'.join(table_lines(cmdb, table, key, full)))

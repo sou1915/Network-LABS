@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from ...cli.grammar import is_number
+
 
 def parse_vlans(text: str, low: int = 1, high: int = 4094) -> list[int] | None:
     """The VLANs TEXT names, in order; None when IOS would refuse it."""
     found: set[int] = set()
     for part in text.split(','):
         first, dash, last = part.partition('-')
-        if not first.isdigit() or (dash and not last.isdigit()):
+        if not is_number(first) or (dash and not is_number(last)):
             return None
         start = int(first)
         end = int(last) if dash else start

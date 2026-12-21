@@ -108,7 +108,7 @@ class Router(Device):
 
     def add_subinterface(self, name: str) -> Subinterface:
         parent, _, number = name.partition('.')
-        if parent not in self.ports or not number.isdigit():
+        if parent not in self.ports or not (number.isascii() and number.isdigit()):
             raise KeyError(name)
         if name not in self.subinterfaces:
             sub = Subinterface(self, self.ports[parent], name)

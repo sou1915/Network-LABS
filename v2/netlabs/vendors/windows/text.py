@@ -222,6 +222,9 @@ LAB_TEXTS = {
     'single_label': 'pour un nom sans point (« {name} ») et sans suffixe DNS, Windows '
                     'utiliserait LLMNR et NetBIOS, que ce labo ne simule pas : tapez un nom '
                     'complet (exemple.com) ou une adresse IPv4.',
+    'dns_name': '« {name} » ne tient pas dans une question DNS (lettres sans accent, 63 '
+                'caractères au plus entre deux points) ; ce que Windows affiche ici n’est '
+                'pas encore vérifié.',
     'not_ipv4': '« {word} » n’est pas une adresse IPv4 (A.B.C.D, de 0 à 255).',
     'option_number': 'l’option -{option} attend un nombre.',
     'option_range': 'l’option -{option} va de {low} à {high}.',
