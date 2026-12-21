@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import faulthandler
 import importlib.util
 import io
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +16,8 @@ from unittest import mock
 if importlib.util.find_spec('tkinter') is None:
     raise unittest.SkipTest('this Python has no tkinter')
 
+import tkinter
+
 from helpers import tk_root
 
 from netlabs import __main__ as program
@@ -21,6 +25,7 @@ from netlabs.ui import crash
 from netlabs.ui.text import APP, ERRORS
 
 SAMPLES = Path(__file__).resolve().parent.parent / 'labs'
+LIMIT = 20_000  # ms: the program ends by then, whatever happens
 
 
 def broken() -> None:
@@ -80,12 +85,23 @@ class ProgramTest(unittest.TestCase):
         path.write_text(json.dumps(data), encoding='utf-8')
         tk_root().destroy()  # skipped without a screen
         opened = []
+        mainloop = tkinter.Misc.mainloop
 
         def loop(root, n=0) -> None:
-            root.update()
+            """The real event loop: update() would not return where a tick takes over 20 ms."""
+            root.after(LIMIT, root.destroy)
+            mainloop(root, n)
+
+        def told(title, text, parent) -> None:
+            parent.after(50, look, parent)
+
+        def look(root) -> None:
             opened.append(bool(root.winfo_exists()))
             root.destroy()
-        with (mock.patch('tkinter.messagebox.showerror') as shown,
+        # stuck where no timer runs: say where, instead of holding the whole run
+        faulthandler.dump_traceback_later(3 * LIMIT // 1000, exit=True, file=sys.__stderr__)
+        self.addCleanup(faulthandler.cancel_dump_traceback_later)
+        with (mock.patch('tkinter.messagebox.showerror', side_effect=told) as shown,
                 mock.patch('tkinter.Misc.mainloop', loop)):
             self.assertEqual(program.main([str(path)]), 0)
         self.assertEqual(opened, [True])
