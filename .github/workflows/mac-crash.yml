@@ -1,0 +1,42 @@
+# Temporary: finds the crash of Tk seen once on macOS with Python 3.10. Removed once found.
+name: Tk on macOS
+on:
+  push:
+    branches: [claude/wonderful-dijkstra-xfgi5q]
+    paths: ['.github/workflows/mac-crash.yml', 'v2/tests/test_ui*', 'v2/netlabs/ui/**']
+permissions:
+  contents: read
+jobs:
+  repeat:
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ['test_ui*.py', 'test_ui_crash.py']
+        python: ['3.10', '3.13']
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: v2
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONFAULTHANDLER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The same tests for six minutes
+        shell: bash
+        run: |
+          end=$((SECONDS + 360)); runs=0; bad=0
+          while [ $SECONDS -lt $end ] && [ $bad -lt 5 ]; do
+            runs=$((runs + 1))
+            python -m unittest discover -s tests -p '${{ matrix.tests }}' -v > log.txt 2>&1 || {
+              bad=$((bad + 1)); echo "=== run $runs"; tail -60 log.txt; }
+          done
+          echo "$bad bad runs in $runs"
+          [ $bad -eq 0 ]
+      - name: Where macOS says it crashed
+        if: failure()
+        run: python tools/mac_crash.py 60

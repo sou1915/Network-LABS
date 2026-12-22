@@ -26,6 +26,7 @@ jobs:
         working-directory: v2
     env:
       PYTHONIOENCODING: utf-8  # French text in failure messages, on a Windows runner too
+      PYTHONFAULTHANDLER: '1'  # a crash of Python says in which test
       SCREEN: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a' || '' }}
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +42,9 @@ jobs:
       - name: Tests
         shell: bash
         run: $SCREEN python -m unittest discover -s tests -v
+      - name: Where macOS says it crashed
+        if: failure() && runner.os == 'macOS'
+        run: python tools/mac_crash.py 30
       - name: The lab's frames against the real Linux kernel (TAP, as root)
         if: runner.os == 'Linux'
         env:
