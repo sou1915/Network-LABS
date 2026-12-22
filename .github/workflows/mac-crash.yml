@@ -3,7 +3,7 @@ name: Tk on macOS
 on:
   push:
     branches: [claude/wonderful-dijkstra-xfgi5q]
-    paths: ['.github/workflows/mac-crash.yml', 'v2/tests/test_ui*', 'v2/netlabs/ui/**']
+    paths: ['.github/workflows/mac-crash.yml', 'v2/tests/**', 'v2/netlabs/ui/**']
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: ['test_ui*.py', 'test_ui_crash.py']
         python: ['3.10', '3.13']
     runs-on: macos-latest
     timeout-minutes: 15
@@ -26,13 +25,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: The menu test fails without the fix
+        shell: bash
+        run: |
+          cp tests/helpers.py helpers.bak
+          sed -i '' 's/FIRST_TK.append(root.tk)/pass/' tests/helpers.py
+          ! cmp -s tests/helpers.py helpers.bak
+          for n in 1 2 3; do
+            python -m unittest discover -s tests -p test_ui_crash.py -k Menu > log.txt 2>&1 && echo "run $n: passes" || { echo "run $n: fails"; tail -40 log.txt; }
+          done
+          mv helpers.bak tests/helpers.py
+      - name: The menu test passes with it
+        shell: bash
+        run: for n in 1 2 3 4 5; do python -m unittest discover -s tests -p test_ui_crash.py -k Menu; done
       - name: The same tests for six minutes
         shell: bash
         run: |
           end=$((SECONDS + 360)); runs=0; bad=0
           while [ $SECONDS -lt $end ] && [ $bad -lt 5 ]; do
             runs=$((runs + 1))
-            python -m unittest discover -s tests -p '${{ matrix.tests }}' -v > log.txt 2>&1 || {
+            python -m unittest discover -s tests -p 'test_ui*.py' -v > log.txt 2>&1 || {
               bad=$((bad + 1)); echo "=== run $runs"; tail -60 log.txt; }
           done
           echo "$bad bad runs in $runs"

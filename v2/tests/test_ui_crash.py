@@ -7,6 +7,7 @@ import faulthandler
 import importlib.util
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -71,6 +72,48 @@ class CrashTest(unittest.TestCase):
             self.root.after(0, broken)
             self.root.update()
         self.assertEqual(shown.call_count, 1)
+
+
+# many windows one after the other, and macOS looking at the application's menu each time
+MENUS = """
+import ctypes
+import ctypes.util
+
+from helpers import tk_root
+
+objc = ctypes.CDLL(ctypes.util.find_library('objc'))
+objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
+
+
+def send(target, message, *numbers):
+    kind = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                            *[ctypes.c_long] * len(numbers))
+    name = ctypes.c_void_p(objc.sel_registerName(message.encode()))
+    answer = kind(('objc_msgSend', objc))(ctypes.c_void_p(target), name, *numbers)
+    assert answer or message == 'update', message
+    return answer
+
+
+for _ in range(30):
+    root = tk_root()
+    root.update()
+    bar = send(send(objc.objc_getClass(b'NSApplication'), 'sharedApplication'), 'mainMenu')
+    send(send(send(bar, 'itemAtIndex:', 0), 'submenu'), 'update')
+    root.destroy()
+    del root
+print('done')
+"""
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'the menus of macOS')
+class MacMenuTest(unittest.TestCase):
+    def test_the_menus_outlive_the_first_window(self):
+        """In a process of its own: what it looks for is a crash of Python."""
+        tk_root().destroy()  # skipped without a screen
+        done = subprocess.run([sys.executable, '-X', 'faulthandler', '-c', MENUS],
+                              cwd=Path(__file__).parent, capture_output=True, text=True,
+                              timeout=60)
+        self.assertEqual((done.returncode, done.stdout), (0, 'done\n'), done.stderr)
 
 
 class ProgramTest(unittest.TestCase):
