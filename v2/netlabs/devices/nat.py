@@ -18,10 +18,14 @@ from ipaddress import IPv4Address, IPv4Network
 from typing import Iterator
 
 from ..engine.scheduler import SECOND
-from ..net.packets import PROTO_ICMP, PROTO_UDP, Icmp, Ipv4, Udp
+from ..net.packets import (IP_MORE_FRAGMENTS, PROTO_ICMP, PROTO_TCP, PROTO_UDP, TCP_ACK, TCP_FIN,
+                           TCP_RST, TCP_SYN, Icmp, Ipv4, Raw, Tcp, Udp, tcp_flags,
+                           transport_ports)
 
 INSIDE, OUTSIDE = 'inside', 'outside'
-TIMEOUTS = {PROTO_ICMP: 60 * SECOND, PROTO_UDP: 300 * SECOND}  # IOS's icmp- and udp-timeout
+# IOS's icmp-, udp- and tcp-timeout
+TIMEOUTS = {PROTO_ICMP: 60 * SECOND, PROTO_UDP: 300 * SECOND, PROTO_TCP: 24 * 3600 * SECOND}
+TCP_SHORT = 60 * SECOND  # finrst-timeout and syn-timeout: a flow that opens or closes
 TIMEOUT = 24 * 3600 * SECOND  # a simple dynamic entry: IOS's `timeout`, 24 hours
 PORT_GROUPS = ((0, 511), (512, 1023), (1024, 65535))  # PAT keeps a new port in its group
 FAILED = object()  # a rule takes the packet but has no address for it: the packet is dropped
@@ -62,13 +66,14 @@ class StaticRule:
 class Translation:
     inside_local: IPv4Address
     inside_global: IPv4Address
-    proto: int | None = None  # PROTO_ICMP or PROTO_UDP; None: a simple entry
+    proto: int | None = None  # PROTO_ICMP, _UDP or _TCP; None: a simple entry
     local_port: int = 0
     global_port: int = 0
     outside: IPv4Address | None = None
     outside_port: int = 0
     rule: DynamicRule | StaticRule | None = None  # the rule that made it
     expires: int | None = None  # None: never (a static rule's own entry)
+    closing: bool = False  # a TCP flow where a FIN or an RST went by
 
 
 class Nat:
@@ -169,7 +174,7 @@ class Nat:
                 return None
             if entry is None:
                 return packet  # no rule for this host: forwarded as it is
-        self._used(entry)
+        self._used(entry, packet)
         self.router.note('nat.out', local=packet.src, translated=entry.inside_global)
         moved = replace(packet, src=entry.inside_global)
         return _set_port(moved, True, entry.global_port) if entry.proto is not None else moved
@@ -188,7 +193,7 @@ class Nat:
             if simple is None:
                 return packet
             entry = self._extend(simple, packet, inside_is_source=False)
-        self._used(entry)
+        self._used(entry, packet)
         self.router.note('nat.in', translated=packet.dst, local=entry.inside_local)
         moved = replace(packet, dst=entry.inside_local)
         return _set_port(moved, False, entry.local_port) if entry.proto is not None else moved
@@ -298,12 +303,12 @@ class Nat:
         self.table.append(entry)
         return entry
 
-    def _used(self, entry: Translation) -> None:
+    def _used(self, entry: Translation, packet: Ipv4) -> None:
         """A packet went through ENTRY: its time starts again, and its address's."""
         if entry.expires is None:
             return
         if entry.proto is not None:
-            entry.expires = self.now + TIMEOUTS.get(entry.proto, TIMEOUT)
+            entry.expires = self.now + _lifetime(entry, packet)
         simple = self._simple(entry.inside_local, entry.inside_global)
         if simple is not None and simple.expires is not None:
             simple.expires = self.now + TIMEOUT
@@ -348,12 +353,32 @@ class Nat:
                        payload=replace(packet.payload, quoted=inner))
 
 
+def _lifetime(entry: Translation, packet: Ipv4) -> int:
+    """How long ENTRY stays after PACKET. A TCP flow: a minute while it opens (a SYN alone) or
+    once it closes (a FIN or an RST), a day in between."""
+    if entry.proto == PROTO_TCP:
+        flags = tcp_flags(packet)
+        opening = flags & (TCP_SYN | TCP_ACK) == TCP_SYN
+        entry.closing = not opening and (entry.closing or bool(flags & (TCP_FIN | TCP_RST)))
+        if opening or entry.closing:
+            return TCP_SHORT
+    return TIMEOUTS.get(entry.proto, TIMEOUT)
+
+
+def _unread_tcp(packet: Ipv4) -> bool:
+    """Whether PACKET is a TCP segment kept as bytes, its ports among them: the one an ICMP
+    error quotes, or one whose checksum is wrong."""
+    return (packet.proto == PROTO_TCP and isinstance(packet.payload, Raw)
+            and not packet.flags & IP_MORE_FRAGMENTS and transport_ports(packet) is not None)
+
+
 def _ports(packet: Ipv4, inside_is_source: bool) -> tuple[int, int] | None:
-    """(the inside host's port, the outside host's port): a UDP datagram's ports, or an ICMP
-    echo's identifier on both sides; None for any other packet."""
+    """(the inside host's port, the outside host's port): a UDP datagram's or a TCP segment's
+    ports, or an ICMP echo's identifier on both sides; None for any other packet."""
     body = packet.payload
-    if isinstance(body, Udp):
-        return (body.sport, body.dport) if inside_is_source else (body.dport, body.sport)
+    if isinstance(body, (Udp, Tcp)) or _unread_tcp(packet):
+        sport, dport = transport_ports(packet)
+        return (sport, dport) if inside_is_source else (dport, sport)
     if isinstance(body, Icmp) and not body.is_error:
         return body.ident, body.ident
     return None
@@ -362,8 +387,12 @@ def _ports(packet: Ipv4, inside_is_source: bool) -> tuple[int, int] | None:
 def _set_port(packet: Ipv4, inside_is_source: bool, port: int) -> Ipv4:
     """PACKET with the inside host's port (or the ICMP identifier) set to PORT."""
     body = packet.payload
-    if isinstance(body, Udp):
+    if isinstance(body, (Udp, Tcp)):
         changed = replace(body, sport=port) if inside_is_source else replace(body, dport=port)
+    elif _unread_tcp(packet):
+        at = 0 if inside_is_source else 2
+        changed = replace(body, data=body.data[:at] + port.to_bytes(2, 'big')
+                          + body.data[at + 2:])
     elif isinstance(body, Icmp) and not body.is_error:
         changed = replace(body, ident=port)
     else:

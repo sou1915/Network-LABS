@@ -8,7 +8,8 @@ from ipaddress import IPv4Address, IPv4Network
 
 from ...net.packets import (
     ARP_REQUEST, ETHERTYPE_ARP, ETHERTYPE_IPV4, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST,
-    ICMP_TIME_EXCEEDED, ICMP_UNREACHABLE, PROTO_ICMP, PROTO_TCP, PROTO_UDP, Arp, Icmp, Ipv4, Udp,
+    ICMP_TIME_EXCEEDED, ICMP_UNREACHABLE, PROTO_ICMP, PROTO_TCP, PROTO_UDP, TCP_ACK, TCP_FIN,
+    TCP_PSH, TCP_RST, TCP_SYN, Arp, Icmp, Ipv4, Tcp, Udp, transport_ports,
 )
 
 PROTOCOLS = {'icmp': PROTO_ICMP, 'udp': PROTO_UDP, 'tcp': PROTO_TCP}
@@ -112,11 +113,10 @@ def _test(node, frame) -> bool:
         wanted = (lambda ip: ip == node[2]) if kind == 'host' else (lambda ip: ip in node[2])
         sides = {'src': [src], 'dst': [dst], 'any': [src, dst]}[side]
         return any(ip is not None and wanted(ip) for ip in sides)
-    udp = body.payload if isinstance(body, Ipv4) else None
-    if not isinstance(udp, Udp):
+    ports = transport_ports(body) if isinstance(body, Ipv4) else None
+    if ports is None:
         return False
-    ports = {'src': [udp.sport], 'dst': [udp.dport], 'any': [udp.sport, udp.dport]}[side]
-    return node[2] in ports
+    return node[2] in {'src': ports[:1], 'dst': ports[1:], 'any': ports}[side]
 
 
 def summary(frame) -> str | None:
@@ -133,7 +133,20 @@ def summary(frame) -> str | None:
         return f'{body.src} -> {body.dst}: icmp: {_icmp(inner)}'
     if isinstance(inner, Udp):
         return f'{body.src}.{inner.sport} -> {body.dst}.{inner.dport}: udp {inner.data}'
+    if isinstance(inner, Tcp):
+        return f'{body.src}.{inner.sport} -> {body.dst}.{inner.dport}: {_tcp(inner)}'
     return f'{body.src} -> {body.dst}: ip-proto-{body.proto}'
+
+
+def _tcp(tcp: Tcp) -> str:
+    """syn 761714898, syn 3291168205 ack 2057246591, psh 2057246591 ack 3291168206, ack 7: a
+    segment that only acknowledges shows no sequence number."""
+    words = [f'{name} {tcp.seq}' for flag, name in
+             ((TCP_SYN, 'syn'), (TCP_FIN, 'fin'), (TCP_RST, 'rst'), (TCP_PSH, 'psh'))
+             if tcp.flags & flag][:1]
+    if tcp.flags & TCP_ACK:
+        words.append(f'ack {tcp.ack}')
+    return ' '.join(words)
 
 
 def _icmp(icmp: Icmp) -> str:

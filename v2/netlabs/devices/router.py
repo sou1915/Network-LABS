@@ -18,6 +18,8 @@ from .ipstack import Interface, IpStack
 from .nat import Nat
 from .ospf import OspfManager
 from .profiles import IOS_ROUTER
+from .tcp import TcpStack
+from .tcp_profiles import IOS_SERVICES
 
 
 class Subinterface:
@@ -67,6 +69,7 @@ class Router(Device):
     def __init__(self, fabric, name: str, model: Model, macs: MacPool) -> None:
         super().__init__(fabric, name, model, macs)
         self.stack = IpStack(self, IOS_ROUTER)
+        self.tcp = TcpStack(self.stack, IOS_SERVICES)
         self.subinterfaces: dict[str, Subinterface] = {}
         self.loopbacks: dict[str, Loopback] = {}
         self.bridging = Bridging(self) if model.xe else None
@@ -153,6 +156,7 @@ class Router(Device):
         """As the router boots: no subinterface, address or route. With no configuration to
         read (SHUT), its ports stay shut down."""
         self.ospf.reset()
+        self.tcp.reset()
         for name in list(self.subinterfaces):
             self.remove_subinterface(name)
         for name in list(self.loopbacks):
@@ -172,7 +176,7 @@ class Router(Device):
         self.hostname = self.model.hostname
 
     def retire(self) -> None:
-        """The router leaves the lab: its timers stop."""
+        super().retire()
         self.ospf.reset()
 
     def receive(self, frame, port: Port) -> None:

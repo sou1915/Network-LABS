@@ -32,7 +32,7 @@ NAME = f'nltap{os.getpid() % 100000}'
 REQUIRED = os.environ.get('NETLABS_KERNEL_TESTS') == 'required'
 
 
-def _usable() -> bool:
+def usable() -> bool:
     if not sys.platform.startswith('linux') or os.geteuid() != 0:
         return False
     return os.path.exists('/dev/net/tun')
@@ -100,8 +100,9 @@ class Tap:
             return False
 
 
-@unittest.skipUnless(_usable() or REQUIRED, 'needs Linux, root and /dev/net/tun')
-class KernelTest(unittest.TestCase):
+class KernelBench(unittest.TestCase):
+    """A lab whose cable to LINUX goes to the kernel."""
+
     def setUp(self):
         self.lab = Lab()
         self.outside = pc(self.lab, 'LINUX', '198.18.77.250/24')  # stands for the kernel
@@ -114,6 +115,9 @@ class KernelTest(unittest.TestCase):
         self.lab.run(0.2)
         return tap
 
+
+@unittest.skipUnless(usable() or REQUIRED, 'needs Linux, root and /dev/net/tun')
+class KernelTest(KernelBench):
     def test_the_kernel_answers_the_pc(self):
         pc(self.lab, 'PC1', '198.18.77.10/24')
         tap = self.plug('PC1', 'Ethernet')

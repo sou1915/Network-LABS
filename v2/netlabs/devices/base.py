@@ -5,12 +5,14 @@ from __future__ import annotations
 from ..engine.port import Port
 from ..net.mac import Mac, MacPool
 from .catalogue import Model
+from .tcp import TcpStack
 
 
 class Device:
     """A device in a lab. Subclasses decide what to do with each frame a port receives."""
 
     kind = 'device'
+    tcp: TcpStack  # each device makes its own, on its IPv4 stack
 
     def __init__(self, fabric, name: str, model: Model, macs: MacPool) -> None:
         self.fabric = fabric
@@ -37,6 +39,10 @@ class Device:
 
     def receive(self, frame, port: Port) -> None:
         raise NotImplementedError
+
+    def retire(self) -> None:
+        """The device leaves the lab: its timers stop."""
+        self.tcp.reset()
 
     def port_changed(self, port: Port) -> None:
         """A port's line went up or down."""

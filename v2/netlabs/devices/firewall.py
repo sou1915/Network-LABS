@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Network
 
-from ..net.packets import PROTO_ICMP, PROTO_TCP, PROTO_UDP, Icmp, Ipv4, Udp
+from ..net.packets import PROTO_ICMP, PROTO_TCP, PROTO_UDP, Icmp, Ipv4, transport_ports
 
 ANY = 'any'  # an interface name that matches every interface
 IMPLICIT_DENY = 0  # the policy number the implicit deny shows as
@@ -69,11 +69,9 @@ class Service:
             if self.icmptype is not None and body.type != self.icmptype:
                 return False
             return self.icmpcode is None or body.code == self.icmpcode
-        if packet.proto == PROTO_UDP and isinstance(body, Udp):
-            return any(low <= body.dport <= high for low, high in self.udp)
-        if packet.proto == PROTO_TCP:
-            return False  # the lab carries no TCP yet
-        return False
+        ports = transport_ports(packet)
+        ranges = {PROTO_TCP: self.tcp, PROTO_UDP: self.udp}.get(packet.proto, [])
+        return ports is not None and any(low <= ports[1] <= high for low, high in ranges)
 
 
 @dataclass

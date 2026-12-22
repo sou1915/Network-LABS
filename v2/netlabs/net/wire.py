@@ -3,7 +3,7 @@
 `encode(frame)` gives the bytes a network card puts on the cable, without the FCS: every
 length and checksum computed, and zeros up to 60 bytes when the frame is shorter, as a card
 pads it. `decode(data)` gives the frame those bytes are. Nothing is lost on the way: what the
-lab does not read (TCP, IPv6, a fragment, a wrong checksum, a header it cannot take apart)
+lab does not read (IPv6, a fragment, a wrong checksum, a header it cannot take apart)
 stays Raw bytes, so encoding a decoded frame gives back the same bytes, padded to 60.
 
 Where the lab knows only a size (the data of a UDP probe, of an echo sent without a known
@@ -15,7 +15,7 @@ from __future__ import annotations
 import struct
 from ipaddress import IPv4Address
 
-from . import wire_dhcp, wire_dns, wire_ospf
+from . import wire_dhcp, wire_dns, wire_ospf, wire_tcp
 from .dhcp import Dhcp
 from .dns import DNS_PORT, Dns
 from .mac import Mac
@@ -23,8 +23,8 @@ from .ospf import PROTO_OSPF, Ospf
 from .ospf import internet_checksum as checksum
 from .packets import (ARP_REPLY, ARP_REQUEST, ETHERTYPE_ARP, ETHERTYPE_IPV4, ETHERTYPE_VLAN,
                       ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST, ICMP_TIME_EXCEEDED, ICMP_UNREACHABLE,
-                      IP_MORE_FRAGMENTS, LARGEST_LENGTH, PROTO_ICMP, PROTO_UDP, VXLAN_PORT, Arp,
-                      Frame, Icmp, Ipv4, Raw, Udp, Vxlan)
+                      IP_MORE_FRAGMENTS, LARGEST_LENGTH, PROTO_ICMP, PROTO_TCP, PROTO_UDP,
+                      VXLAN_PORT, Arp, Frame, Icmp, Ipv4, Raw, Tcp, Udp, Vxlan)
 
 SHORTEST = 60  # an Ethernet frame without its FCS, once padded
 VXLAN_FLAGS = 0x08  # I: the VNI is valid (RFC 7348, 5)
@@ -81,6 +81,8 @@ def _transport(packet: Ipv4) -> bytes:
         return _icmp(body)
     if isinstance(body, Ospf):
         return wire_ospf.encode(body)
+    if isinstance(body, Tcp):
+        return wire_tcp.encode(body, packet.src, packet.dst)
     return _udp(body, packet.src, packet.dst)
 
 
@@ -120,6 +122,15 @@ def _quotation(icmp: Icmp) -> bytes:
         (value,) = struct.unpack_from('!H', head, 2)
         head[2:4] = struct.pack('!H', _adjusted(value, old, new))
         head[4:8] = new
+    elif isinstance(after.payload, Raw) and after.proto == PROTO_TCP:
+        old = before.src.packed + before.dst.packed + quote[start:start + 4]
+        new = after.src.packed + after.dst.packed + after.payload.data[:4]
+        head[:4] = new[8:]
+        checked = start + wire_tcp.CHECKSUM  # far enough that a short quote stops before it
+        if len(quote) >= checked + 2:
+            (value,) = struct.unpack_from('!H', quote, checked)
+            quote = (quote[:checked] + struct.pack('!H', _adjusted(value, old, new))
+                     + quote[checked + 2:])
     return _ip_header(after) + bytes(head) + quote[start + 8:]
 
 
@@ -249,6 +260,8 @@ def _transport_in(proto: int, body: bytes, src: IPv4Address, dst: IPv4Address):
         message = _icmp_in(body)
     elif proto == PROTO_UDP:
         message = _udp_in(body, src, dst)
+    elif proto == PROTO_TCP:
+        message = wire_tcp.decode(body, src, dst)
     elif proto == PROTO_OSPF:
         message = wire_ospf.decode(body)
     return Raw(body) if message is None else message
@@ -268,7 +281,7 @@ def _icmp_in(body: bytes) -> Icmp | None:
 
 def _quoted(quote: bytes) -> Ipv4 | None:
     """The packet an ICMP error quotes: its header and what the quote shows of its payload
-    (the ports of a datagram, the identifier of an echo)."""
+    (the ports of a datagram, the identifier of an echo; a TCP segment's bytes stay Raw)."""
     header = _ip_fields(quote)
     if header is None:
         return None

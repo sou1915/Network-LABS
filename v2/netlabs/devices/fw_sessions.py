@@ -3,21 +3,25 @@
 The first packet of a flow is checked against the policies (firewall.py). An accepted packet
 opens a session; the packets after it, in both directions, follow the session without
 another check, so replies need no policy of their own. A refused packet is dropped without
-a word (no ICMP error). With `nat enable`, the source becomes the address of the outgoing
-interface, and the replies are translated back.
+a word (no ICMP error), and so is a TCP segment that belongs to no session and is not a SYN
+(`tcp-session-without-syn` is disabled by default). With `nat enable`, the source becomes the
+address of the outgoing interface, and the replies are translated back.
 
-Traffic to the FortiGate's own addresses: an echo request is answered only when the
-interface it is sent to allows ping (`set allowaccess ping`) and it came in by that interface.
+Traffic to the FortiGate's own addresses: an echo request or a new TCP connection gets through
+only when the interface it is sent to allows it (`set allowaccess ping ssh`) and it came in by
+that interface.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address
 from typing import Callable
 
 from ..engine.scheduler import SECOND
-from ..net.packets import ICMP_ECHO_REQUEST, PROTO_ICMP, PROTO_UDP, Icmp, Ipv4
+from ..net.packets import (ICMP_ECHO_REQUEST, PROTO_ICMP, PROTO_TCP, PROTO_UDP, Icmp, Ipv4, Tcp,
+                           transport_ports)
+from . import fw_tcp
 from .firewall import IMPLICIT_DENY, Objects
 from .nat import _ports, _set_port
 
@@ -46,6 +50,7 @@ class Session:
     nat_port: int = 0
     gateway: IPv4Address | None = None
     packets: tuple[int, int] = (0, 0)  # original direction, reply direction
+    tcp: fw_tcp.Track = field(default_factory=fw_tcp.Track)  # a TCP session's state
 
     @property
     def original(self) -> Key:
@@ -152,12 +157,19 @@ class Firewall:
 
     def _local_in(self, packet: Ipv4, interface, own) -> Ipv4 | None:
         body = packet.payload
-        if not isinstance(body, Icmp) or body.type != ICMP_ECHO_REQUEST:
+        if packet.proto == PROTO_TCP:
+            if isinstance(body, Tcp) and self.device.tcp.knows(packet):
+                return packet  # a connection of the FortiGate's own
+            _, port = transport_ports(packet) or (0, 0)
+            service = fw_tcp.SERVICES.get(port, '') if fw_tcp.opens(packet) else ''
+        elif isinstance(body, Icmp) and body.type == ICMP_ECHO_REQUEST:
+            port, service = None, 'ping'
+        else:
             return packet  # replies to the FortiGate's own pings, DNS answers...
-        if own is interface and 'ping' in self.allowaccess.get(own.name, ()):
+        if own is interface and service and service in self.allowaccess.get(own.name, ()):
             return packet
         self.device.note('fw.local-deny', interface=interface.name, dst=packet.dst,
-                         owner=own.name)
+                         owner=own.name, service=service, port=port)
         return None
 
     def _error_in(self, packet: Ipv4) -> Ipv4:
@@ -185,17 +197,22 @@ class Firewall:
             return self._original(packet, session, say)
         session = self._find(flow, 'returning')
         if session is not None:
-            self._used(session, 1)
+            self._used(session, 1, packet)
             return packet
         return self._new(packet, inbound.name, outbound.name, say)
 
     def _original(self, packet: Ipv4, session: Session, say: Say | None) -> Ipv4:
-        self._used(session, 0)
+        self._used(session, 0, packet)
         if say is not None:
             say(f'Find an existing session, id-{session.serial:08x}, original direction')
         return self._translate(packet, session, say)
 
     def _new(self, packet: Ipv4, inbound: str, outbound: str, say: Say | None) -> Ipv4 | None:
+        if not fw_tcp.opens(packet):
+            if say is not None:
+                say('no session matched')
+            self.device.note('fw.no-session', src=packet.src, dst=packet.dst)
+            return None
         route = self.stack.table.lookup(packet.dst)
         self.serial += 1
         if say is not None:
@@ -211,7 +228,7 @@ class Firewall:
         policy.hits += 1
         _, src, sport, dst, dport = key(packet)
         session = Session(self.serial, packet.proto, src, sport, dst, dport, policy.policyid,
-                          inbound, outbound, self.now, self.now + _timeout(packet.proto),
+                          inbound, outbound, self.now, self.now,
                           gateway=route.next_hop if route is not None else None)
         if policy.nat:
             address = self.stack.interfaces[outbound].address
@@ -224,7 +241,7 @@ class Firewall:
         self.sessions.append(session)
         self.device.note('fw.accept', policy=policy.policyid, src=src, dst=dst,
                          nat=session.nat_ip, inbound=inbound, outbound=outbound)
-        session.packets = (1, 0)
+        self._used(session, 0, packet)
         return self._translate(packet, session, say)
 
     def _drop(self, packet: Ipv4, policy, say: Say | None) -> None:
@@ -256,8 +273,11 @@ class Firewall:
                 return session
         return None
 
-    def _used(self, session: Session, direction: int) -> None:
-        session.expires = self.now + _timeout(session.proto)
+    def _used(self, session: Session, direction: int, packet: Ipv4) -> None:
+        lifetime = TIMEOUTS.get(session.proto, TIMEOUT)
+        if session.proto == PROTO_TCP:
+            lifetime = session.tcp.saw(packet, direction)
+        session.expires = self.now + lifetime
         counts = list(session.packets)
         counts[direction] += 1
         session.packets = (counts[0], counts[1])
@@ -269,10 +289,6 @@ class Firewall:
         while port in used:
             port = port + 1 if port < 65535 else 1024
         return port
-
-
-def _timeout(proto: int) -> int:
-    return TIMEOUTS.get(proto, TIMEOUT)
 
 
 def _flow(packet: Ipv4) -> str:

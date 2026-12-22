@@ -66,6 +66,13 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   (DISCOVER, OFFER, REQUEST, ACK, RELEASE) avec les délais de la RFC 2131 :
   nouveaux essais, bail, T1 et T2. `ipconfig /renew` attend la fin de cet
   échange, que la simulation montre trame par trame.
+- TCP : `devices/tcp.py` (les ports en écoute, les connexions, les RST) se branche sur
+  la pile IPv4 de chaque équipement ; `tcp_connection.py` est une connexion et
+  `tcp_sender.py` ce qu'elle envoie et renvoie. Un service appelle `tcp.listen(port,
+  accept)`, un client `tcp.connect(adresse, port, on_open=…, on_data=…, on_close=…)`.
+  Ce qui change d'un système à l'autre (SYN, délais, nombre d'essais) est dans
+  `tcp_profiles.py`. Les tests perdent chaque segment à son tour, et font parler le
+  labo avec le vrai noyau Linux.
 - NAT (IOS) : un paquet qui va d'une interface inside vers une outside voit sa
   source traduite après le routage ; un paquet reçu sur une outside voit sa
   destination traduite avant le routage. Une erreur ICMP est traduite avec le
@@ -85,7 +92,9 @@ un cycle d'imports ne casse que l'import qui y entre du mauvais côté.
   (et sa réponse aussi, sans politique) ; sinon la première politique qui
   correspond (`devices/firewall.py` : interfaces, adresses, service) l'accepte
   et ouvre une session, avec la traduction de la source si elle a `nat
-  enable` ; sans politique, le paquet est jeté (politique implicite 0). Un
+  enable` ; sans politique, le paquet est jeté (politique implicite 0). En TCP,
+  seul un SYN peut ouvrir une session, dont l'état (`devices/fw_tcp.py`) dit
+  combien de temps elle reste. Un
   ping vers le FortiGate lui-même ne reçoit de réponse que si `allowaccess`
   de l'interface où il arrive contient `ping`. `diagnose debug flow` écrit
   ces décisions au moment où le moteur les prend.

@@ -15,10 +15,12 @@ from . import routing
 from .base import Device
 from .catalogue import Model
 from .fw_sessions import Firewall
+from .fw_tcp import SERVICES
 from .host import check_host_address
 from .ipstack import Interface, IpStack
 from .profiles import FORTIOS
 from .router import OverlapError
+from .tcp import TcpStack
 
 STATIC_DISTANCE = 10  # config router static: distance 10 by default
 
@@ -46,6 +48,7 @@ class FortiGate(Device):
     def __init__(self, fabric, name: str, model: Model, macs: MacPool) -> None:
         super().__init__(fabric, name, model, macs)
         self.stack = IpStack(self, FORTIOS)
+        self.tcp = TcpStack(self.stack, SERVICES)
         self.status: dict[str, str] = {}  # set status up/down, by interface
         for port in self.ports.values():
             self.status[port.name] = 'up'
@@ -101,6 +104,7 @@ class FortiGate(Device):
         for name in self.status:
             self.status[name] = 'up'
             self.interface(name).address = None
+        self.tcp.reset()
         self.firewall.reset()
         self.routes.clear()
         self.stack.statics.clear()

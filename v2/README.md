@@ -67,13 +67,15 @@ macOS le permettent sans droits d'administrateur ; sous Linux, il faut les
 Chaque trame du labo s'écrit en vrais octets, tels qu'une carte réseau les met
 sur le câble : longueurs et sommes de contrôle calculées, complétée par des
 zéros jusqu'à 60 octets. Dans l'autre sens, le labo lit les octets d'une vraie
-trame sans en perdre un seul : ce qu'il ne lit pas (TCP, IPv6, IS-IS…), il le
+trame sans en perdre un seul : ce qu'il ne lit pas (IPv6, IS-IS…), il le
 transporte tel quel. C'est la base pour brancher de vraies machines virtuelles
 au labo.
 
 Les tests le vérifient sur des captures de vraies machines (Alpine, FRRouting)
 et, sous Linux en root, face au vrai noyau par une interface TAP : le noyau ne
-répond à l'ARP, à l'écho et à l'UDP du labo que si chaque champ est juste.
+répond à l'ARP, à l'écho et à l'UDP du labo que si chaque champ est juste, et une
+connexion TCP s'ouvre, échange ses données et se ferme entre lui et un équipement du
+labo.
 
 ## Le pare-feu FortiGate
 

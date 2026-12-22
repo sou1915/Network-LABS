@@ -81,8 +81,9 @@ SAMPLE_DATA = {
                   'inbound': 'port2', 'outbound': 'port1'},
     'fw.deny': {'policy': 0, 'src': IPv4Address('192.168.1.10'),
                 'dst': IPv4Address('10.2.2.10')},
+    'fw.no-session': {'src': IPv4Address('192.168.1.10'), 'dst': IPv4Address('10.2.2.10')},
     'fw.local-deny': {'interface': 'port2', 'dst': IPv4Address('192.168.1.99'),
-                      'owner': 'port2'},
+                      'owner': 'port2', 'service': 'ping', 'port': None},
     'bridge.learn': {'mac': Mac(0xE04C000001), 'domain': 10, 'where': 'GigabitEthernet2.EFP1'},
     'bridge.forward': {'dst': Mac(0xE04C000002), 'where': 'VTEP 2.2.2.2 (VNI 6001)'},
     'bridge.flood': {'dst': Mac(0xE04C000002), 'domain': 10, 'ports': ['VTEP 2.2.2.2']},
@@ -114,6 +115,12 @@ SAMPLE_DATA = {
     'ospf.originate': {'process': 1, 'kind': 1, 'id': IPv4Address('1.1.1.1'),
                        'seq': 0x80000001},
     'ospf.flush': {'process': 1, 'kind': 3, 'id': IPv4Address('10.0.0.0'), 'seq': 0x80000002},
+    'tcp.connect': {'dst': IPv4Address('10.0.0.2'), 'port': 23},
+    'tcp.open': {'peer': IPv4Address('10.0.0.2'), 'port': 23, 'local': 51000},
+    'tcp.again': {'dst': IPv4Address('10.0.0.2'), 'port': 23, 'number': 1},
+    'tcp.closed-port': {'src': IPv4Address('10.0.0.1'), 'port': 81},
+    'tcp.not-simulated': {'src': IPv4Address('10.0.0.1'), 'port': 23, 'service': 'Telnet'},
+    'tcp.end': {'peer': IPv4Address('10.0.0.2'), 'port': 23, 'why': 'refused'},
     'internet.out': {'dst': IPv4Address('8.8.8.8'), 'ttl': 126},
     'internet.out-as-echo': {'dst': IPv4Address('8.8.8.8'), 'ttl': 3},
     'internet.back': {'source': IPv4Address('8.8.8.8'), 'dst': IPv4Address('203.0.113.2'),
@@ -154,9 +161,9 @@ class WordingTest(unittest.TestCase):
             frame = wire.decode(data)
             said.setdefault(protocol_name(frame), (explain.summary(frame), explain.details(frame)))
         summary, details = said['TCP']
-        self.assertRegex(summary, r'^TCP [\d.]+:\d+ → [\d.]+:\d+, TTL \d+$')
-        self.assertIn('\nTCP\n  Port source : ', details)
-        self.assertIn('octets que le labo transporte sans les lire', details)
+        self.assertRegex(summary, r'^TCP [\d.]+:\d+ → [\d.]+:8080 \[SYN\], séquence \d+$')
+        self.assertIn('\n  Drapeaux : SYN\n  Fenêtre : 64240\n  Option MSS : 1460 octets\n',
+                      details)
         summary, details = said['LLC']
         self.assertRegex(summary, r'^LLC : \d+ octets que le labo transporte sans les lire$')
         self.assertIn('(IEEE 802.3)', details)

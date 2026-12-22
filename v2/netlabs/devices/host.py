@@ -11,6 +11,7 @@ from .catalogue import Model
 from .dhcp_client import DhcpClient
 from .ipstack import Interface, IpStack
 from .profiles import WINDOWS
+from .tcp import TcpStack
 
 
 BROADCAST_IP = IPv4Address('255.255.255.255')
@@ -31,6 +32,7 @@ class Host(Device):
         self.hostname = name
         self.nic = next(iter(self.ports.values()))
         self.stack = IpStack(self, self.profile)
+        self.tcp = TcpStack(self.stack)
         self.interface = Interface(self.nic.name, self.nic.mac, self._interface_up,
                                    self.nic.send)
         self.stack.add_interface(self.interface)

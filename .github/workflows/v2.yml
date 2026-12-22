@@ -45,7 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         env:
           NETLABS_KERNEL_TESTS: required
-        run: sudo --preserve-env=NETLABS_KERNEL_TESTS "$(command -v python)" -m unittest discover -s tests -p test_wire_linux.py -v
+        run: sudo --preserve-env=NETLABS_KERNEL_TESTS "$(command -v python)" -m unittest discover -s tests -p 'test_wire*_linux.py' -v
   rules:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

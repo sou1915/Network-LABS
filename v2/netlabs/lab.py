@@ -84,8 +84,7 @@ class Lab:
         for port in device.ports.values():
             if port.link is not None:
                 self.unplug(port.link)
-        if hasattr(device, 'retire'):
-            device.retire()
+        device.retire()
         del self.devices[name]
         del self.positions[name]
 

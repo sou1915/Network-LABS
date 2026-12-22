@@ -14,6 +14,8 @@ from .catalogue import Model
 from .host import check_host_address
 from .ipstack import Interface, IpStack
 from .profiles import IOS_SWITCH
+from .tcp import TcpStack
+from .tcp_profiles import IOS_SERVICES
 
 MAC_AGING = 300 * SECOND  # Catalyst default
 ALL_VLANS = frozenset(range(1, 4095))
@@ -51,6 +53,7 @@ class Switch(Device):
         self.switchports = {port: Switchport() for port in self.ports}
         self.mac_table: dict[tuple[int, Mac], MacEntry] = {}
         self.stack = IpStack(self, IOS_SWITCH)
+        self.tcp = TcpStack(self.stack, IOS_SERVICES)
         self.svi_shutdown: dict[int, bool] = {}
         self._seen: OrderedDict[int, object] = OrderedDict()
         self.add_svi(1)
@@ -84,6 +87,7 @@ class Switch(Device):
         """As the switch boots: ports back to their defaults, other VLAN interfaces gone, and
         Vlan1 shut down when there is no configuration to read (SHUT). The VLANs stay: a
         Catalyst keeps them in flash (vlan.dat)."""
+        self.tcp.reset()
         for vlan in [v for v in self.svi_shutdown if v != 1]:
             self.remove_svi(vlan)
         self.stack.interfaces['Vlan1'].address = None
