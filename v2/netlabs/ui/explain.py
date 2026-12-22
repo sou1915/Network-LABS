@@ -12,9 +12,9 @@ from ..net import packets as p
 from ..net.dhcp import INFINITE, NO_ADDRESS, Dhcp
 from ..net.dns import Dns
 from ..net.ospf import Ospf
-from ..net.packets import Arp, Icmp, Ipv4, Udp, Vxlan
+from ..net.packets import Arp, Icmp, Ipv4, Tcp, Udp, Vxlan
 from ..vendors.ios.names import SHORT
-from . import explain_dns
+from . import explain_dns, explain_firewall, explain_tcp
 from . import explain_ospf as ospf
 
 NOTES = {
@@ -90,12 +90,6 @@ NOTES = {
     # access lists on the router's interfaces
     'acl.deny': '{device} jette le paquet de {src} pour {dst} : la liste d’accès {acl}, '
                 'appliquée à {interface} pour le trafic {direction}, le refuse.',
-    # the FortiGate's firewall
-    'fw.accept': '{device} ouvre une session pour {src} vers {dst} : la politique {policy} '
-                 '({inbound} vers {outbound}) l’accepte{nat}. Les réponses suivront cette '
-                 'session sans autre politique.',
-    'fw.deny': '{device} jette le paquet de {src} pour {dst} : {why}.',
-    'fw.local-deny': '{device} ne répond pas au ping pour {dst} : {why}.',
     # bridge domains and VXLAN on an IOS XE router
     'bridge.learn': '{device} apprend que {mac} est derrière {where} (bridge-domain {domain}).',
     'bridge.forward': '{device} connaît {dst} : il envoie la trame vers {where} seulement.',
@@ -148,6 +142,8 @@ NOTES = {
     'internet.failed': '{device} n’a pas pu envoyer le paquet pour {dst} depuis cet '
                        'ordinateur ({reason}).',
     **ospf.NOTES,
+    **explain_firewall.NOTES,
+    **explain_tcp.NOTES,
 }
 
 # Decisions that end a frame's trip: the simulation marks the device with a red cross.
@@ -159,7 +155,8 @@ DROPS = frozenset({'arp.drop', 'arp.failed', 'ip.no-route', 'ip.not-mine', 'ip.n
                    'internet.not-relayed', 'internet.offline', 'internet.busy',
                    'internet.silent', 'internet.failed', 'ip.loopback', 'bridge.filter',
                    'bridge.no-domain', 'vxlan.down', 'vxlan.no-source', 'vxlan.not-source',
-                   'vxlan.unknown-vni', 'acl.deny', 'fw.deny', 'fw.local-deny'}) | ospf.DROPS
+                   'vxlan.unknown-vni', 'acl.deny'}) | ospf.DROPS | explain_firewall.DROPS \
+    | explain_tcp.DROPS
 
 UNREACHABLE = {p.UNREACHABLE_NET: 'réseau injoignable', p.UNREACHABLE_HOST: 'hôte injoignable',
                p.UNREACHABLE_PROTOCOL: 'protocole injoignable',
@@ -184,21 +181,6 @@ def milliseconds(elapsed: int) -> str:
     return f'{elapsed / MILLISECOND:.3f} ms'.replace('.', ',')
 
 
-def _firewall(code: str, data: dict) -> dict:
-    """The words a FortiGate's note needs: whether it translated, why it dropped."""
-    if code == 'fw.accept':
-        nat = data.get('nat')
-        return {'nat': f' et remplace la source par {nat} (NAT)' if nat else ''}
-    if code == 'fw.deny':
-        policy = data['policy']
-        return {'why': f'la politique {policy} le refuse' if policy else
-                'aucune politique ne l’accepte (refus implicite, politique 0)'}
-    if data['owner'] != data['interface']:
-        return {'why': f'cette adresse est celle de {data["owner"]}, et le ping arrive par '
-                       f'{data["interface"]}'}
-    return {'why': f'{data["interface"]} n’a pas ping dans son allowaccess'}
-
-
 def note_text(note: Note) -> str:
     data = dict(note.data)
     code = note.code
@@ -215,13 +197,15 @@ def note_text(note: Note) -> str:
     if code == 'icmp.error':
         data['error'] = error_name(data['kind'], data['code'])
     if code.startswith('fw.'):
-        data.update(_firewall(code, data))
+        data.update(explain_firewall.note_data(code, data))
+    if code.startswith('tcp.'):
+        data = explain_tcp.note_data(data)
     if code == 'dhcp.sent':
         data['ip'] = f' (adresse {data["ip"]})' if data.get('ip') else ''
     if code.startswith('ospf.'):
         data = ospf.note_data(code, data)
     for key in ('port', 'interface', 'where'):
-        if key in data:
+        if isinstance(data.get(key), str):
             data[key] = short(data[key])
     if 'ports' in data:
         data['ports'] = ', '.join(short(port) for port in data['ports']) or 'aucun'
@@ -257,6 +241,8 @@ def summary(frame: p.Frame) -> str:
     route = f'{packet.src} → {packet.dst}'
     if isinstance(body, Ospf):
         return tag + ospf.summary(packet)
+    if isinstance(body, Tcp):
+        return tag + explain_tcp.summary(packet)
     if isinstance(body, Icmp):
         if body.is_error:
             return f'{tag}{error_name(body.type, body.code).capitalize()} : {route}'
@@ -326,6 +312,8 @@ def _ipv4(packet: Ipv4) -> list[str]:
                       f'  Données : {body.data} octets']
     elif isinstance(body, Ospf):
         lines += ospf.details(body)
+    elif isinstance(body, Tcp):
+        lines += explain_tcp.details(body)
     elif isinstance(body, Udp):
         lines += ['UDP', f'  Port source : {body.sport}', f'  Port destination : {body.dport}',
                   f'  Données : {body.data} octets']
@@ -366,10 +354,10 @@ def _dhcp(message: Dhcp) -> list[str]:
 
 
 def protocol_of(event) -> str | None:
-    """ARP, ICMP, OSPF, DHCP, VXLAN or UDP for a frame or a decision about one; None
+    """ARP, ICMP, OSPF, DHCP, VXLAN, TCP or UDP for a frame or a decision about one; None
     otherwise."""
     if isinstance(event, Hop):
         return p.protocol_name(event.frame)
     family = event.code.split('.')[0]
     return {'arp': 'ARP', 'icmp': 'ICMP', 'dhcp': 'DHCP', 'vxlan': 'VXLAN', 'dns': 'DNS',
-            'ospf': 'OSPF'}.get(family)
+            'ospf': 'OSPF', 'tcp': 'TCP'}.get(family)

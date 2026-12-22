@@ -39,6 +39,7 @@ from .base import Device
 from .host import check_host_address
 from .ipstack import Interface, IpStack
 from .profiles import IOS_ROUTER
+from .tcp import TcpStack
 
 DEFAULT_ADDRESS = IPv4Interface('203.0.113.1/24')  # TEST-NET-3, kept for examples (RFC 5737)
 PROVIDER = replace(IOS_ROUTER, proxy_arp=False)
@@ -64,6 +65,7 @@ class Internet(Device):
         self.hostname = name
         self.port = next(iter(self.ports.values()))
         self.stack = IpStack(self, PROVIDER)
+        self.tcp = TcpStack(self.stack)
         self.interface = Interface(self.port.name, self.port.mac, lambda: self.port.is_up,
                                    self.port.send)
         self.interface.address = DEFAULT_ADDRESS
@@ -88,6 +90,7 @@ class Internet(Device):
 
     def retire(self) -> None:
         """It leaves the lab: the clock stops waiting for its answers."""
+        super().retire()
         if self in self.clock.outside:
             self.clock.outside.remove(self)
         self._pending.clear()

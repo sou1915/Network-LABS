@@ -139,13 +139,22 @@ class Cmd:
         return text
 
 
+FIRST_TK = []  # the first Tk interpreter of this process
+
+
 def tk_root():
-    """A hidden Tk root for the workbench's tests; they are skipped without a screen."""
+    """A hidden Tk root for the workbench's tests; they are skipped without a screen.
+
+    On macOS, Tk keeps a pointer to the first interpreter as long as the process lives, and
+    its menus read it at any time (tkMacOSXInit.c, _eventInterp): once freed, it crashes.
+    The workbench has a single one; the tests make many, and keep the first."""
     import tkinter
     try:
         root = tkinter.Tk()
     except tkinter.TclError as error:
         raise unittest.SkipTest(f'no screen for Tk: {error}') from None
+    if not FIRST_TK:
+        FIRST_TK.append(root.tk)
     root.withdraw()
     return root
 

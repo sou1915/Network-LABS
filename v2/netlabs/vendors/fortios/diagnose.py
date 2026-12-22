@@ -22,6 +22,7 @@ from ...cli.job import OutputJob
 from ...cli.reply import Reply
 from ...engine.events import Hop
 from ...engine.scheduler import SECOND
+from ...net.packets import PROTO_TCP
 from .commands import lab
 from .sniffer import Filter, FilterError, summary
 from .text import TEXTS, lab_line
@@ -115,10 +116,12 @@ def session_list(system) -> str:
     now = device.clock.now
     for s in device.firewall.live():
         inside, outside = numbers.get(s.inbound, 0), numbers.get(s.outbound, 0)
+        state = s.tcp.state if s.proto == PROTO_TCP else 0
         lines += [
             '',
-            f'session info: proto={s.proto} proto_state=00 duration={(now - s.started) // SECOND}'
-            f' expire={(s.expires - now) // SECOND} timeout=0 flags=00000000',
+            f'session info: proto={s.proto} proto_state={state:02d} '
+            f'duration={(now - s.started) // SECOND} expire={(s.expires - now) // SECOND} '
+            'timeout=0 flags=00000000',
             f'orgin->sink: org pre->post, reply pre->post dev={inside}->{outside}/'
             f'{outside}->{inside} gwy={s.gateway or "0.0.0.0"}/{s.src}',
         ]

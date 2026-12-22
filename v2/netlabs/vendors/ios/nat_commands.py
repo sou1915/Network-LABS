@@ -10,13 +10,13 @@ from ipaddress import IPv4Network
 
 from ...cli.reply import fail
 from ...devices.nat import INSIDE, OUTSIDE, DynamicRule, Pool, StaticRule
-from ...net.packets import PROTO_ICMP, PROTO_UDP
+from ...net.packets import PROTO_ICMP, PROTO_TCP, PROTO_UDP
 from .handlers import command
 from .text import lab_line
 
 HEADER = 'Pro Inside global      Inside local       Outside local      Outside global'
 COLUMNS = (23, 42, 61)  # where the second, third and fourth columns start
-NAMES = {PROTO_ICMP: 'icmp', PROTO_UDP: 'udp'}
+NAMES = {PROTO_ICMP: 'icmp', PROTO_TCP: 'tcp', PROTO_UDP: 'udp'}
 DYNAMIC_IN_USE = '\nDynamic mapping in use, do you want to delete all entries? [no]: '
 STATIC_IN_USE = 'Static entry in use, do you want to delete child entries? [no]: '
 

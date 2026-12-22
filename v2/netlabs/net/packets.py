@@ -33,7 +33,8 @@ PROTO_TCP = 6
 PROTO_UDP = 17
 PROTO_EIGRP = 88
 
-TCP_RST, TCP_ACK = 0x04, 0x10  # TCP's flags (RFC 793)
+# TCP's flags (RFC 9293, 3.1)
+TCP_FIN, TCP_SYN, TCP_RST, TCP_PSH, TCP_ACK = 0x01, 0x02, 0x04, 0x08, 0x10
 
 IP_DONT_FRAGMENT = 0x2  # the DF and MF bits of the flags field
 IP_MORE_FRAGMENTS = 0x1
@@ -55,8 +56,8 @@ VXLAN_PORT = 4789  # IANA's UDP port for VXLAN (RFC 7348)
 
 @dataclass(frozen=True)
 class Raw:
-    """Bytes the lab carries without reading them (TCP, IPv6, LLDP, a fragment, or a header it
-    cannot take apart): a switch forwards them and a router routes them as they came."""
+    """Bytes the lab carries without reading them (IPv6, LLDP, a fragment, or a header it cannot
+    take apart): a switch forwards them and a router routes them as they came."""
 
     data: bytes
     length: int | None = None  # the whole length, when DATA is only its beginning (a quote)
@@ -127,7 +128,28 @@ class Udp:
         return 8 + self.data
 
 
-Transport = Union[Icmp, Udp, Ospf, Raw]
+@dataclass(frozen=True)
+class Tcp:
+    """A TCP segment (RFC 9293). DATA is the bytes it carries, OPTIONS those between the header
+    and the data, padded to four (see wire_tcp)."""
+
+    sport: int
+    dport: int
+    seq: int
+    ack: int = 0
+    flags: int = 0
+    window: int = 0
+    data: bytes = b''
+    options: bytes = b''
+    urgent: int = 0
+    reserved: int = 0  # the four bits after the data offset
+
+    @property
+    def size(self) -> int:
+        return 20 + len(self.options) + len(self.data)
+
+
+Transport = Union[Icmp, Udp, Tcp, Ospf, Raw]
 
 
 @dataclass(frozen=True)
@@ -196,9 +218,10 @@ class Vxlan:
 
 def transport_ports(packet: Ipv4) -> tuple[int, int] | None:
     """The source and destination ports of a UDP datagram or a TCP segment (read from its bytes
-    when the lab carries it Raw); None for another protocol, or a fragment after the first."""
+    when it is Raw: a quote, a first fragment); None for another protocol, or a fragment after
+    the first."""
     body = packet.payload
-    if isinstance(body, Udp):
+    if isinstance(body, (Udp, Tcp)):
         return body.sport, body.dport
     if isinstance(body, Raw) and packet.proto in (PROTO_TCP, PROTO_UDP) and not packet.frag \
             and len(body.data) >= 4:
@@ -209,6 +232,8 @@ def transport_ports(packet: Ipv4) -> tuple[int, int] | None:
 def tcp_flags(packet: Ipv4) -> int:
     """A TCP segment's flags (0 for anything else)."""
     body = packet.payload
+    if isinstance(body, Tcp):
+        return body.flags
     if packet.proto == PROTO_TCP and isinstance(body, Raw) and not packet.frag \
             and len(body.data) >= 14:
         return body.data[13]
@@ -222,7 +247,7 @@ IP_NAMES = {PROTO_ICMP: 'ICMP', PROTO_IGMP: 'IGMP', PROTO_TCP: 'TCP', PROTO_UDP:
 
 
 def protocol_name(frame: Frame) -> str:
-    """ARP, ICMP, OSPF, DHCP, VXLAN, UDP, or for what the lab carries without reading it TCP,
+    """ARP, ICMP, OSPF, DHCP, VXLAN, UDP, TCP, or for what the lab carries without reading it
     IPv6, LLC...: what a capture's protocol column would say."""
     packet = frame.payload
     if isinstance(packet, Arp):

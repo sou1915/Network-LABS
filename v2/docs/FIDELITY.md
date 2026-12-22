@@ -391,10 +391,13 @@ sont citées quand la 7.4.4 ne montre pas la sortie.
 - `edit 0` qui prend le numéro libre suivant à `next`.
 - La mise en page de `?` (le labo ne montre pas la description des tables) ;
   le `?` écrit à l'écran ; l'historique de 100 commandes.
-- Les lignes du sniffer pour ICMP, UDP et ARP (forme de tcpdump), « 6 packets
+- Les lignes du sniffer pour ICMP, UDP et ARP, et celles d'un FIN ou d'un RST en
+  TCP (forme de tcpdump), « 6 packets
   received by filter » et « 0 packets dropped by kernel » à la fin.
 - Le sous-ensemble des lignes de `diagnose sys session list` et « total session
-  N » ; les durées de vie des sessions (ICMP 60 s, UDP 180 s, autres 3600 s).
+  N » ; les durées de vie des sessions (ICMP 60 s, UDP 180 s, TCP établi 3600 s) ;
+  les nombres de `proto_state` en TCP (1 établie, 2 SYN vu, 3 SYN-ACK vu, 4 un FIN,
+  5 deux FIN, 6 RST) : lus dans le résumé d'un moteur de recherche, pas sur la page.
 - Les ports que garde le SNAT : le labo garde celui du client quand il est libre,
   un vrai FortiGate en choisit souvent un autre.
 - Debug flow : les champs `func=` et `line=` ne sont pas écrits ; « Allowed by
@@ -486,7 +489,7 @@ système) entre dans le labo tel quel. Le reste est un choix du labo, écrit ici
   réseau (une adresse privée doit être traduite par le NAT du routeur, comme
   chez un vrai fournisseur) et une destination publique. Les échos ICMP, les
   sondes UDP de traceroute (ports 33434 à 33534) et les autres datagrammes UDP
-  (une question DNS à 8.8.8.8…) sortent ; le reste (TCP…) est jeté, avec une
+  (une question DNS à 8.8.8.8…) sortent ; le reste (TCP) est jeté, avec une
   note du labo en simulation.
 - Un datagramme UDP part d'un vrai socket de cet ordinateur, un par flux
   (adresses et ports du labo, destination), fermé après 30 s sans trafic, comme
@@ -515,6 +518,7 @@ octets bruts, transportés tels quels.
 
 | Ce qui est écrit | Source |
 | --- | --- |
+| TCP : ports, numéros, drapeaux, fenêtre, options (MSS, échelle de fenêtre, SACK permis, horodatage) et somme de contrôle avec le pseudo-en-tête ; un segment dont la somme est fausse reste en octets bruts | [RFC 9293, section 3](https://www.rfc-editor.org/rfc/rfc9293), [RFC 7323](https://www.rfc-editor.org/rfc/rfc7323), [RFC 2018](https://www.rfc-editor.org/rfc/rfc2018) ; le vrai noyau Linux échange 50 Ko dans chaque sens avec le labo (`tests/test_wire_tcp_linux.py`) |
 | Ethernet II et l'étiquette 802.1Q, ARP, IPv4, ICMP, UDP, OSPFv2, DHCP et VXLAN : chaque champ à sa place, les longueurs, les sommes de contrôle (RFC 1071 ; Fletcher pour les LSA), une trame complétée par des zéros jusqu'à 60 octets | [RFC 894](https://www.rfc-editor.org/rfc/rfc894), [RFC 826](https://www.rfc-editor.org/rfc/rfc826), [RFC 791](https://www.rfc-editor.org/rfc/rfc791), [RFC 792](https://www.rfc-editor.org/rfc/rfc792), [RFC 768](https://www.rfc-editor.org/rfc/rfc768), [RFC 2328, annexe A](https://www.rfc-editor.org/rfc/rfc2328), [RFC 2131](https://www.rfc-editor.org/rfc/rfc2131), [RFC 7348](https://www.rfc-editor.org/rfc/rfc7348) ; le vrai noyau Linux répond à l'ARP, à l'écho et à l'UDP du labo (`tests/test_wire_linux.py`) ; des captures de machines Alpine et FRRouting relues bit pour bit (`tests/captures/real.pcap`) |
 | Un Hello OSPF d'IOS : précédence 6 (0xC0), TTL 1, options 0x12, bloc LLS (somme 0xFFF6, options 0x1 LR) ; refait à partir de ses champs, il a les mêmes sommes de contrôle qu'un vrai (IP 0xC9C4, OSPF 0xB78F) | [Capture d'un vrai routeur IOS (Wireshark)](https://github.com/PeterLW/ECE461-Internetworking/blob/HEAD/lab3/exec_6/exec6_pc3_wireshark), [RFC 5613](https://www.rfc-editor.org/rfc/rfc5613) |
 | Les données d'un écho de `ping` sous Windows : « abcdefghijklmnopqrstuvwabcdefghi », répété ; la réponse renvoie les données reçues | [lole-s : Wireshark et ping](https://github.com/lole-s/testing_2026/blob/HEAD/Eje_2_Redes_de_Datos/2-6_Instalacion_y_uso_inicial_Wireshark.md), [metaping](https://github.com/usiqwerty/metaping/blob/HEAD/metaping/ping.py), [RFC 792](https://www.rfc-editor.org/rfc/rfc792) |
@@ -527,9 +531,64 @@ octets bruts, transportés tels quels.
 - Les octets que le labo ne connaît pas sont des zéros : les données d'une sonde
   UDP de `traceroute` IOS, d'un écho de `tracert` (64 octets), du `ping` que fait
   le serveur DHCP d'IOS avant de prêter une adresse.
-- Le bit DF n'est mis sur aucun paquet du labo (OSPF, DHCP, erreurs ICMP compris).
+- Le bit DF n'est mis que sur le TCP de Windows, de Linux et du FortiGate (OSPF,
+  DHCP, erreurs ICMP et TCP d'IOS partent sans lui).
 - L'ordre des options DHCP des messages du labo : 53, 61, 50, 54, 51, 1, 3, 6, 15
   puis 12 ; leur longueur complétée à 300 octets (RFC 1542).
+
+## TCP
+
+Chaque équipement a son TCP (`netlabs/devices/tcp*.py`) : poignée de main, données
+remises dans l'ordre, segments perdus renvoyés, fermeture des deux côtés, RST. Ce qui
+change d'un système à l'autre est dans `netlabs/devices/tcp_profiles.py`. Aucune
+commande n'ouvre encore de connexion : Telnet sera la première.
+
+### Vérifié
+
+| Ce qui est simulé | Source |
+| --- | --- |
+| Les états, les numéros de séquence (et leur retour à zéro), les acquittements, les réponses RST, TIME-WAIT | [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293) ; face au vrai noyau Linux : serveur, client, port fermé, coupure (`tests/test_wire_tcp_linux.py`) |
+| Le délai avant de renvoyer (calculé sur le temps des réponses, doublé à chaque essai), trois acquittements identiques qui font renvoyer tout de suite, dix segments au départ | [RFC 6298](https://www.rfc-editor.org/rfc/rfc6298), [RFC 5681](https://www.rfc-editor.org/rfc/rfc5681), [RFC 6928](https://www.rfc-editor.org/rfc/rfc6928) |
+| Linux : le SYN (fenêtre 64240, MSS 1460, SACK permis, horodatage, échelle 7, bit DF), le SYN-ACK (fenêtre 65160), le RST d'un port fermé ; sans réponse, un SYN après 1, 2, 3, 4, 5, 7, 11, 19, 35 et 67 s, et l'abandon après 131 s d'attente (134 s mesurées) ; une erreur ICMP « injoignable » met fin à la demande aussitôt ; ports 32768 à 60999 | Mesuré sur un vrai noyau 6.18 entre deux espaces de noms réseau (`tcp_rmem` par défaut) ; Ubuntu 24.04 a un noyau 6.8, avec les mêmes réglages `net.ipv4.tcp_*` |
+| FortiGate : un segment qui n'est ni d'une session ni un SYN est jeté (`tcp-session-without-syn` désactivé), « no session matched » dans debug flow | [Fortinet : TCP sessions without SYN](https://docs.fortinet.com/document/fortigate/8.0.1/administration-guide/490564/tcp-sessions-without-syn) |
+| FortiGate : une session garde 10 s un SYN sans réponse, 120 s après un FIN, 1 s après les deux, 5 s après un RST | [CLI Reference 7.0 : config system global](https://docs.fortinet.com/document/fortigate/7.0.0/cli-reference/1620/config-system-global) (`tcp-halfopen-timer`, `tcp-halfclose-timer`, `tcp-timewait-timer`, `tcp-rst-timer`) |
+| Les lignes TCP du sniffer : « 192.168.0.2.3625 -> 192.168.0.1.80: syn 2057246590 », « syn 3291168205 ack 2057246591 », « ack 3291168206 », « psh 2057246591 ack 3291168206 » | [Fortinet : diagnose sniffer (FortiManager 6.4)](https://docs.fortinet.com/document/fortimanager/6.4.8/cli-reference/742130) |
+
+### Pas encore vérifié
+
+Pour les valeurs suivies d'un lien, la page n'a pas pu être ouverte : elles viennent
+du résumé qu'un moteur de recherche en donne.
+
+- IOS : SYN avec une fenêtre de 4128 et l'option MSS seule, 536 vers une adresse
+  derrière un autre routeur et 1460 sur son réseau
+  ([Cisco](https://www.cisco.com/c/en/us/support/docs/ip/transmission-control-protocol-tcp/222338-troubleshoot-tcp-slowness-issues-due-to.html),
+  [forum Cisco](https://community.cisco.com/t5/routing/why-do-cisco-ios-devices-set-the-mss-to-536-for-remote-networks/m-p/5132175)) ;
+  abandon après 30 s (`ip tcp synwait-time`,
+  [Cisco](https://www.cisco.com/en/US/docs/ios-xml/ios/ipapp/configuration/15-0m/Configuring_TCP.html)).
+  Les SYN renvoyés après 2, 4 et 8 s, les ports 11000 et plus : sans source.
+- NAT d'IOS : une traduction TCP reste 24 h, 60 s après un FIN ou un RST
+  ([O'Reilly, *Cisco IOS in a Nutshell*](https://www.oreilly.com/library/view/cisco-ios-in/0596008694/re382.html)),
+  60 s après un SYN seul.
+- Windows : SYN avec une fenêtre de 64240, MSS 1460, échelle 8, SACK permis
+  ([Microsoft](https://techcommunity.microsoft.com/t5/core-infrastructure-and-security/introduction-to-network-trace-analysis-03-tcp-performance/ba-p/3737115)) ;
+  deux SYN de plus, après 3 et 9 s, abandon à 21 s
+  ([Catchpoint](https://docs.catchpoint.com/docs/tcp-connection-retransmissions) ;
+  des Windows récents attendraient 1 s et essaieraient quatre fois) ; deux SYN de
+  plus après un RST, 2 s en tout
+  ([Daniel Stenberg](https://daniel.haxx.se/blog/2024/08/14/slow-tcp-connect-on-windows/)),
+  répartis ici en 0,5 et 1,5 s sans source. Une erreur ICMP n'arrête pas la demande.
+- Windows répond RST sur un port fermé, comme quand son pare-feu est désactivé ; avec
+  le pare-feu, un vrai Windows ne répond rien. De même, il répond ici au ping.
+- FortiGate : son propre SYN et ses délais sont ceux d'un Linux ; un port que
+  `allowaccess` n'ouvre pas est jeté sans réponse.
+- La fenêtre offerte ne change pas pendant la connexion (les vrais systèmes
+  l'agrandissent) ; chaque segment de données est acquitté tout de suite, sans
+  attendre (*delayed ACK*) ni regrouper les petits envois (Nagle) ; les blocs SACK ne
+  sont ni envoyés ni lus ; TIME-WAIT dure 60 s (120 s sous Windows) ; le nombre
+  d'essais avant d'abandonner des données (15, et 5 sous Windows).
+- Un routeur ou un switch IOS ne répond pas sur le port 23 : le vrai y offre Telnet,
+  le labo dit qu'il ne le simule pas encore. De même pour HTTP, HTTPS, SSH et Telnet
+  du FortiGate quand `allowaccess` les permet.
 
 ## Ce qui n'est pas simulé
 
@@ -541,6 +600,8 @@ Le labo le dit quand l'élève le demande :
   NetBIOS (`ping PC2` sans suffixe DNS) ; le nom de chaque saut (PTR) dans
   `tracert` et `traceroute` : ils affichent les adresses.
 - Par le nuage Internet : TCP (le web).
+- Telnet, SSH, HTTP : les équipements ont un TCP, mais pas encore de service ni de
+  commande qui s'en serve.
 - L'adresse 169.254.x.x (APIPA) qu'un Windows se donne quand aucun serveur DHCP
   ne répond : `ipconfig` affiche une ligne du labo à la place.
 - Le relais DHCP (`ip helper-address`) et les commandes d'un pool DHCP autres que
@@ -551,11 +612,11 @@ Le labo le dit quand l'élève le demande :
   (`host-reachability protocol bgp`), `rewrite` autre que `pop 1 symmetric`,
   `encapsulation dot1q` de plusieurs VLAN, les interfaces BDI et
   `show nve peers detail` ne le sont pas.
-- Telnet, SSH, TCP, routage dynamique autre qu'OSPF (EIGRP, RIP, BGP).
-- Dans une trame venue de l'extérieur, TCP, IPv6, IS-IS, LLDP et les autres
-  protocoles que le labo ne lit pas : un switch les transmet et un routeur les
-  route tels quels, mais le NAT ne les traduit pas ; une liste d'accès lit les
-  ports TCP et les drapeaux ACK et RST. Un fragment IP passe sans être
+- Le routage dynamique autre qu'OSPF (EIGRP, RIP, BGP).
+- Dans une trame venue de l'extérieur, IPv6, IS-IS, LLDP et les autres
+  protocoles que le labo ne lit pas : un switch les transmet et un routeur
+  route les paquets IPv4 tels quels, mais le NAT n'en traduit que l'adresse. Un
+  fragment IP passe sans être
   réassemblé ; un paquet OSPF authentifié est ignoré.
 - OSPF : seul OSPFv2 est simulé, sur les réseaux broadcast et point-to-point, avec
   des areas normales. Les areas stub et NSSA, les liens virtuels, l'authentification,
@@ -565,8 +626,8 @@ Le labo le dit quand l'élève le demande :
   `transmit-delay`), OSPFv3 et les commandes `show ip ospf` autres que `border-routers`,
   `database`, `interface` et `neighbor` ne le sont pas : le labo le dit.
 - NAT : seule la traduction des sources inside est simulée (`ip nat inside source
-  list … pool|interface … [overload]` et `static` d'une adresse), pour ICMP et
-  UDP ; `ip nat outside source`, `static tcp|udp` (des ports), `destination`,
+  list … pool|interface … [overload]` et `static` d'une adresse), pour ICMP,
+  UDP et TCP ; `ip nat outside source`, `static tcp|udp` (des ports), `destination`,
   `show ip nat statistics`, `show ip nat translations verbose` et NVI (`ip nat
   enable`) ne le sont pas.
 - Listes d'accès : seules les listes numérotées, standard (1 à 99, 1300 à 1999)
@@ -574,9 +635,8 @@ Le labo le dit quand l'élève le demande :
   routeur par `ip access-group` ; les listes nommées (`ip access-list`), `log`,
   `dynamic`, `time-range`, `dscp`, `tos`, `precedence`, `fragments`, les bits
   TCP (`syn`, `ack`…), les messages ICMP absents de l'aide du labo et `no
-  access-list 1 remark …` ne sont pas simulés. Le labo ne transporte pas de TCP :
-  une entrée `tcp` (et `established`) ne trouve donc jamais de paquet. Le switch
-  ne simule aucune liste d'accès.
+  access-list 1 remark …` ne sont pas simulés. Le switch ne simule aucune liste
+  d'accès.
 - Sur IOS : CDP, LLDP, VTP, EtherChannel, port-security, HSRP, IPv6, `debug`,
   `interface range vlan …`, les commandes `show` de ces fonctions et les filtres de
   sortie autres que `include`, `exclude`, `begin` et `count` (`| section`,
@@ -593,8 +653,9 @@ Le labo le dit quand l'élève le demande :
   et `diagnose sys session list|clear` sont simulés. Les VIP (DNAT), les pools
   d'adresses, les profils de sécurité (antivirus, IPS, filtrage web), les
   VDOM, le VPN, SD-WAN, HA, le DHCP, le routage dynamique, `move`, `clone`,
-  `rename`, les horaires autres que `always`, et l'accès par HTTPS ou SSH
-  (`allowaccess` ne compte que pour `ping`) ne le sont pas : le labo le dit.
+  `rename`, les horaires autres que `always`, et l'administration par HTTPS ou SSH
+  (`allowaccess` ouvre leurs ports, sans service derrière) ne le sont pas : le labo
+  le dit.
 - Sur le PC : `netstat`, `route`, `netsh`, `pathping` et les
   commandes de fichiers (`dir`, `cd`…). Telnet, lui, n'est pas installé sur un
   Windows 10 ou 11 neuf : le vrai message « n'est pas reconnu » est affiché.

@@ -32,7 +32,7 @@ DOWN = '#d6455d'
 ERROR = '#b62c4f'
 SUCCESS = '#00765f'
 PROTOCOLS = {'ARP': '#d99a00', 'DHCP': '#c2185b', 'DNS': '#6d4c41', 'ICMP': '#7c4dff',
-             'OSPF': '#ef6c00', 'UDP': '#00897b', 'VXLAN': '#1565c0'}
+             'OSPF': '#ef6c00', 'TCP': '#558b2f', 'UDP': '#00897b', 'VXLAN': '#1565c0'}
 DROPPED = '#d6455d'
 
 NAMES = ('BACKGROUND', 'PANEL', 'DIM', 'CANVAS', 'DOT', 'TEXT', 'MUTED', 'BORDER', 'ACCENT',
@@ -45,7 +45,8 @@ DARK = {'BACKGROUND': '#0b101c', 'PANEL': '#131c2d', 'DIM': '#1b263a', 'CANVAS':
         'GLOW': '#202e51', 'CABLE': '#3fc9a5', 'UP': '#2fd89b', 'DOWN': '#ff7a8c',
         'ERROR': '#ff8796', 'SUCCESS': '#5ce6c2', 'DROPPED': '#ff7a8c',
         'PROTOCOLS': {'ARP': '#f2c14e', 'DHCP': '#f06292', 'DNS': '#c9ab9f', 'ICMP': '#b49cff',
-                      'OSPF': '#ffa057', 'UDP': '#4fd1c1', 'VXLAN': '#6fb3ff'}}
+                      'OSPF': '#ffa057', 'TCP': '#aed581', 'UDP': '#4fd1c1',
+                      'VXLAN': '#6fb3ff'}}
 PALETTES = {'light': LIGHT, 'dark': DARK}
 
 # A console: white on black, as PuTTY or Windows Terminal show it.

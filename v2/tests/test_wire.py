@@ -13,14 +13,14 @@ from helpers import Cmd, Console, ip, two_lans
 from netlabs.devices.acl import ExtendedEntry
 from netlabs.engine.events import Hop
 from netlabs.lab import Lab
-from netlabs.net import pcap, wire, wire_dhcp
+from netlabs.net import pcap, wire, wire_dhcp, wire_tcp
 from netlabs.net.dhcp import DISCOVER, Dhcp
 from netlabs.net.dns import Dns
 from netlabs.net.mac import Mac
 from netlabs.net.ospf import (IOS_LLS, PROTO_OSPF, Dbd, Described, Hello, Lsu, Ospf,
                                RouterBody)
 from netlabs.net.packets import (ETHERTYPE_IPV4, PROTO_TCP, PROTO_UDP, Frame, Icmp, Ipv4, Raw,
-                                 Udp, protocol_name, tcp_flags, transport_ports)
+                                 Tcp, Udp, protocol_name, tcp_flags, transport_ports)
 from netlabs.project import load
 
 HERE = Path(__file__).resolve().parent
@@ -79,9 +79,6 @@ class RealCaptureTest(unittest.TestCase):
         for _, data in REAL:
             frame = wire.decode(data)
             packet = frame.payload
-            if protocol_name(frame) == 'TCP':
-                self.assertIsInstance(packet.payload, Raw)
-                self.assertIsNotNone(transport_ports(packet))
             if protocol_name(frame) == 'LLC':  # IS-IS, in IEEE 802.3 frames
                 self.assertLessEqual(frame.ethertype, 1500)
             if isinstance(packet, Ipv4) and isinstance(packet.payload, Udp):
@@ -94,6 +91,12 @@ class RealCaptureTest(unittest.TestCase):
             message = datagram.payload
             self.assertIsNone(message.wire)  # its own bytes, written again the same way
             self.assertEqual(message.questions[0].name, 'portal.test')
+
+    def test_tcp_is_read(self):
+        segments = self.decoded(Tcp)
+        self.assertEqual([(s.flags, s.window) for s in segments[:1]], [(0x02, 64240)])
+        self.assertEqual({s.flags for s in segments}, {0x02, 0x12, 0x04})  # SYN, SYN-ACK, RST
+        self.assertEqual(wire_tcp.read_options(segments[0].options).mss, 1460)
 
     def test_a_linux_error_quotes_the_whole_probe(self):
         errors = [icmp for icmp in self.decoded(Icmp) if icmp.is_error]
@@ -194,6 +197,17 @@ class CodecTest(unittest.TestCase):
         translated = replace(error, quoted=wire._quoted(inside))
         self.assertEqual(wire._icmp(translated)[8:], inside)  # what the inside host sent
 
+    def test_a_translated_tcp_quote_keeps_a_right_checksum(self):
+        def tcp(src, sport):
+            return wire.ipv4(Ipv4(ip(src), ip('8.8.8.8'), PROTO_TCP,
+                                  Tcp(sport, 80, 1000, 0, 0x02, 64240)))
+
+        inside, outside = tcp('192.168.1.10', 49152), tcp('203.0.113.5', 1024)
+        for length in (28, 40):  # what a router quotes, and what Linux does
+            error = Icmp(3, 13, quoted=wire._quoted(outside[:length]), quote=outside[:length])
+            translated = replace(error, quoted=wire._quoted(inside[:length]))
+            self.assertEqual(wire._icmp(translated)[8:], inside[:length])
+
     def test_ports_and_flags_of_raw_tcp(self):
         segment = struct.pack('!HHIIBBH', 51000, 23, 1, 2, 0x50, 0x10, 512) + bytes(4)
         packet = Ipv4(ip('10.0.0.1'), ip('10.0.0.2'), PROTO_TCP, Raw(segment))
@@ -203,6 +217,31 @@ class CodecTest(unittest.TestCase):
         self.assertTrue(telnet.applies_to(packet))
         later = replace(packet, frag=10)
         self.assertIsNone(transport_ports(later))
+        read = replace(packet, payload=Tcp(51000, 23, 1, 2, 0x10, 512))
+        self.assertEqual((transport_ports(read), tcp_flags(read)), ((51000, 23), 0x10))
+        self.assertTrue(telnet.applies_to(read))
+        self.assertFalse(telnet.applies_to(replace(read, payload=Tcp(51000, 23, 1, flags=2))))
+
+    def test_a_segment_the_lab_cannot_read_stays_raw(self):
+        segment = Tcp(51000, 80, 0xFFFFFFFF, 7, 0x18, 501, b'GET /', b'\x01\x01\x01\x00', 9, 1)
+        data = wire.ipv4(Ipv4(ip('10.0.0.1'), ip('10.0.0.2'), PROTO_TCP, segment))
+
+        def read(changed: bytes):
+            body = changed[20:]
+            return wire._transport_in(PROTO_TCP, body, ip('10.0.0.1'), ip('10.0.0.2'))
+
+        self.assertEqual(read(data), segment)
+        wrong = data[:-1] + b'?'
+        self.assertEqual(read(wrong), Raw(wrong[20:]))  # its checksum
+        offset = data[:32] + b'\x41' + data[33:]
+        self.assertEqual(read(offset), Raw(offset[20:]))  # a header shorter than twenty bytes
+        self.assertEqual(read(data[:39]), Raw(data[20:39]))
+
+    def test_broken_options_end_the_reading(self):
+        read = wire_tcp.read_options
+        self.assertEqual(read(b'\x02\x04\x05\xb4\x03\x00'), wire_tcp.Options(mss=1460))
+        self.assertEqual(read(b'\x01\x04\x02\x08\x0a\x00'), wire_tcp.Options(sack=True))
+        self.assertEqual(read(b'\x03\x03\x63\x00\x02\x04\x05\xb4'), wire_tcp.Options(scale=14))
 
     def test_short_and_tagged_frames(self):
         frame = Frame(MAC_A, MAC_B, 0x88CC, Raw(b'lldp'), vlan=20, pcp=0b1010)  # priority 5
