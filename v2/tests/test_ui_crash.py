@@ -78,9 +78,9 @@ class CrashTest(unittest.TestCase):
 # The first window is gone, its memory used again, and macOS checks the application's menu:
 # it asks NSApp whether each item is enabled, and NSApp asks the first Tk interpreter.
 MENUS = """
-import gc
 import ctypes
 import ctypes.util
+import gc
 
 from helpers import tk_root
 
@@ -92,8 +92,7 @@ def send(target, message, *numbers):
     kind = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
                             *[ctypes.c_long] * len(numbers))
     name = ctypes.c_void_p(objc.sel_registerName(message.encode()))
-    answer = kind(('objc_msgSend', objc))(ctypes.c_void_p(target), name, *numbers)
-    return answer
+    return kind(('objc_msgSend', objc))(ctypes.c_void_p(target), name, *numbers)
 
 
 first, second = tk_root(), tk_root()
