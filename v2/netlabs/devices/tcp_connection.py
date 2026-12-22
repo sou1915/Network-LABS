@@ -86,7 +86,7 @@ class Connection:
     def abort(self) -> None:
         """Drop the connection at once: the peer gets an RST."""
         if self.state not in (CLOSED, SYN_SENT, TIME_WAIT):
-            self.emit(TCP_RST | TCP_ACK, self.sender.nxt)
+            self.emit(TCP_RST | TCP_ACK, self.sender.place())
         self.end('aborted')
 
     def forget(self) -> None:
@@ -166,9 +166,11 @@ class Connection:
     # ---- sending ----
 
     def _stamp(self) -> bytes:
-        now = (self._stamp_base + self.clock.now // MILLISECOND) % MODULUS
-        return struct.pack('!BBBBII', wire_tcp.NOP, wire_tcp.NOP, wire_tcp.TIMESTAMPS, 10, now,
-                           self._echo)
+        return struct.pack('!BBBBII', wire_tcp.NOP, wire_tcp.NOP, wire_tcp.TIMESTAMPS, 10,
+                           self._stamp_clock(), self._echo)
+
+    def _stamp_clock(self) -> int:
+        return (self._stamp_base + self.clock.now // MILLISECOND) % MODULUS
 
     def emit(self, flags: int, seq: int, data: bytes = b'', options: bytes = b'') -> bool:
         """Send one segment. False: no route."""
@@ -191,7 +193,7 @@ class Connection:
             self.sender.push()
 
     def _acknowledge(self) -> None:
-        self.emit(TCP_ACK, self.sender.nxt)
+        self.emit(TCP_ACK, self.sender.place())
 
     def _reject(self, ack: int) -> None:
         """An RST for a segment that acknowledges what we never sent."""
@@ -252,7 +254,8 @@ class Connection:
             return bool(flags & TCP_ACK)  # both sides had asked at once
         ahead = (segment.seq - self._next) % MODULUS
         length = len(segment.data) + bool(flags & TCP_FIN)
-        inside = ahead < self._room or 1 <= (ahead + length) % MODULUS <= self._room
+        inside = ahead < self._room or 1 <= (ahead + length) % MODULUS <= self._room \
+            or ahead == length == 0  # a shut window still lets acknowledgments in
         if flags & TCP_RST:
             if ahead == 0:
                 self.end('refused' if self.state == SYN_RECEIVED else 'reset')
@@ -279,9 +282,11 @@ class Connection:
         if after(ack, sender.max):
             self._acknowledge()
             return False
-        if self._stamps and not after(segment.seq, self._next):
-            stamp = wire_tcp.read_options(segment.options).stamp
-            self._echo = stamp[0] if stamp is not None else self._echo
+        stamp = wire_tcp.read_options(segment.options).stamp if self._stamps else None
+        if stamp is not None:  # (the peer's clock, ours when it heard us): RFC 7323, 4
+            sender.echoed = (self._stamp_clock() - stamp[1]) % MODULUS * MILLISECOND
+            if not after(segment.seq, self._next) and not after(self._echo, stamp[0]):
+                self._echo = stamp[0]
         plain = not segment.data and not segment.flags & TCP_FIN
         if sender.acknowledge(ack, window, plain):
             self._fin_acknowledged()
@@ -292,7 +297,8 @@ class Connection:
         """Our FIN is acknowledged."""
         if self.state == FIN_WAIT_1:
             self.state = FIN_WAIT_2
-            self.wait(self.profile.time_wait, self.end, 'closed')
+            if self.on_data is None:  # nobody reads what may still come: a limited wait
+                self.wait(self.profile.time_wait, self.end, 'timeout')
         elif self.state == CLOSING:
             self._linger()
         elif self.state == LAST_ACK:

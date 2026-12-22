@@ -36,6 +36,7 @@ class Sender:
         self.congestion, self.threshold = 0, MODULUS
         self._duplicates = 0
         self._timed: tuple[int, int] | None = None  # (what must be acknowledged, sent when)
+        self.echoed: int | None = None  # the time an answer took, by its timestamp
         self._smoothed: int | None = None
         self._variance = 0
         self.rto = SECOND
@@ -59,6 +60,12 @@ class Sender:
     def waiting(self) -> bool:
         """Whether something sent is not acknowledged."""
         return self.una != self.max
+
+    def place(self) -> int:
+        """The number of a segment without data: the highest (the peer would take a lower one
+        for a late segment and not read it), but not past the window: a probe went there."""
+        end = (self.una + self.window) % MODULUS
+        return end if after(self.max, end) else self.max
 
     def push(self) -> None:
         """Send what the windows allow, then the FIN."""
@@ -164,13 +171,18 @@ class Sender:
         self.nxt = back
 
     def measure(self) -> None:
-        """RFC 6298: how long to wait before sending again, from the time answers take."""
-        if self._timed is None or after(self._timed[0], self.una):
+        """RFC 6298: how long to wait before sending again, from the time answers take. An
+        answer to something sent twice counts only when a timestamp says to which one."""
+        if self._timed is not None and not after(self._timed[0], self.una):
+            elapsed, self._timed = self.now - self._timed[1], None
+        elif self._timed is None and self.echoed is not None:
+            elapsed = self.echoed
+        else:
             return
-        elapsed, self._timed = self.now - self._timed[1], None
         if self._smoothed is None:
             self._smoothed, self._variance = elapsed, elapsed // 2
         else:
             self._variance += (abs(self._smoothed - elapsed) - self._variance) // 4
             self._smoothed += (elapsed - self._smoothed) // 8
-        self.rto = max(self.connection.profile.least_rto, self._smoothed + 4 * self._variance)
+        rto = max(self.connection.profile.least_rto, self._smoothed + 4 * self._variance)
+        self.rto = min(rto, LONGEST_RTO)
