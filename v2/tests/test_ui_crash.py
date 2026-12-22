@@ -7,6 +7,7 @@ import faulthandler
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -110,9 +111,11 @@ class MacMenuTest(unittest.TestCase):
     def test_the_menus_outlive_the_first_window(self):
         """In a process of its own: what it looks for is a crash of Python."""
         tk_root().destroy()  # skipped without a screen
+        tests = Path(__file__).resolve().parent
+        paths = os.pathsep.join((str(tests.parent), str(tests)))
         done = subprocess.run([sys.executable, '-X', 'faulthandler', '-c', MENUS],
-                              cwd=Path(__file__).parent, capture_output=True, text=True,
-                              timeout=60)
+                              env={**os.environ, 'PYTHONPATH': paths}, capture_output=True,
+                              text=True, timeout=60)
         self.assertEqual((done.returncode, done.stdout), (0, 'done\n'), done.stderr)
 
 
