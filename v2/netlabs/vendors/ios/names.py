@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from ...cli.grammar import is_number
+
 TYPE_HELP = {
     'FastEthernet': 'FastEthernet IEEE 802.3',
     'GigabitEthernet': 'GigabitEthernet IEEE 802.3z',
@@ -57,7 +59,7 @@ class IosNames:
         switch VLAN interface or an nve interface; None otherwise."""
         if kind in ('Vlan', 'Loopback', 'nve'):
             low, high = {'Vlan': (1, 4094), 'Loopback': (0, LOOPBACKS), 'nve': (1, NVES)}[kind]
-            if number.isdigit() and low <= int(number) <= high:
+            if is_number(number) and low <= int(number) <= high:
                 return f'{kind}{int(number)}'
             return None
         port, dot, sub = number.partition('.')
@@ -66,7 +68,7 @@ class IosNames:
             return None
         if not dot:
             return name
-        if self.device.kind != 'router' or not sub.isdigit() or not 1 <= int(sub) <= 4294967295:
+        if self.device.kind != 'router' or not is_number(sub) or not 1 <= int(sub) <= 4294967295:
             return None
         return f'{name}.{int(sub)}'
 

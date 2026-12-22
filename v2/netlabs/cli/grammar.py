@@ -66,13 +66,13 @@ class Node:
         if self.token == 'A.B.C.D':
             return is_ipv4(word)
         if self.token == 'MASK':
-            return is_ipv4(word) or (word[:1] == '/' and word[1:].isdigit()
+            return is_ipv4(word) or (word[:1] == '/' and is_number(word[1:])
                                      and int(word[1:]) <= 32)
         if self.token in ('WORD', 'LINE', 'HOST', MORE):
             return True
         bounds = _RANGE.fullmatch(self.token)
         if bounds:
-            return word.isdigit() and int(bounds[1]) <= int(word) <= int(bounds[2])
+            return is_number(word) and int(bounds[1]) <= int(word) <= int(bounds[2])
         return False
 
 
@@ -81,9 +81,14 @@ VALUES = ('A.B.C.D', 'WORD', 'LINE', 'INTERFACE', 'HOST', 'MASK', MORE)
 SHOWN = {'HOST': 'Hostname or A.B.C.D', 'MASK': '/nn or A.B.C.D'}
 
 
+def is_number(word: str) -> bool:
+    """Whether WORD is digits 0 to 9 only (str.isdigit() also takes ² and ٣)."""
+    return word.isascii() and word.isdigit()
+
+
 def is_ipv4(word: str) -> bool:
     parts = word.split('.')
-    if len(parts) != 4 or not all(part.isdigit() and len(part) <= 3 for part in parts):
+    if len(parts) != 4 or not all(is_number(part) and len(part) <= 3 for part in parts):
         return False
     try:
         IPv4Address(word)

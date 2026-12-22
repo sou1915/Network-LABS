@@ -8,6 +8,7 @@ from ...cli.grammar import MORE
 from ...cli.job import OutputJob
 from ...cli.parser import CliError, complete, completions, help_rows, parse
 from ...cli.reply import Question, Reply, fail
+from ...net.dns import can_ask
 from . import dns_lookup as dns
 from .handlers import HANDLERS
 from .text import lab_line
@@ -190,6 +191,8 @@ class IosSession:
         addresses = dns.known(self.system, first)
         if addresses is not None:
             return fail(_trying(first, addresses[0]))
+        if not can_ask(dns.qualified(self.settings, first)):
+            return fail(lab_line('dns_word', word=first))
         job = OutputJob()
 
         def done(address) -> None:

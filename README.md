@@ -1,24 +1,42 @@
 # Network LABS
 
-> Architecture cible : **une micro-VM Linux par nœud**, ressources réelles,
-> CLI/web de l’équipement traduites vers le guest, et connexion future aux
-> machines VMware/VirtualBox. Voir la [vision clarifiée](docs/PROJECT_VISION.md).
-> La couverture OCI actuelle ne certifie pas encore cette architecture.
+Un laboratoire réseau pour apprendre : on pose des routeurs, des switches, des pare-feu, des PC et des serveurs, on les
+relie, on les configure comme les vrais et on regarde les trames passer.
 
+Le dépôt contient trois programmes. **Pour commencer, prenez Network LABS 2.**
 
-Laboratoire réseau pédagogique pour Linux : chaque équipement est une vraie
-micro-VM Firecracker (routeurs, switches, firewalls, postes) avec la CLI et les
-`show` de son constructeur, le terminal de chaque nœud, les missions, les pannes
-et les scénarios générés. `python3 -m network_labs` ouvre directement l'atelier
-(l'ancien simulateur « Switching Studio » a été retiré).
+| Programme | Pour | Il faut | Dossier |
+|---|---|---|---|
+| **[Network LABS 2](v2/README.md)** (en développement) | apprendre sur n'importe quel ordinateur : Cisco IOS et IOS XE, FortiGate, Windows, Ubuntu Server, simulés trame par trame | Windows, macOS ou Linux, Python 3.10 ou plus récent | `v2/` |
+| **Network LABS 1** ([version 1.0](docs/RELEASE_NOTES_1.0.md)) | faire tourner chaque équipement dans une vraie micro-VM Linux, avec missions et pannes | Linux avec KVM, Python 3.12 ou plus récent | `network_labs/` |
+| **[Fusion Studio](FUSION.md)** | comparer le simulateur de la version 2 au vrai noyau Linux, dans le navigateur | Ubuntu x86_64 | `fusion/` |
+
+## Network LABS 2 : installer et lancer
+
+Rien d'autre à installer que Python (et Tk sous Linux : `sudo apt install python3-tk` sous Ubuntu ou Debian).
+
+```bash
+git clone https://github.com/sou1915/Network-LABS.git
+cd Network-LABS/v2
+python3 -m netlabs
+```
+
+Sous Windows, un double-clic sur `v2/NetworkLABS.pyw` suffit (ou `py -m netlabs` dans le dossier `v2`).
+
+Le menu Fichier, « Labs d'exemple », ouvre onze labs prêts : deux PC, VLAN, DHCP, NAT vers le vrai Internet, VXLAN, listes d'accès,
+OSPF, FortiGate, serveur Ubuntu. Pour ouvrir un projet au démarrage : `python3 -m netlabs mon-projet.netlab`.
+
+- [Guide de Network LABS 2](v2/README.md) : l'atelier, chaque équipement, les labs d'exemple.
+- [Ce qui est fidèle, et ce qui n'est pas encore vérifié](v2/docs/FIDELITY.md).
+- [Comment c'est construit](v2/docs/ARCHITECTURE.md).
 
 ## Fusion Studio · WAN et pare-feu en direct
 
 Sous Ubuntu x86_64 avec Git, installez les images puis lancez Studio depuis le dépôt.
 
 ```bash
-git clone --depth 1 https://github.com/sou1915/Network-LABS.git Network-LABS-Fusion
-cd Network-LABS-Fusion
+git clone --depth 1 https://github.com/sou1915/Network-LABS.git
+cd Network-LABS
 bash fusion.sh setup
 bash fusion.sh studio --firewall
 ```
@@ -27,7 +45,18 @@ Dans **Topologie**, cliquez sur **Démarrer** pour lancer les trois VM Linux
 R1, FW1 et R2. Les postes et les commutateurs du WAN restent simulés dans V2.
 Le [guide Fusion](FUSION.md) détaille les scénarios, les ressources et les mesures.
 
-## Installation et lancement de V1
+## Network LABS 1 : installer et lancer
+
+> Architecture cible : **une micro-VM Linux par nœud**, ressources réelles,
+> CLI/web de l’équipement traduites vers le guest, et connexion future aux
+> machines VMware/VirtualBox. Voir la [vision clarifiée](docs/PROJECT_VISION.md).
+> La couverture OCI actuelle ne certifie pas encore cette architecture.
+
+Chaque équipement est une vraie micro-VM Firecracker (routeurs, switches,
+firewalls, postes) avec la CLI et les `show` de son constructeur, le terminal de
+chaque nœud, les missions, les pannes et les scénarios générés.
+`python3 -m network_labs` ouvre directement l'atelier (l'ancien simulateur
+« Switching Studio » a été retiré). La suite de cette page parle de cette version.
 
 Python **3.12 ou plus récent**, Tkinter et un environnement graphique Linux.
 Sous Ubuntu/Debian/Mint :
@@ -306,7 +335,7 @@ du laboratoire. Le bouton « ◉ Network LABS » (en bas à droite) ouvre le ter
 comme l'atelier) ou la vue Network LABS.
 [Couverture par type de node et options restantes](docs/NODE_MANAGEMENT_ROADMAP.md).
 
-## Documentation
+## Documentation de Network LABS 1
 
 - [Par où commencer](docs/README.md) : le plan de toute la documentation.
 - [État actuel](docs/STATUS.md) : ce qui marche aujourd’hui, par fonction, et ce qui manque.
@@ -316,7 +345,7 @@ comme l'atelier) ou la vue Network LABS.
 
 ## Tests
 
-Toute la suite (environ 1 500 tests ; ceux qui demandent KVM, root, un affichage ou Chromium s’ignorent seuls) :
+Network LABS 2 a ses propres tests ([comment les lancer](v2/README.md#tester)). Pour Network LABS 1, toute la suite (environ 1 500 tests ; ceux qui demandent KVM, root, un affichage ou Chromium s’ignorent seuls) :
 
 ```bash
 xvfb-run -a python3 -m unittest discover -s tests

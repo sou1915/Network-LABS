@@ -129,6 +129,23 @@ class IosNamesTest(unittest.TestCase):
             '', 'Translating "nothing.lab.local"...domain server (192.168.2.10)', UNKNOWN_HOST]))
         self.assertEqual(len(self.server.asked), 1)  # NXDOMAIN: no other server is asked
 
+    def test_a_name_dns_cannot_carry(self):
+        self.configure('ip name-server 192.168.2.10')
+        for name in ('شو', 'é', 'x' * 64, 'x' * 300, 'a..b'):
+            for command in ('ping', 'traceroute'):
+                self.assertEqual(self.r1.type(f'{command} {name}'),
+                                 lab_line('dns_name', name=name))
+            self.assertEqual(self.r1.type(name), lab_line('dns_word', word=name))
+        self.assertEqual(self.server.asked, [])
+        self.assertIn('[OK]', self.r1.type('ping web.lab.local'))  # the console still works
+
+    def test_an_answer_with_no_ttl_serves_once(self):
+        """A TTL of 0 is for the question under way only (RFC 1035, 3.2.1)."""
+        self.server.ttl = 0
+        self.configure('ip name-server 192.168.2.10')
+        self.assertIn('Success rate is 100 percent', self.r1.type('ping web.lab.local'))
+        self.assertNotIn('web.lab.local', self.r1.type('show hosts'))
+
     def test_a_silent_server_then_the_next(self):
         self.configure('ip name-server 192.168.2.99 192.168.2.10')
         text = self.r1.type('ping web.lab.local')

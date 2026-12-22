@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from ...cli.grammar import is_number
 from ...cli.parser import CliError
 from ...cli.reply import fail
 from .handlers import command
@@ -47,7 +48,7 @@ def read_range(names, text: str) -> list[str] | None:
         last = first
         if index < len(tokens) and tokens[index][0] == '-':
             word, at = _next(tokens, index + 1)
-            if not word.isdigit() or int(word) < first:
+            if not is_number(word) or int(word) < first:
                 raise CliError('invalid', at)
             last, index = int(word), index + 2
         for number in range(first, last + 1):

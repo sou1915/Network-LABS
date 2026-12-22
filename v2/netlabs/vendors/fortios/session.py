@@ -13,6 +13,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 
+from ...cli.grammar import is_number
 from ...cli.reply import Reply, fail
 from . import commands
 from .cmdb import Refused
@@ -214,7 +215,7 @@ class FortiosSession:
     def _key(self, word: str):
         if not self.table.numbered:
             return word
-        return int(word) if word.isdigit() else None
+        return int(word) if is_number(word) else None
 
     def _edit(self, words: list[str], rows: dict) -> Reply:
         if len(words) != 1:

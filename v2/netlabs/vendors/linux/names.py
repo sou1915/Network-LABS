@@ -17,7 +17,7 @@ from typing import Callable
 
 from ...devices.resolver import Lookup, answer_of
 from ...engine.scheduler import SECOND
-from ...net.dns import NAME_ERROR, NO_ERROR, PTR, A, reverse_name
+from ...net.dns import NAME_ERROR, NO_ERROR, PTR, A, can_ask, reverse_name
 
 LOCALHOST = IPv4Address('127.0.0.1')  # /etc/hosts: 127.0.0.1 localhost
 GATEWAY = '_gateway'
@@ -44,7 +44,8 @@ def _domain(device) -> str | None:
 
 
 def local(device, name: str) -> str | None:
-    """Why the lab cannot look NAME up ('names_local', 'resolve_single'), or None."""
+    """Why the lab cannot look NAME up ('names_local', 'resolve_single',
+    'dns_name'), or None."""
     low = name.lower().rstrip('.')
     if low == device.hostname.lower():
         return 'names_local'
@@ -52,7 +53,12 @@ def local(device, name: str) -> str | None:
         return 'resolve_single'
     if low == GATEWAY and not gateways(device):
         return 'resolve_single'
-    return None
+    return None if can_ask(_asked(device, low)) else 'dns_name'
+
+
+def _asked(device, low: str) -> str:
+    """The name resolved asks: a name with no dot gets the domain DHCP gave."""
+    return low if '.' in low else f'{low}.{_domain(device)}'
 
 
 def address_of(device, name: str, done: Callable) -> Lookup | None:
@@ -66,7 +72,7 @@ def address_of(device, name: str, done: Callable) -> Lookup | None:
     if low == GATEWAY:
         done(name, gateways(device)[0], None)
         return None
-    asked = low if '.' in low else f'{low}.{_domain(device)}'
+    asked = _asked(device, low)
     known = servers(device)
     if not known:
         done(None, None, 'again')

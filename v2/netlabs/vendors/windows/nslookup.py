@@ -16,7 +16,7 @@ from ...cli.job import Lines
 from ...cli.reply import Reply
 from ...devices.resolver import Lookup, answer_of
 from ...engine.scheduler import SECOND
-from ...net.dns import AAAA, NAME_ERROR, NO_ERROR, PTR, A, reverse_name
+from ...net.dns import AAAA, NAME_ERROR, NO_ERROR, PTR, A, can_ask, reverse_name
 from . import names
 from .commands import lab
 from .text import lab_line
@@ -50,6 +50,9 @@ RCODES = {1: 'FORMERR', 2: 'SERVFAIL', 4: 'NOTIMP', 5: 'REFUSED'}
 def nslookup(session, args):
     if not args or len(args) > 2 or any(arg[:1] == '-' for arg in args):
         return lab('nslookup')
+    asked = names.asked_name(session.device, args[0]) or args[0]
+    if not can_ask(asked):
+        return lab('dns_name', name=asked)
     if len(args) == 2:
         if not is_ipv4(args[1]):
             return lab('nslookup_server', word=args[1])

@@ -53,7 +53,8 @@ class RealDnsTest(unittest.TestCase):
         self.assertRegex(text, '^\nTranslating "dns.google"...domain server \\(8.8.8.8\\) \\[OK\\]'
                          '\n\nType escape sequence to abort.\n'
                          'Sending 5, 100-byte ICMP Echos to 8\\.8\\.[48]\\.[48], timeout')
-        self.assertIn('dns.google', self.r1.type('show hosts'))
+        # what R1 learnt, not `show hosts`: a real answer may have a TTL of 0, and leave at once
+        self.assertIn('dns.google', self.r1.system.learnt)
 
 
 if __name__ == '__main__':

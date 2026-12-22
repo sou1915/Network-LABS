@@ -131,6 +131,9 @@ TEXTS = {
                    'adresse.',
     'resolve_single': "« {name} » serait demandé par LLMNR, que le lab ne simule pas : "
                       'donnez un nom complet ou une adresse.',
+    'dns_name': "« {name} » ne tient pas dans une question DNS (lettres sans accent, 63 "
+                "caractères au plus entre deux points) ; ce qu'Ubuntu affiche ici n'est "
+                'pas encore vérifié.',
     'no_address': "le serveur DNS ne donne pas d'adresse IPv4 pour « {name} ».",
     'icmp_code': "un message ICMP de code {code} est arrivé ; ce que tracepath en dit n'est "
                  'pas simulé.',
