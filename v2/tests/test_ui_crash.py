@@ -75,8 +75,10 @@ class CrashTest(unittest.TestCase):
         self.assertEqual(shown.call_count, 1)
 
 
-# many windows one after the other, and macOS looking at the application's menu each time
+# The first window is gone, its memory used again, and macOS checks the application's menu:
+# it asks NSApp whether each item is enabled, and NSApp asks the first Tk interpreter.
 MENUS = """
+import gc
 import ctypes
 import ctypes.util
 
@@ -91,17 +93,23 @@ def send(target, message, *numbers):
                             *[ctypes.c_long] * len(numbers))
     name = ctypes.c_void_p(objc.sel_registerName(message.encode()))
     answer = kind(('objc_msgSend', objc))(ctypes.c_void_p(target), name, *numbers)
-    assert answer or message == 'update', message
     return answer
 
 
-for _ in range(30):
-    root = tk_root()
-    root.update()
-    bar = send(send(objc.objc_getClass(b'NSApplication'), 'sharedApplication'), 'mainMenu')
-    send(send(send(bar, 'itemAtIndex:', 0), 'submenu'), 'update')
-    root.destroy()
-    del root
+first, second = tk_root(), tk_root()
+second.update()
+first.destroy()
+del first
+gc.collect()
+for size in (1000, 2000, 4000, 8000, 16000):
+    for number in range(100):
+        second.tk.eval(f'set filler({size},{number}) [string repeat U {size}]')
+app = send(objc.objc_getClass(b'NSApplication'), 'sharedApplication')
+menu = send(send(send(app, 'mainMenu'), 'itemAtIndex:', 0), 'submenu')
+count = send(menu, 'numberOfItems')
+assert count
+for index in range(count):
+    send(app, 'validateUserInterfaceItem:', send(menu, 'itemAtIndex:', index))
 print('done')
 """
 

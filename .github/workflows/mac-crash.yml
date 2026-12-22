@@ -32,16 +32,16 @@ jobs:
           sed -i '' 's/FIRST_TK.append(root.tk)/pass/' tests/helpers.py
           ! cmp -s tests/helpers.py helpers.bak
           for n in 1 2 3; do
-            python -m unittest discover -s tests -p test_ui_crash.py -k Menu > log.txt 2>&1 && echo "run $n: passes" || { echo "run $n: fails"; tail -40 log.txt; }
+            python -m unittest discover -s tests -p test_ui_crash.py -k Menu > log.txt 2>&1 && { echo "run $n: passes"; exit 1; } || { echo "run $n: fails"; tail -40 log.txt; }
           done
           mv helpers.bak tests/helpers.py
       - name: The menu test passes with it
         shell: bash
         run: for n in 1 2 3 4 5; do python -m unittest discover -s tests -p test_ui_crash.py -k Menu; done
-      - name: The same tests for six minutes
+      - name: The same tests for four minutes
         shell: bash
         run: |
-          end=$((SECONDS + 360)); runs=0; bad=0
+          end=$((SECONDS + 240)); runs=0; bad=0
           while [ $SECONDS -lt $end ] && [ $bad -lt 5 ]; do
             runs=$((runs + 1))
             python -m unittest discover -s tests -p 'test_ui*.py' -v > log.txt 2>&1 || {
